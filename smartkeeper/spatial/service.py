@@ -67,8 +67,26 @@ class ShapelySpatial:
     ) -> bool:
         return g.feature_within(m, changes, feature_id, center, radius)
 
-    def route(self, m: MapData, a: Point, b: Point) -> list[tuple[float, float]]:
-        return roads.route(m, a, b)
+    def route(
+        self, m: MapData, a: Point, b: Point, above: float | None = None
+    ) -> list[tuple[float, float]]:
+        return roads.route(m, a, b, above)
+
+    def tallest_between(
+        self, m: MapData, changes: Sequence[MapChange], a: Point, b: Point
+    ) -> float:
+        return g.tallest_between(m, changes, a, b)
+
+    def outside_point(self, m: MapData, feature_id: str, p: Point) -> tuple[float, float]:
+        return g.outside_point(m, feature_id, p)
+
+    def building_at(self, m: MapData, changes: Sequence[MapChange], p: Point) -> str | None:
+        return g.building_at(m, changes, p)
+
+    def flight_blockers(
+        self, m: MapData, changes: Sequence[MapChange], pts: Sequence[Point]
+    ) -> list[str]:
+        return g.flight_blockers(m, changes, pts)
 
     def seen_spans(
         self,

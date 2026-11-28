@@ -362,7 +362,11 @@
       "unknown": "@ 了一个不认识的对象"
     },
     "move": {
-      "cannot_move": "这个角色不能移动（速度是 0）"
+      "cannot_move": "这个角色不能移动（速度是 0）",
+      "fly_above_ceiling": "飞不了那么高：最多 {ceiling} 米",
+      "fly_land_too_high": "那个楼顶（{z} 米）比你能飞的高度（{ceiling} 米）还高，落不上去",
+      "fly_start_too_high": "这里比你能飞的高度（{ceiling} 米）还高（{z} 米）：先下楼再飞",
+      "no_flight_route": "找不到飞得过去的路线（会撞到 {count} 栋楼）：换个高度或者目的地，或者走过去"
     },
     "pack": {
       "bad_count": "最少、最多的数量不对（最多不能小于最少）",
@@ -1426,10 +1430,14 @@
       "during": "边走边做"
     },
     "with": "和{who}一起",
+    "with_altitude": "{move}（飞行高度 {m} 米）",
     "with_params": "{action}（{params}）"
   },
   "play": {
     "close": "关闭",
+    "fly_altitude": "飞行高度（米）",
+    "fly_altitude_auto": "自动",
+    "fly_altitude_hint": "飞过去时的高度，从地面算；不填就自动取能直线越过沿途楼房的最低高度。不能超过你的飞行高度上限",
     "handle_label": "外号",
     "handle_note": "私人备注",
     "intel": "我知道的（{n}）",

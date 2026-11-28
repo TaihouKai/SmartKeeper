@@ -362,7 +362,11 @@
       "unknown": "Unknown @ reference"
     },
     "move": {
-      "cannot_move": "This character can't move (speed 0)"
+      "cannot_move": "This character can't move (speed 0)",
+      "fly_above_ceiling": "You can't fly that high: {ceiling} m at most",
+      "fly_land_too_high": "That roof ({z} m) is higher than you can fly ({ceiling} m)",
+      "fly_start_too_high": "You are higher ({z} m) than you can fly ({ceiling} m): go down first",
+      "no_flight_route": "No flight route gets there without hitting buildings ({count}): try another altitude or destination, or walk"
     },
     "pack": {
       "bad_count": "Min and max counts don't make sense",
@@ -1426,10 +1430,14 @@
       "during": "while on the way"
     },
     "with": "with {who}",
+    "with_altitude": "{move} (at {m} m)",
     "with_params": "{action} ({params})"
   },
   "play": {
     "close": "Close",
+    "fly_altitude": "Flight altitude (m)",
+    "fly_altitude_auto": "auto",
+    "fly_altitude_hint": "Cruise altitude above ground; leave empty for the lowest altitude that clears the buildings on the way. It can't exceed your flight ceiling",
     "handle_label": "Label",
     "handle_note": "Private note",
     "intel": "What I know ({n})",

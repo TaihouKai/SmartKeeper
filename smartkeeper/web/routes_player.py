@@ -159,6 +159,7 @@ class ComposeItemIn(BaseModel):
     actor: str
     to: SpotIn | None = None
     via: list[SpotIn] = []  # 去 to 的路上按顺序经过的必经点
+    altitude: float | None = None  # 飞的时候的巡航高度（米）；空的是自动
     companions: list[str] = []
     entry: str | None = None
     target: TargetIn | None = None
@@ -184,6 +185,7 @@ class RouteIn(BaseModel):
     actor: str
     to: SpotIn
     via: list[SpotIn] = []
+    altitude: float | None = None
 
 
 class RouteOut(BaseModel):
@@ -191,6 +193,7 @@ class RouteOut(BaseModel):
     stops: list[LonLatPoint]  # 必经点和终点（最后一个是终点）
     seconds: int
     fly: bool
+    ceiling: float  # 飞行高度上限（米）；0 是不能飞
 
 
 class TravelOut(BaseModel):
@@ -582,6 +585,7 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
                 actor=e.entity_for_ref(p.id, a.actor),
                 destination=spot(a.to) if a.to is not None else None,
                 via=tuple(spot(v) for v in a.via) if a.to is not None else (),
+                altitude=a.altitude if a.to is not None else None,
                 companions=tuple(e.entity_for_ref(p.id, c) for c in a.companions),
                 entry=a.entry or None,
                 target=target(a.target) if a.target is not None else None,
@@ -687,13 +691,15 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
         g = p.game_id
         to = spot_location(g, p.id, body.to)
         via = [spot_location(g, p.id, v) for v in body.via]
-        pts, secs, fly = e.preview_route(g, p.id, e.entity_for_ref(p.id, body.actor), to, via)
+        eid = e.entity_for_ref(p.id, body.actor)
+        pts, secs, fly = e.preview_route(g, p.id, eid, to, via, body.altitude)
         m = e.map_data(g)
         return RouteOut(
             points=[lonlat(m, q) for q in pts],
             stops=[lonlat(m, x.pos) for x in [*via, to]],
             seconds=secs,
             fly=fly,
+            ceiling=e.fly_ceiling(g, eid),
         )
 
     @r.get("/travel")

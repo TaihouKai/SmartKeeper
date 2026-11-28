@@ -77,7 +77,7 @@ async function createCharacter(page: Page, i: number) {
   await form.getByLabel("str").fill("50");
   await form.getByLabel("dex").fill("60");
   await form.getByLabel("per").fill("40");
-  await expect(page.locator(".cf-side")).toContainText("perception_radius");
+  await expect(page.locator(".cf-side")).toContainText("sight_radius");
   await expect(page.locator(".cf-footer")).toContainText("All filled in");
   if (i === 0) {
     // 导出 JSON，改掉名字，再导入回来：整套卡回到导出时的样子，可以撤销
@@ -228,7 +228,7 @@ test("admin console login and panels render", async ({ page }) => {
   await page.getByRole("button", { name: "Rules" }).click();
   // 规则工作台：左边目录，中间一节，右边 IDE
   await page.locator(".wb-node", { hasText: "Derived values" }).first().click();
-  await expect(page.getByText("How far (in metres) this character notices others").first()).toBeVisible();
+  await expect(page.getByText("How far (in metres) this character can see others").first()).toBeVisible();
   // 新的空白规则包：引擎必需的推导值公式还是空的，不能保存
   await expect(page.locator(".wb-chip.bad")).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole("button", { name: "Save as new version" })).toBeDisabled();

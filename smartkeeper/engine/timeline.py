@@ -12,6 +12,7 @@ from __future__ import annotations
 import itertools
 import math
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import cast
 
 from pydantic import JsonValue
@@ -45,35 +46,193 @@ def can_fly(space: Space, entity_id: str) -> bool:
     return fly_ceiling(space, entity_id) > 0
 
 
+@dataclass(frozen=True, slots=True)
+class Route:
+    """一次移动的路线：中间的拐点（不含起点和终点）、每个拐点在移动时间里的位置（0～1；空的是一路同一个速度、
+    按长度均分）、要几秒、是不是飞。"""
+
+    path: tuple[Point, ...]
+    fracs: tuple[float, ...]
+    seconds: int
+    fly: bool
+
+
+# 飞行：巡航高度比航线下最高的楼高出多少（米）；楼顶的高度容差（站在楼顶算“在楼顶”）
+FLY_CLEARANCE = 10.0
+ROOF_TOLERANCE = 0.5
+_WALK, _FLY = "walk", "fly"
+
+
+def _on_roof(space: Space, loc: Location) -> bool:
+    if loc.inside is None:
+        return False
+    f = space.map.feature(loc.inside)
+    return f is not None and f.kind == "building" and abs(loc.pos.z - f.height) <= ROOF_TOLERANCE
+
+
+def _walk_points(space: Space, a: Point, b: Point) -> list[Point]:
+    """走路从 a 到 b 的中间拐点：先在原地上下到 b 的高度，再沿地面路线走。"""
+    pts: list[Point] = []
+    if abs(b.z - a.z) > 1e-9 and math.hypot(b.x - a.x, b.y - a.y) > 1e-9:
+        pts.append(Point(x=a.x, y=a.y, z=b.z))
+    pts += [Point(x=x, y=y, z=b.z) for x, y in space.spatial.route(space.map, a, b)]
+    return pts
+
+
+def _fly_points(
+    space: Space,
+    start: Location,
+    to: Location,
+    via: Sequence[Location],
+    ceiling: float,
+    altitude: float | None,
+) -> list[tuple[Point, str]]:
+    """飞过去的折线（不含起点）：在楼里先走出楼外；原地升空到巡航高度、平飞（必经点是平面上的拐点）、原地降落；
+    目的地在楼里就落在楼外再走进去。巡航高度默认取能直线越过沿途楼房的最低高度（最高的楼 + FLY_CLEARANCE），
+    不超过上限；越不过去就在这个高度沿街道绕。高度上限是相对地面的绝对高度。飞行的部分逐段做建筑碰撞检查，
+    撞到就拒绝（move.no_flight_route），不生成不合法的轨迹。"""
+    m = space.map
+    out: list[tuple[Point, str]] = []
+    cur = start.pos
+    # 在楼里（不在楼顶）：先下到地面，走出楼外。没标在楼里、但坐标落在楼的轮廓里的也算
+    start_in = (
+        start.inside
+        if start.inside is not None and not _on_roof(space, start)
+        else space.spatial.building_at(m, space.changes, cur)
+    )
+    if start_in is not None:
+        ox, oy = space.spatial.outside_point(m, start_in, cur)
+        if cur.z > 1e-9:
+            out.append((Point(x=cur.x, y=cur.y, z=0.0), _WALK))
+        cur = Point(x=ox, y=oy, z=0.0)
+        out.append((cur, _WALK))
+    if cur.z > ceiling + 1e-6:
+        raise ValidationFailed("move.fly_start_too_high", z=round(cur.z), ceiling=round(ceiling))
+    # 降落的地方：楼里的目的地落在楼外，再走进去
+    land, walk_in = to.pos, list[Point]()
+    to_in = (
+        to.inside
+        if to.inside is not None and not _on_roof(space, to)
+        else space.spatial.building_at(m, space.changes, to.pos)
+    )
+    if to_in is not None:
+        ox, oy = space.spatial.outside_point(m, to_in, to.pos)
+        land = Point(x=ox, y=oy, z=0.0)
+        walk_in = [Point(x=to.pos.x, y=to.pos.y, z=0.0)] if to.pos.z > 1e-9 else []
+    if land.z > ceiling + 1e-6:
+        raise ValidationFailed("move.fly_land_too_high", z=round(land.z), ceiling=round(ceiling))
+    marks = [cur, *(v.pos for v in via), land]
+    need = max(
+        (
+            space.spatial.tallest_between(m, space.changes, a, b)
+            for a, b in itertools.pairwise(marks)
+        ),
+        default=0.0,
+    )
+    need = max(need + FLY_CLEARANCE, cur.z, land.z)
+    if altitude is not None:
+        if altitude > ceiling + 1e-6:
+            raise ValidationFailed(
+                "move.fly_above_ceiling", altitude=round(altitude), ceiling=round(ceiling)
+            )
+        cruise = max(altitude, cur.z, land.z)
+    else:
+        cruise = max(min(need, ceiling), cur.z, land.z)
+    flight: list[Point] = [cur]
+    if cruise - cur.z > 1e-9:
+        flight.append(Point(x=cur.x, y=cur.y, z=cruise))
+    for a, b in itertools.pairwise(marks):
+        tall = space.spatial.tallest_between(m, space.changes, a, b)
+        if tall + FLY_CLEARANCE > cruise + 1e-6:
+            # 这个高度越不过去：顶比巡航高度低的楼不算，沿街道绕
+            for x, y in space.spatial.route(m, a, b, above=cruise):
+                flight.append(Point(x=x, y=y, z=cruise))
+        if b is not land:
+            flight.append(Point(x=b.x, y=b.y, z=cruise))
+    if math.hypot(land.x - flight[-1].x, land.y - flight[-1].y) > 1e-9:
+        flight.append(Point(x=land.x, y=land.y, z=cruise))
+    if abs(cruise - land.z) > 1e-9 or flight[-1] != land:
+        flight.append(land)
+    blockers = space.spatial.flight_blockers(m, space.changes, flight)
+    if blockers:
+        raise ValidationFailed("move.no_flight_route", count=len(blockers))
+    if any(p.z > ceiling + 1e-6 for p in flight):
+        raise ValidationFailed(
+            "move.fly_above_ceiling", altitude=round(cruise), ceiling=round(ceiling)
+        )
+    out += [(p, _FLY) for p in flight[1:]]
+    for p in walk_in:
+        out.append((p, _WALK))
+    if walk_in or flight[-1] != to.pos:
+        out.append((to.pos, _WALK))
+    return out
+
+
 def plan_route(
-    space: Space, entity_id: str, start: Point, to: Point, via: Sequence[Point] = ()
-) -> tuple[tuple[Point, ...], int, bool]:
-    """从 start 经过 via 到 to：中间的拐点、要几秒、是不是飞过去的。"""
-    fly = can_fly(space, entity_id)
-    speed = space.derived(entity_id, "fly_speed" if fly else "move_speed")
-    stops = [start, *via, to]
-    path: list[Point] = []
-    for k, (a, b) in enumerate(itertools.pairwise(stops)):
-        if not fly:
-            if abs(b.z - a.z) > 1e-9 and math.hypot(b.x - a.x, b.y - a.y) > 1e-9:
-                path.append(Point(x=a.x, y=a.y, z=b.z))  # 先在原地上下到这一站的高度
-            path += [Point(x=x, y=y, z=b.z) for x, y in space.spatial.route(space.map, a, b)]
-        if k < len(stops) - 2:
-            path.append(b)  # 必经点本身
-    dist = polyline_length([start, *path, to])
-    if dist <= 1e-9:
-        return tuple(path), 0, fly
-    if speed <= 0:
-        raise ValidationFailed("move.cannot_move", entity=entity_id)
-    return tuple(path), math.ceil(dist / speed * 60 - 1e-9), fly
+    space: Space,
+    entity_id: str,
+    start: Location,
+    to: Location,
+    via: Sequence[Location] = (),
+    altitude: float | None = None,
+) -> Route:
+    """从 start 经过 via 到 to 的路线。能飞（飞行高度上限 > 0）就飞（见 _fly_points），否则走路：
+    每一段先在原地上下到下一站的高度，再沿地面路线走（必经点本身是拐点）。"""
+    ceiling = fly_ceiling(space, entity_id)
+    walk_speed = space.derived(entity_id, "move_speed")
+    legs: list[tuple[Point, str]] = []
+    if ceiling > 0:
+        legs = _fly_points(space, start, to, via, ceiling, altitude)
+        fly_speed = space.derived(entity_id, "fly_speed")
+    else:
+        stops = [start.pos, *(v.pos for v in via), to.pos]
+        for a, b in itertools.pairwise(stops):
+            legs += [(p, _WALK) for p in _walk_points(space, a, b)]
+            legs.append((b, _WALK))
+        fly_speed = walk_speed
+    # 去掉和前一个点重合的点
+    pts: list[Point] = [start.pos]
+    modes: list[str] = []
+    for p, mode in legs:
+        if math.dist((p.x, p.y, p.z), (pts[-1].x, pts[-1].y, pts[-1].z)) <= 1e-9:
+            continue
+        pts.append(p)
+        modes.append(mode)
+    if math.dist((pts[-1].x, pts[-1].y, pts[-1].z), (to.pos.x, to.pos.y, to.pos.z)) > 1e-9:
+        pts.append(to.pos)
+        modes.append(_WALK)
+    times: list[float] = []
+    for (a, b), mode in zip(itertools.pairwise(pts), modes, strict=True):
+        speed = fly_speed if mode == _FLY else walk_speed
+        d = math.dist((a.x, a.y, a.z), (b.x, b.y, b.z))
+        if d > 1e-9 and speed <= 0:
+            raise ValidationFailed("move.cannot_move", entity=entity_id)
+        times.append(d / speed * 60 if d > 1e-9 else 0.0)
+    total = sum(times)
+    path = tuple(pts[1:-1])
+    if total <= 1e-9:
+        return Route(path, (), 0, ceiling > 0)
+    fracs: tuple[float, ...] = ()
+    if ceiling > 0:
+        acc, out = 0.0, list[float]()
+        for t in times[:-1]:
+            acc += t
+            out.append(acc / total)
+        fracs = tuple(out)
+    return Route(path, fracs, math.ceil(total - 1e-9), ceiling > 0)
 
 
 def travel_seconds(
-    space: Space, entity_id: str, start: Point, to: Point, via: Sequence[Point] = ()
+    space: Space,
+    entity_id: str,
+    start: Location,
+    to: Location,
+    via: Sequence[Location] = (),
+    altitude: float | None = None,
 ) -> tuple[int, bool]:
     """从 start（经过 via）到 to 要几秒，以及是不是飞过去的。"""
-    _, secs, fly = plan_route(space, entity_id, start, to, via)
-    return secs, fly
+    r = plan_route(space, entity_id, start, to, via, altitude)
+    return r.seconds, r.fly
 
 
 def polyline_length(pts: Sequence[Point]) -> float:
@@ -123,7 +282,7 @@ def _effective_act(
     return out
 
 
-type _Move = tuple[Point | None, int, bool, tuple[Point, ...]]
+type _Move = tuple[Point | None, int, bool, tuple[Point, ...], tuple[float, ...]]
 
 
 def _moves(space: Space, items: Sequence[ActionItem]) -> list[_Move]:
@@ -134,20 +293,26 @@ def _moves(space: Space, items: Sequence[ActionItem]) -> list[_Move]:
     先能出发的人走得慢一些，同一时刻到。"""
     order = arrange(items)
     alone_at: dict[int, _Move] = {}
-    here: dict[str, Point | None] = {}
+    here: dict[str, Location | None] = {}
     for k in order:
         it = items[k]
         if it.actor not in here:
-            here[it.actor] = point_of(_obj(space.entities.get(it.actor)).get("pos"))
-        start = here[it.actor]
-        move, fly, path = 0, False, ()
-        if it.destination is not None and start is not None:
-            path, move, fly = plan_route(
-                space, it.actor, start, it.destination.pos, [v.pos for v in it.via]
+            ent = _obj(space.entities.get(it.actor))
+            pos = point_of(ent.get("pos"))
+            inside = ent.get("inside")
+            here[it.actor] = (
+                Location(pos=pos, inside=inside if isinstance(inside, str) else None)
+                if pos
+                else None
             )
+        start = here[it.actor]
+        move, fly, path, fracs = 0, False, tuple[Point, ...](), tuple[float, ...]()
+        if it.destination is not None and start is not None:
+            r = plan_route(space, it.actor, start, it.destination, it.via, it.altitude)
+            move, fly, path, fracs = r.seconds, r.fly, r.path, r.fracs
         if it.destination is not None:
-            here[it.actor] = it.destination.pos
-        alone_at[k] = (start, move, fly, path)
+            here[it.actor] = it.destination
+        alone_at[k] = (start.pos if start else None, move, fly, path, fracs)
     alone = [alone_at[k] for k in range(len(items))]
     members: dict[str, list[int]] = {}
     for k in order:
@@ -155,7 +320,7 @@ def _moves(space: Space, items: Sequence[ActionItem]) -> list[_Move]:
         if it.group is not None:
             members.setdefault(it.group, []).append(k)
     ready: dict[str, int] = {}  # 每个人前面的事做完的时刻
-    moves = [m for _, m, _, _ in alone]
+    moves = [m for _, m, _, _, _ in alone]
     acts = _effective_act(items, order, moves)
     done: set[str] = set()
     for k in order:
@@ -170,14 +335,16 @@ def _moves(space: Space, items: Sequence[ActionItem]) -> list[_Move]:
                 moves[x] = leave + slowest - ready.get(items[x].actor, 0)
             acts = _effective_act(items, order, moves)
         ready[it.actor] = ready.get(it.actor, 0) + moves[k] + acts[k]
-    return [(start, moves[k], fly, path) for k, (start, _, fly, path) in enumerate(alone)]
+    return [
+        (start, moves[k], fly, path, fracs) for k, (start, _, fly, path, fracs) in enumerate(alone)
+    ]
 
 
 def plan_items(space: Space, items: Sequence[ActionItem]) -> list[ActionItem]:
     """给每个带目的地的条目算出移动耗时（一起走的取组里最慢的）。"""
     return [
         it.model_copy(update={"move_seconds": move})
-        for it, (_, move, _, _) in zip(items, _moves(space, items), strict=True)
+        for it, (_, move, _, _, _) in zip(items, _moves(space, items), strict=True)
     ]
 
 
@@ -188,10 +355,10 @@ def build_activities(
     steps: dict[str, list[Step]] = {}
     order = arrange(items)
     moved = _moves(space, items)
-    acts = _effective_act(items, order, [m for _, m, _, _ in moved])
+    acts = _effective_act(items, order, [m for _, m, _, _, _ in moved])
     for k in order:
         it = items[k]
-        start, move, fly, path = moved[k]
+        start, move, fly, path, fracs = moved[k]
         assert it.id is not None
         targets = tuple(t.id for t in it.targets if t.kind == "entity" and t.id)
         steps.setdefault(it.actor, []).append(
@@ -201,6 +368,7 @@ def build_activities(
                 start=start if it.destination is not None else None,
                 to=it.destination,
                 path=path if it.destination is not None else (),
+                path_t=fracs if it.destination is not None else (),
                 move=move,
                 act=acts[k],
                 fly=fly,
@@ -220,7 +388,7 @@ def total_seconds(space: Space, items: Sequence[ActionItem]) -> int:
     """整份行动做完要多久（各角色里最长的；边走边做的和移动重叠）。"""
     order = arrange(items)
     moved = _moves(space, items)
-    acts = _effective_act(items, order, [m for _, m, _, _ in moved])
+    acts = _effective_act(items, order, [m for _, m, _, _, _ in moved])
     per: dict[str, int] = {}
     for k in order:
         per[items[k].actor] = per.get(items[k].actor, 0) + moved[k][1] + acts[k]
@@ -265,10 +433,20 @@ def waypoints(act: Activity, here: Location | None) -> list[Waypoint]:
             for a, b in itertools.pairwise(pts):
                 lens.append(lens[-1] + math.dist((a.x, a.y, a.z), (b.x, b.y, b.z)))
             total = lens[-1]
+            fracs = (
+                [0.0, *s.path_t]
+                if s.path_t and len(s.path_t) == len(pts) - 2
+                else [lens[k] / total if total > 0 else 0.0 for k in range(len(pts) - 1)]
+            )
             for k, pt in enumerate(pts[:-1]):
-                t = clock + (s.move * lens[k] / total if total > 0 else 0.0)
-                # 先在原地上下的那一段还在原来的楼里；之后在路上
-                keep = loc is not None and not s.fly and k == 0 and _starts_vertical(pts)
+                t = clock + s.move * fracs[k]
+                # 先在原地上下的那一段还在原来的楼里（走楼梯；飞的时候只有往下走出楼才算）；之后在路上
+                keep = (
+                    loc is not None
+                    and k == 0
+                    and _starts_vertical(pts)
+                    and (not s.fly or pts[1].z < pts[0].z)
+                )
                 inside = loc.inside if keep and loc is not None else None
                 out.append((t, Location(pos=pt, inside=inside), False))
             loc = s.to

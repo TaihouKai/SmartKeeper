@@ -26,7 +26,7 @@ type Picked = {
 const FLOOR_M = 3; // 一层按 3 米算（和地图的高度说明一致）
 
 /** 点选卡片：这是哪里、走过去要多久；可以设为目的地（建筑可以选地面、楼顶或第几层），有名字的可以在行动里提到它。 */
-function PickCard({ picked, onDestination, onVia, onMention, onClose }: { picked: Picked; onDestination: (label: string, z: number) => void; onVia: (label: string, z: number) => void; onMention: () => void; onClose: () => void }) {
+function PickCard({ picked, onDestination, onVia, onMention, onClose }: { picked: Picked; onDestination: (label: string, z: number, altitude?: number) => void; onVia: (label: string, z: number) => void; onMention: () => void; onClose: () => void }) {
   const { t } = useI18n();
   const f = picked.feature;
   const height = f && f.kind === "building" ? Math.max(0, f.height) : 0;
@@ -39,6 +39,10 @@ function PickCard({ picked, onDestination, onVia, onMention, onClose }: { picked
   const h = heightCode(z, height ? { height } : null);
   const heightText = t(h.key, Object.fromEntries(Object.entries(h.params).map(([k, v]) => [k, String(v)])));
   const label = where === "ground" ? place : `${place} · ${heightText}`;
+  // 会飞的角色：可以填飞行高度（米，相对地面）；不填是自动（能直线越过沿途楼房的最低高度）
+  const canFly = picked.list.some((x) => x.fly);
+  const [altitude, setAltitude] = useState("");
+  const alt = altitude.trim() === "" ? undefined : Math.max(0, Number(altitude) || 0);
   return (
     <div className="pl-travel sk-card">
       <div className="pl-pick-head">
@@ -67,8 +71,14 @@ function PickCard({ picked, onDestination, onVia, onMention, onClose }: { picked
           </li>
         ))}
       </ul>
+      {canFly && (
+        <label className="sk-inline pl-fly-alt" title={t("play.fly_altitude_hint")}>
+          {t("play.fly_altitude")}{" "}
+          <input type="number" min={0} step={10} value={altitude} placeholder={t("play.fly_altitude_auto")} onChange={(e) => setAltitude(e.target.value)} />
+        </label>
+      )}
       <div className="sk-row">
-        <button className="sk-primary" onClick={() => onDestination(label, z)}>
+        <button className="sk-primary" onClick={() => onDestination(label, z, alt)}>
           {t("play.use_destination")}
         </button>
         <button title={t("play.use_via_hint")} onClick={() => onVia(label, z)}>
@@ -428,7 +438,7 @@ export function PlayPage() {
     let alive = true;
     for (const p of planState.plan) {
       if (!p.to || plannedRoutes[p.key]) continue;
-      const body = { actor: p.actor, to: p.to.to, via: (p.via ?? []).map((v) => v.to) };
+      const body = { actor: p.actor, to: p.to.to, via: (p.via ?? []).map((v) => v.to), altitude: p.altitude ?? null };
       void call(api.POST("/api/route", { body }))
         .then((r) => {
           if (alive) setPlannedRoutes((x) => ({ ...x, [p.key]: { coords: r.points.map((q) => [q.lon, q.lat] as [number, number]), stops: r.stops.map((q) => [q.lon, q.lat] as [number, number]) } }));
@@ -536,9 +546,9 @@ export function PlayPage() {
     return f ? { feature: f.id, z: f.kind === "building" ? z : null } : { point: { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, z } };
   };
   // 设为目的地：之前点过“经过这里”的必经点一起用上
-  const useDestination = (label: string, z: number) => {
+  const useDestination = (label: string, z: number, altitude?: number) => {
     if (!picked || !planState.actor) return;
-    planState.add({ actor: planState.actor, to: { to: spotOf(picked, z), label }, via: planState.via, companions: [], params: {} });
+    planState.add({ actor: planState.actor, to: { to: spotOf(picked, z), label }, via: planState.via, altitude, companions: [], params: {} });
     planState.clearVia();
     setPicked(null);
     setChannel("kp");

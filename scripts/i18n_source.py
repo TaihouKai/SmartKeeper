@@ -1077,6 +1077,13 @@ T: dict[str, tuple[str, str]] = {
     "play.use_destination": ("设为目的地", "Use as destination"),
     "play.use_via": ("经过这里", "Pass through here"),
     "play.sensed": ("（只感到气息）", "(presence only)"),
+    "play.fly_altitude": ("飞行高度（米）", "Flight altitude (m)"),
+    "play.fly_altitude_auto": ("自动", "auto"),
+    "play.fly_altitude_hint": (
+        "飞过去时的高度，从地面算；不填就自动取能直线越过沿途楼房的最低高度。不能超过你的飞行高度上限",
+        "Cruise altitude above ground; leave empty for the lowest altitude that clears the buildings on the way. It can't exceed your flight ceiling",
+    ),
+    "plan.with_altitude": ("{move}（飞行高度 {m} 米）", "{move} (at {m} m)"),
     "play.sensed_hint": (
         "只感到这里有一股气息，看不到样子：编号每轮都会换，看见之后才有代号",
         "You only sense a presence here and can't see it; the label changes every round, a nickname comes once you see it",
@@ -2776,6 +2783,22 @@ T: dict[str, tuple[str, str]] = {
     "codes.use.not_perceived": (
         "{entry} 要察觉得到对象才能用（看得见或感到气息）",
         "{entry} needs the target to be perceived (seen or sensed)",
+    ),
+    "codes.move.fly_start_too_high": (
+        "这里比你能飞的高度（{ceiling} 米）还高（{z} 米）：先下楼再飞",
+        "You are higher ({z} m) than you can fly ({ceiling} m): go down first",
+    ),
+    "codes.move.fly_land_too_high": (
+        "那个楼顶（{z} 米）比你能飞的高度（{ceiling} 米）还高，落不上去",
+        "That roof ({z} m) is higher than you can fly ({ceiling} m)",
+    ),
+    "codes.move.fly_above_ceiling": (
+        "飞不了那么高：最多 {ceiling} 米",
+        "You can't fly that high: {ceiling} m at most",
+    ),
+    "codes.move.no_flight_route": (
+        "找不到飞得过去的路线（会撞到 {count} 栋楼）：换个高度或者目的地，或者走过去",
+        "No flight route gets there without hitting buildings ({count}): try another altitude or destination, or walk",
     ),
     "codes.use.not_seen": (
         "{entry} 要看得见对象才能用，只感到气息不够",

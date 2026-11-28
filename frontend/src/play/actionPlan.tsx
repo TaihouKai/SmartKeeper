@@ -17,6 +17,8 @@ export type Planned = {
   to?: Spot;
   /** 去 to 的路上按顺序经过的必经点 */
   via?: Spot[];
+  /** 飞的时候的巡航高度（米）；不填是自动 */
+  altitude?: number;
   companions: string[];
   entry?: string;
   target?: { ref: string; label: string };
@@ -86,6 +88,7 @@ export function toCompose(p: Planned): Schemas["ComposeItemIn"] {
     actor: p.actor,
     to: p.to?.to ?? null,
     via: p.to ? (p.via ?? []).map((v) => v.to) : [],
+    altitude: p.to && p.altitude !== undefined ? p.altitude : null,
     companions: p.companions,
     entry: p.entry ?? null,
     target: p.target ? { ref: p.target.ref } : null,
@@ -100,7 +103,8 @@ export function describePlanned(p: Planned, own: OwnChar[], skills: Skill[], t: 
   const parts: string[] = [];
   if (p.to) {
     const via = (p.via ?? []).map((v) => v.label).join(" → ");
-    parts.push(via ? t("plan.move_via", { who, via, where: p.to.label }) : t("plan.move", { who, where: p.to.label }));
+    const move = via ? t("plan.move_via", { who, via, where: p.to.label }) : t("plan.move", { who, where: p.to.label });
+    parts.push(p.altitude !== undefined ? t("plan.with_altitude", { move, m: String(p.altitude) }) : move);
   }
   if (p.entry) {
     const sk = skills.find((s) => s.entity_id === p.actor && s.name === p.entry);

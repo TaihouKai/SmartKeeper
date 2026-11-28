@@ -144,6 +144,7 @@ from smartkeeper.engine.timeline import (
     activities_of,
     build_activities,
     cut_time,
+    fly_ceiling,
     location_at,
     plan_items,
     plan_route,
@@ -1212,7 +1213,12 @@ class Engine:
                 for who in dict.fromkeys((a.actor, *a.companions)):
                     items.append(
                         ActionItem(
-                            actor=who, verb="", destination=a.destination, via=a.via, group=group
+                            actor=who,
+                            verb="",
+                            destination=a.destination,
+                            via=a.via,
+                            altitude=a.altitude,
+                            group=group,
                         )
                     )
             if a.entry:
@@ -1836,12 +1842,14 @@ class Engine:
         space = self._space(game_id)
         out: dict[str, tuple[int | None, bool]] = {}
         for eid in self.controlled(game_id, player_id):
-            pos = point_of(_obj(space.entities.get(eid)).get("pos"))
-            if pos is None:
+            body = space.bodies.get(eid)
+            if body is None:
                 out[eid] = (None, False)
                 continue
             try:
-                out[eid] = travel_seconds(space, eid, pos, to)
+                out[eid] = travel_seconds(
+                    space, eid, Location(pos=body.pos, inside=body.inside), Location(pos=to)
+                )
             except ValidationFailed:
                 out[eid] = (None, False)
         return out
@@ -1872,17 +1880,28 @@ class Engine:
         return out
 
     def preview_route(
-        self, game_id: str, player_id: str, entity_id: str, to: Location, via: Sequence[Location]
+        self,
+        game_id: str,
+        player_id: str,
+        entity_id: str,
+        to: Location,
+        via: Sequence[Location],
+        altitude: float | None = None,
     ) -> tuple[list[Point], int, bool]:
-        """还没提交的移动会怎么走：从现在的位置经过 via 到 to 的折线、耗时、飞不飞。"""
+        """还没提交的移动会怎么走：从现在的位置经过 via 到 to 的折线、耗时、飞不飞。走不了的抛 ValidationFailed。"""
         if entity_id not in self.controlled(game_id, player_id):
             raise ValidationFailed("compose.not_yours", entity=entity_id)
         space = self._space(game_id)
-        start = point_of(_obj(space.entities.get(entity_id)).get("pos"))
-        if start is None:
+        body = space.bodies.get(entity_id)
+        if body is None:
             return [], 0, False
-        path, secs, fly = plan_route(space, entity_id, start, to.pos, [v.pos for v in via])
-        return [start, *path, to.pos], secs, fly
+        start = Location(pos=body.pos, inside=body.inside)
+        r = plan_route(space, entity_id, start, to, via, altitude)
+        return [body.pos, *r.path, to.pos], r.seconds, r.fly
+
+    def fly_ceiling(self, game_id: str, entity_id: str) -> float:
+        """此刻主动飞行能飞到的最高高度（米，相对地面）；0 是不能飞。"""
+        return fly_ceiling(self._space(game_id), entity_id)
 
     def entity_name(self, game_id: str, entity_id: str) -> str:
         return self._entity_name(self._state(game_id), entity_id, self.rulepack(game_id))
@@ -4476,7 +4495,9 @@ class Engine:
         if body is None:
             return []  # 还没有位置的实体（例如刚出现的）：第一次放置不算移动
         try:
-            need, _ = travel_seconds(space, eid, body.pos, to)
+            need, _ = travel_seconds(
+                space, eid, Location(pos=body.pos, inside=body.inside), Location(pos=to)
+            )
         except ValidationFailed as e:
             return [Problem(code=e.code, path=path, params=dict(e.params))]
         if need > seconds:

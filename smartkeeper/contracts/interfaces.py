@@ -425,9 +425,32 @@ class Spatial(Protocol):
         """某个地物是否在球内（用于判断玩家是否看见了地图变化）。"""
         ...
 
-    def route(self, m: MapData, a: Point, b: Point) -> list[tuple[float, float]]:
+    def route(
+        self, m: MapData, a: Point, b: Point, above: float | None = None
+    ) -> list[tuple[float, float]]:
         """在地面上从 a 走到 b 的路线：中间的拐点（平面坐标，不含 a、b）。直线不穿过建筑时是空的（走直线）；
-        否则先走到最近的路上，沿道路网走最短路，再走到 b。路网连不上时也是空的。"""
+        否则先走到最近的路上，沿道路网走最短路，再走到 b。路网连不上时也是空的。
+        above：在这个高度上飞（顶比它低的楼不算障碍），挡路的楼沿街道绕过去。"""
+        ...
+
+    def tallest_between(
+        self, m: MapData, changes: Sequence[MapChange], a: Point, b: Point
+    ) -> float:
+        """平面上 a 到 b 的直线经过的建筑里最高的顶（米）；没有是 0。"""
+        ...
+
+    def outside_point(self, m: MapData, feature_id: str, p: Point) -> tuple[float, float]:
+        """所有楼外离 p 最近的一点（平面坐标；连在一起的楼合起来算）。"""
+        ...
+
+    def building_at(self, m: MapData, changes: Sequence[MapChange], p: Point) -> str | None:
+        """p 在哪栋楼里（站在楼顶不算）；不在楼里是 None。"""
+        ...
+
+    def flight_blockers(
+        self, m: MapData, changes: Sequence[MapChange], pts: Sequence[Point]
+    ) -> list[str]:
+        """一条飞行折线撞到的建筑（空的是没撞到）。"""
         ...
 
     def seen_spans(

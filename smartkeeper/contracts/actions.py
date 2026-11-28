@@ -26,6 +26,8 @@ class ActionItem(Frozen):
     destination: Location | None = None
     # 去 destination 的路上按顺序经过这些地方（玩家指定的必经点）；路线在每两点之间各自找
     via: tuple[Location, ...] = ()
+    # 飞的时候的巡航高度（米，相对地面）：不超过飞行高度上限；空的是自动（能直线越过沿途楼房的最低高度）
+    altitude: float | None = None
     detail: str = ""
     act_seconds: int = Field(default=0, ge=0)  # 动作本身的耗时，解析时由 KP 估算，不含移动
     entry: str | None = None  # 用了哪个技能（条目名或 ID）：耗时至少是它的施放时间
@@ -45,6 +47,7 @@ class ComposedAction(Frozen):
     actor: str
     destination: Location | None = None
     via: tuple[Location, ...] = ()  # 路上按顺序经过的必经点
+    altitude: float | None = None  # 飞的时候的巡航高度（米）；空的是自动
     companions: tuple[str, ...] = ()
     entry: str | None = None
     target: TargetRef | None = None
@@ -61,6 +64,9 @@ class Step(Frozen):
     # 从 start 到 to 中间经过的拐点（三维，按顺序）：走路时先在原地上下到目标高度，再沿路走；
     # 空的是直线（走路仍是先竖直再水平，旧数据也这样算）
     path: tuple[Point, ...] = ()
+    # path 里每个拐点在移动时间里的位置（0～1，和 path 一样长）：走路、飞行混在一起时速度不同；
+    # 空的是一路同一个速度，按长度均分
+    path_t: tuple[float, ...] = ()
     move: int = 0
     act: int = 0
     fly: bool = False  # 飞过去（直线）还是走过去（先竖直再水平）

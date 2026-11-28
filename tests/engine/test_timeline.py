@@ -109,7 +109,8 @@ def test_travel_time_walk_and_fly() -> None:
         ),
     )
     assert planned.items[0].move_seconds == 60
-    # 能飞：走斜边，fly_speed = 1 × move_speed
+    # 能飞：原地升空到巡航高度（要落到 20 米高的点，航线下没有楼，所以就是 20 米），再平飞 100 米：
+    # 120 米 / 2 米每秒（fly_speed = 1 × move_speed）= 60 秒
     give_flight(t, ent, 100)
     planned = e.plan_intent(
         g,
@@ -121,7 +122,7 @@ def test_travel_time_walk_and_fly() -> None:
             )
         ),
     )
-    assert planned.items[0].move_seconds == 51  # sqrt(100² + 20²) / 2 = 50.99
+    assert planned.items[0].move_seconds == 60
 
 
 def test_location_at_walks_down_then_across() -> None:

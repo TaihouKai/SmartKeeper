@@ -2019,6 +2019,8 @@ export interface components {
         ComposeItemIn: {
             /** Actor */
             actor: string;
+            /** Altitude */
+            altitude?: number | null;
             /**
              * Companions
              * @default []
@@ -3969,6 +3971,8 @@ export interface components {
         RouteIn: {
             /** Actor */
             actor: string;
+            /** Altitude */
+            altitude?: number | null;
             to: components["schemas"]["SpotIn"];
             /**
              * Via
@@ -3978,6 +3982,8 @@ export interface components {
         };
         /** RouteOut */
         RouteOut: {
+            /** Ceiling */
+            ceiling: number;
             /** Fly */
             fly: boolean;
             /** Points */

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 import threading
 from collections.abc import Iterable, Sequence
@@ -11,6 +12,7 @@ from shapely import STRtree
 from shapely.geometry import LineString, MultiPoint, Polygon
 from shapely.geometry import Point as P2
 from shapely.geometry.base import BaseGeometry
+from shapely.ops import unary_union
 
 from smartkeeper.contracts import (
     Body,
@@ -25,6 +27,8 @@ from smartkeeper.contracts import (
 )
 
 EPS = 1e-6
+# 找楼外的点时看周围多远以内的楼（米）
+OUTSIDE_SEARCH = 300.0
 # 同一栋楼里算“同一层”的高差（米）：楼里看得见的只有同一层的人（不建室内几何）
 SAME_FLOOR = 3.0
 
@@ -449,3 +453,83 @@ def feature_within(
     d_xy = f.geom.distance(P2(center.x, center.y))
     lo, hi = (f.min_h, f.h) if f.kind == "building" else (0.0, 0.0)
     return math.hypot(d_xy, _interval_dist(center.z, lo, hi)) <= radius + EPS
+
+
+# ---------------- 飞行用 ----------------
+
+
+def tallest_between(m: MapData, changes: Sequence[MapChange], a: Point, b: Point) -> float:
+    """平面上 a 到 b 的直线经过的建筑里最高的顶（米）；没有是 0。"""
+    eff = effective(changes)
+    if math.hypot(b.x - a.x, b.y - a.y) <= EPS:
+        geom: BaseGeometry = P2(a.x, a.y)
+    else:
+        geom = LineString([(a.x, a.y), (b.x, b.y)])
+    top = 0.0
+    for f in index(m).candidates(geom):
+        prism = prism_of(f, eff)
+        if prism is not None and f.geom.intersects(geom):
+            top = max(top, prism[1])
+    return top
+
+
+def outside_point(
+    m: MapData, feature_id: str, p: Point, margin: float = 1.5
+) -> tuple[float, float]:
+    """所有楼外离 p 最近的一点（轮廓外 margin 米）：从楼里走出来起飞、或者落在楼外再走进去。
+    连在一起的楼合起来算（不然会落进隔壁那栋）；天井、中庭这种楼围起来的露天也算楼外。"""
+    idx = index(m)
+    here = P2(p.x, p.y)
+    polys = [
+        f.geom
+        for f in idx.candidates(here.buffer(OUTSIDE_SEARCH))
+        if f.kind == "building" and isinstance(f.geom, Polygon) and f.h > f.min_h
+    ]
+    own = idx.by_id.get(feature_id)
+    if own is not None and isinstance(own.geom, Polygon):
+        polys.append(own.geom)
+    if not polys:
+        return (p.x, p.y)
+    block = unary_union(polys)
+    part = next((q for q in getattr(block, "geoms", [block]) if q.covers(here)), None)
+    if part is None:
+        return (p.x, p.y)  # 本来就在楼外
+    edge = part.boundary
+    foot = edge.interpolate(edge.project(here))
+    dx, dy = foot.x - p.x, foot.y - p.y
+    d = math.hypot(dx, dy)
+    if d <= EPS:  # 正好在墙上：从这一片楼的中心往外
+        c = part.centroid
+        dx, dy = foot.x - c.x, foot.y - c.y
+        d = max(math.hypot(dx, dy), EPS)
+    out = (foot.x + dx / d * margin, foot.y + dy / d * margin)
+    for k in (2, 4, 8, 16):  # 凹进去的角：再往外推
+        if not block.covers(P2(*out)):
+            break
+        out = (foot.x + dx / d * margin * k, foot.y + dy / d * margin * k)
+    return out
+
+
+def building_at(
+    m: MapData, changes: Sequence[MapChange], p: Point, roof_tol: float = 0.5
+) -> str | None:
+    """p 在哪栋楼里（平面在轮廓里、高度在楼底和楼顶之间，站在楼顶不算）；不在楼里是 None。"""
+    eff = effective(changes)
+    here = P2(p.x, p.y)
+    for f in index(m).candidates(here):
+        prism = prism_of(f, eff)
+        if (
+            prism is not None
+            and f.geom.covers(here)
+            and prism[0] - EPS <= p.z < prism[1] - roof_tol
+        ):
+            return f.id
+    return None
+
+
+def flight_blockers(m: MapData, changes: Sequence[MapChange], pts: Sequence[Point]) -> list[str]:
+    """一条飞行折线（升空、平飞、降落）撞到的建筑：逐段按视线的算法查（楼底闭、楼顶开：贴着楼顶飞不算撞）。"""
+    hit: set[str] = set()
+    for a, b in itertools.pairwise(pts):
+        hit |= set(line_of_sight(m, changes, a, b).blockers)
+    return sorted(hit)
