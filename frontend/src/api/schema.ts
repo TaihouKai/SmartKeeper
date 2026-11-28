@@ -1458,6 +1458,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Route Preview
+         * @description 行动列表里还没提交的移动会怎么走（画在地图上）。
+         */
+        post: operations["route_preview_api_route_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rules": {
         parameters: {
             query?: never;
@@ -3456,6 +3476,11 @@ export interface components {
             presence: components["schemas"]["PresenceOut"][];
             /** Ref */
             ref: string;
+            /**
+             * Route
+             * @default []
+             */
+            route: components["schemas"]["LonLatPoint"][];
         };
         /** PackIn */
         PackIn: {
@@ -3930,6 +3955,31 @@ export interface components {
              * @default []
              */
             submitted: string[];
+        };
+        /**
+         * RouteIn
+         * @description 还没提交的一次移动：actor（我的 ref）经过 via 去 to。
+         */
+        RouteIn: {
+            /** Actor */
+            actor: string;
+            to: components["schemas"]["SpotIn"];
+            /**
+             * Via
+             * @default []
+             */
+            via: components["schemas"]["SpotIn"][];
+        };
+        /** RouteOut */
+        RouteOut: {
+            /** Fly */
+            fly: boolean;
+            /** Points */
+            points: components["schemas"]["LonLatPoint"][];
+            /** Seconds */
+            seconds: number;
+            /** Stops */
+            stops: components["schemas"]["LonLatPoint"][];
         };
         /** RulePack */
         RulePack: {
@@ -7641,6 +7691,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReactionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    route_preview_api_route_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOut"];
                 };
             };
             /** @description Validation Error */

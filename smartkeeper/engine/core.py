@@ -146,10 +146,12 @@ from smartkeeper.engine.timeline import (
     cut_time,
     location_at,
     plan_items,
+    plan_route,
     total_seconds,
     track_of,
     travel_left,
     travel_seconds,
+    waypoints,
 )
 from smartkeeper.engine.untokened import Looks, untokened
 
@@ -1768,6 +1770,44 @@ class Engine:
             except ValidationFailed:
                 out[eid] = (None, False)
         return out
+
+    def routes(self, game_id: str, player_id: str) -> dict[str, list[Point]]:
+        """该玩家每个正在移动的实体还要走的路线：从他的时间点所在的位置起，经过的拐点，到这次行动最后的目的地。"""
+        state = self._state(game_id)
+        t = self.player_seconds(game_id, player_id)
+        out: dict[str, list[Point]] = {}
+        acts = self.activities(game_id)
+        for eid in self.controlled(game_id, player_id):
+            act = acts.get(eid)
+            if act is None or not any(s.to is not None for s in act.steps):
+                continue
+            ent = _obj(_obj(state.get("entities")).get(eid))
+            pos = point_of(ent.get("pos"))
+            inside = ent.get("inside")
+            here = (
+                Location(pos=pos, inside=inside if isinstance(inside, str) else None)
+                if pos
+                else None
+            )
+            now = location_at(act, t, here)
+            ahead = [loc.pos for wt, loc, _ in waypoints(act, here) if wt > t]
+            pts = ([now.pos] if now is not None else []) + ahead
+            if len(pts) >= 2:
+                out[eid] = pts
+        return out
+
+    def preview_route(
+        self, game_id: str, player_id: str, entity_id: str, to: Location, via: Sequence[Location]
+    ) -> tuple[list[Point], int, bool]:
+        """还没提交的移动会怎么走：从现在的位置经过 via 到 to 的折线、耗时、飞不飞。"""
+        if entity_id not in self.controlled(game_id, player_id):
+            raise ValidationFailed("compose.not_yours", entity=entity_id)
+        space = self._space(game_id)
+        start = point_of(_obj(space.entities.get(entity_id)).get("pos"))
+        if start is None:
+            return [], 0, False
+        path, secs, fly = plan_route(space, entity_id, start, to.pos, [v.pos for v in via])
+        return [start, *path, to.pos], secs, fly
 
     def entity_name(self, game_id: str, entity_id: str) -> str:
         return self._entity_name(self._state(game_id), entity_id, self.rulepack(game_id))

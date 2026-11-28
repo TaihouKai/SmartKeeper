@@ -1058,6 +1058,8 @@ T: dict[str, tuple[str, str]] = {
     "play.travel_none": ("到不了（没有位置或不能移动）", "can't get there"),
     "play.use_destination": ("设为目的地", "Use as destination"),
     "play.use_via": ("经过这里", "Pass through here"),
+    "map.route_end": ("目的地", "Destination"),
+    "map.route_via": ("必经点 {n}", "Via point {n}"),
     "play.use_via_hint": (
         "路上要经过这里：可以点好几个，按点的顺序经过；最后在目的地上点“设为目的地”",
         "The route will pass through here; pick several in order, then use “Use as destination” on the destination",

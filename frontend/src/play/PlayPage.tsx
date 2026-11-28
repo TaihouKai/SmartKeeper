@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, call, withGame, type Schemas } from "../api/client";
 import { useI18n } from "../i18n";
 import { IntelFacts } from "./intel";
-import { MapView, featureCenter, heightCode, type DisplayMap, type MarkerView, type Pick, type PlaceView } from "../map";
+import { MapView, featureCenter, heightCode, type DisplayMap, type MarkerView, type Pick, type PlaceView, type RouteView } from "../map";
 import type { PlaceTarget } from "./PlaceText";
 import { ErrorBox, LangSwitch, formatDuration, formatGameTime } from "../ui/components";
 import { useAction, usePoll } from "../ui/hooks";
@@ -421,6 +421,35 @@ export function PlayPage() {
     return (skills.data ?? []).map((s) => ({ ...s, owner: names.get(s.entity_id) ?? "?" }));
   }, [skills.data, own]);
   const planState = usePlanState(own, skillList);
+  // 路线：正在走的（服务器给的剩余路线）和行动列表里还没提交的移动（问服务器会怎么走）
+  const [plannedRoutes, setPlannedRoutes] = useState<Record<string, { coords: [number, number][]; stops: [number, number][] }>>({});
+  useEffect(() => {
+    let alive = true;
+    for (const p of planState.plan) {
+      if (!p.to || plannedRoutes[p.key]) continue;
+      const body = { actor: p.actor, to: p.to.to, via: (p.via ?? []).map((v) => v.to) };
+      void call(api.POST("/api/route", { body }))
+        .then((r) => {
+          if (alive) setPlannedRoutes((x) => ({ ...x, [p.key]: { coords: r.points.map((q) => [q.lon, q.lat] as [number, number]), stops: r.stops.map((q) => [q.lon, q.lat] as [number, number]) } }));
+        })
+        .catch(() => undefined); // 算不出来就不画
+    }
+    return () => {
+      alive = false;
+    };
+  }, [planState.plan]); // eslint-disable-line react-hooks/exhaustive-deps
+  const routes = useMemo<RouteView[]>(
+    () => [
+      ...(scene.data?.entities ?? [])
+        .filter((e) => e.route.length >= 2)
+        .map((e) => {
+          const coords = e.route.map((q) => [q.lon, q.lat] as [number, number]);
+          return { coords, stops: coords.slice(-1), planned: false };
+        }),
+      ...planState.plan.filter((p) => plannedRoutes[p.key]).map((p) => ({ ...plannedRoutes[p.key]!, planned: true })),
+    ],
+    [scene.data, planState.plan, plannedRoutes],
+  );
   const placeViews = useMemo<PlaceView[]>(() => (scene.data?.places ?? []).map((p) => ({ id: p.id, name: p.name, lon: p.pos.lon, lat: p.pos.lat, feature: p.feature, radius: p.radius })), [scene.data]);
   const markers = useMemo<MarkerView[]>(() => {
     const s = scene.data;
@@ -552,7 +581,7 @@ export function PlayPage() {
       <div className="pl-main">
         <section className="pl-left">
           <div className="pl-map">
-            {map.data && scene.data ? <MapView map={map.data} markers={markers} changes={scene.data.map_changes} onPick={onPick} height="100%" pin={picked ? { lon: picked.lon, lat: picked.lat } : null} places={placeViews} focus={focus} /> : <p className="sk-hint">{t("common.loading")}</p>}
+            {map.data && scene.data ? <MapView map={map.data} markers={markers} changes={scene.data.map_changes} onPick={onPick} height="100%" pin={picked ? { lon: picked.lon, lat: picked.lat } : null} places={placeViews} focus={focus} routes={routes} /> : <p className="sk-hint">{t("common.loading")}</p>}
             {picked && <PickCard key={`${picked.lon},${picked.lat}`} picked={picked} onDestination={useDestination} onVia={useVia} onMention={mentionPicked} onClose={() => setPicked(null)} />}
             <p className="pl-map-hint">{t("play.map_hint")}</p>
           </div>

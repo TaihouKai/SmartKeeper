@@ -3,7 +3,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useI18n } from "../i18n";
 import { applyChanges, circle } from "./layers";
-import type { DisplayMap, FeatureKind, MapChangeView, MarkerView, Pick, PlaceView } from "./types";
+import type { DisplayMap, FeatureKind, MapChangeView, MarkerView, Pick, PlaceView, RouteView } from "./types";
 import "./map.css";
 
 export interface MapViewProps {
@@ -19,6 +19,8 @@ export interface MapViewProps {
   places?: PlaceView[];
   /** 把地图移到这里（key 变了才移，同一个地方可以再移一次） */
   focus?: { lon: number; lat: number; key: number } | null;
+  /** 路线：正在走的和计划要走的 */
+  routes?: RouteView[];
 }
 
 const COLORS = {
@@ -38,7 +40,7 @@ const BLANK_STYLE: maplibregl.StyleSpecification = {
   layers: [{ id: "bg", type: "background", paint: { "background-color": COLORS.background } }],
 };
 
-export function MapView({ map, markers, changes, onPick, selected, height = "60vh", pin = null, places = [], focus = null }: MapViewProps) {
+export function MapView({ map, markers, changes, onPick, selected, height = "60vh", pin = null, places = [], focus = null, routes = [] }: MapViewProps) {
   const { t } = useI18n();
   const container = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -129,6 +131,24 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
           "fill-extrusion-base": ["get", "min_height"],
           "fill-extrusion-opacity": 0.92,
         },
+      });
+      // 路线：正在走的实线，计划的虚线；画在楼的上面（不被楼挡住），必经点和终点另有小标记
+      m.addSource("routes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      m.addLayer({
+        id: "route-active",
+        type: "line",
+        source: "routes",
+        filter: ["!", ["get", "planned"]],
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#2f6fd6", "line-width": 5, "line-opacity": 0.9 },
+      });
+      m.addLayer({
+        id: "route-planned",
+        type: "line",
+        source: "routes",
+        filter: ["get", "planned"],
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#2f6fd6", "line-width": 4, "line-opacity": 0.9, "line-dasharray": [1.5, 1.5] },
       });
     });
     m.on("click", (ev) => {
@@ -242,6 +262,40 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       return new maplibregl.Marker({ element: el, anchor: "top", offset: [0, 4] }).setLngLat([p.lon, p.lat]).addTo(m);
     });
   }, [places, map]);
+
+  // 路线
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m) return;
+    const data: GeoJSON.FeatureCollection = {
+      type: "FeatureCollection",
+      features: routes
+        .filter((r) => r.coords.length >= 2)
+        .map((r) => ({ type: "Feature", properties: { planned: r.planned }, geometry: { type: "LineString", coordinates: r.coords } })),
+    };
+    const apply = () => (m.getSource("routes") as maplibregl.GeoJSONSource | undefined)?.setData(data);
+    if (m.isStyleLoaded()) apply();
+    else m.once("load", apply);
+  }, [routes, map]);
+
+  // 路线的必经点和终点：HTML 小标记（不会被楼挡住）
+  const stopRefs = useRef<maplibregl.Marker[]>([]);
+  useEffect(() => {
+    const m = mapRef.current;
+    stopRefs.current.forEach((mk) => mk.remove());
+    stopRefs.current = [];
+    if (!m) return;
+    stopRefs.current = routes.flatMap((r) =>
+      r.stops.map((s, i) => {
+        const el = document.createElement("span");
+        const last = i === r.stops.length - 1;
+        el.className = r.planned ? "sk-route-stop sk-route-planned" : "sk-route-stop";
+        el.textContent = last ? "⚑" : String(i + 1);
+        el.title = last ? t("map.route_end") : t("map.route_via", { n: String(i + 1) });
+        return new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat(s).addTo(m);
+      }),
+    );
+  }, [routes, map, t]);
 
   // 起了名字的一片范围：画圈
   useEffect(() => {

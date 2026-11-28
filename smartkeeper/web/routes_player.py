@@ -53,11 +53,13 @@ from smartkeeper.web.sheetform import (
 from smartkeeper.web.views import (
     ActionEcho,
     EventOut,
+    LonLatPoint,
     LoreOut,
     SceneOut,
     TalkOut,
     echo,
     event_for_player,
+    lonlat,
     lore_count,
     public_lore,
     scene,
@@ -174,6 +176,21 @@ class ComposeOut(BaseModel):
 
     echo: ActionEcho | None = None
     instant: bool = False
+
+
+class RouteIn(BaseModel):
+    """还没提交的一次移动：actor（我的 ref）经过 via 去 to。"""
+
+    actor: str
+    to: SpotIn
+    via: list[SpotIn] = []
+
+
+class RouteOut(BaseModel):
+    points: list[LonLatPoint]  # 从现在的位置起的折线
+    stops: list[LonLatPoint]  # 必经点和终点（最后一个是终点）
+    seconds: int
+    fly: bool
 
 
 class TravelOut(BaseModel):
@@ -551,16 +568,7 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
         g = p.game_id
 
         def spot(x: SpotIn) -> Location:
-            if x.place is not None:
-                named = e.known_places(g, p.id).get(x.place)
-                if named is None:
-                    raise HTTPException(status_code=404, detail={"code": "place.not_found"})
-                return Location(pos=named.pos, inside=named.inside)
-            if x.feature is not None:
-                return e.feature_location(g, x.feature, x.z)
-            if x.point is not None:
-                return Location(pos=x.point)
-            raise HTTPException(status_code=422, detail={"code": "compose.no_destination"})
+            return spot_location(g, p.id, x)
 
         def target(x: TargetIn) -> TargetRef:
             if x.ref is not None:
@@ -659,6 +667,34 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
         e.react(p.game_id, p.id, body.choices)
         bg.add_task(background(s.kp.on_reaction, p.game_id))
         return my_reactions(p)
+
+    def spot_location(g: str, player_id: str, x: SpotIn) -> Location:
+        """地图上点的地方：起了名字的地点（我知道的）、地物（可以给离地高度）、或坐标。"""
+        if x.place is not None:
+            named = e.known_places(g, player_id).get(x.place)
+            if named is None:
+                raise HTTPException(status_code=404, detail={"code": "place.not_found"})
+            return Location(pos=named.pos, inside=named.inside)
+        if x.feature is not None:
+            return e.feature_location(g, x.feature, x.z)
+        if x.point is not None:
+            return Location(pos=x.point)
+        raise HTTPException(status_code=422, detail={"code": "compose.no_destination"})
+
+    @r.post("/route")
+    def route_preview(p: Annotated[Player, Depends(require_player)], body: RouteIn) -> RouteOut:
+        """行动列表里还没提交的移动会怎么走（画在地图上）。"""
+        g = p.game_id
+        to = spot_location(g, p.id, body.to)
+        via = [spot_location(g, p.id, v) for v in body.via]
+        pts, secs, fly = e.preview_route(g, p.id, e.entity_for_ref(p.id, body.actor), to, via)
+        m = e.map_data(g)
+        return RouteOut(
+            points=[lonlat(m, q) for q in pts],
+            stops=[lonlat(m, x.pos) for x in [*via, to]],
+            seconds=secs,
+            fly=fly,
+        )
 
     @r.get("/travel")
     def travel(

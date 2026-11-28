@@ -1441,3 +1441,24 @@ def test_kp_is_told_who_each_character_perceives_at_the_end_of_the_round() -> No
     seen = e.perceived_at_end(g)
     assert seen[e0] == {"sees": [e1], "new": [e1]}
     assert seen[e1] == {"sees": [e0], "new": [e0]}
+
+
+def test_routes_for_the_map_ongoing_and_planned() -> None:
+    """地图上画的路线：还没提交的移动问 preview_route（经过必经点）；正在走的给剩下的路。"""
+    t = setup_table("single", 2)
+    e, g = t.engine, t.game_id
+    p0, p1 = t.players
+    e0 = t.entities(p0)[0]
+    to = Location(pos=Point(x=50, y=-40, z=0))
+    via = [Location(pos=Point(x=0, y=0, z=0))]
+    pts, secs, fly = e.preview_route(g, p0, e0, to, via)
+    assert pts[0] == Point(x=-50, y=-40, z=0) and pts[-1] == to.pos and via[0].pos in pts
+    assert secs > 50 and not fly  # 绕了一下，比直线 100 米（50 秒）远
+    with pytest.raises(ValidationFailed):
+        e.preview_route(g, p0, t.entities(p1)[0], to, [])
+    assert e.routes(g, p0) == {}
+    walk(t, p0, Point(x=50, y=-40, z=0))
+    wait(t, p1, 3600)
+    e.close_round(g)
+    route = e.routes(g, p0)[e0]
+    assert route[0] == Point(x=-50, y=-40, z=0) and route[-1] == Point(x=50, y=-40, z=0)

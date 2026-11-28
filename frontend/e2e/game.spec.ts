@@ -167,6 +167,31 @@ test("three players create characters and play two rounds without the console", 
   await pages[0]!.waitForTimeout(2500);
   // 整页截图会改变视口，WebGL 画布在那一刻是空的；只截地图元素
   if (SHOTS) await pages[0]!.locator(".sk-map").screenshot({ path: `${SHOTS}/play-map.png` });
+  // 地图上点两处：第一处“经过这里”，第二处“设为目的地”；行动列表写出途经，地图上画出计划的路线（问过服务器）
+  {
+    // 每次点之前重新量地图的位置：行动列表多了一行，地图会跟着挪
+    const clickMap = async (fx: number, fy: number) => {
+      await a.locator(".maplibregl-canvas").scrollIntoViewIfNeeded();
+      const box = await a.locator(".maplibregl-canvas").boundingBox();
+      if (!box) throw new Error("no canvas");
+      await a.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+    };
+    await clickMap(0.25, 0.45);
+    await a.getByRole("button", { name: "Pass through here" }).click();
+    await expect(a.locator(".pl-plan-via")).toContainText("Via:");
+    const route = a.waitForResponse((r) => r.url().endsWith("/api/route") && r.ok());
+    await clickMap(0.85, 0.6);
+    await a.getByRole("button", { name: "Use as destination" }).click();
+    const body = (await (await route).json()) as { points: unknown[] };
+    expect(body.points.length).toBeGreaterThanOrEqual(3); // 起点、必经点、终点
+    await expect(a.locator(".pl-plan-item").first()).toContainText("via");
+    await a.waitForTimeout(1000);
+    await a.locator(".maplibregl-canvas").scrollIntoViewIfNeeded();
+    await expect(a.locator(".sk-route-stop")).toHaveCount(2); // 必经点和终点的标记
+    if (SHOTS) await a.locator(".sk-map").screenshot({ path: `${SHOTS}/play-route.png` });
+    await a.locator(".pl-plan-item").first().getByRole("button", { name: "Remove" }).click();
+    await expect(a.locator(".pl-plan-item")).toHaveCount(0);
+  }
   // 结盟：玩家 1 和玩家 2 站到一起（远离 NPC），1 提议，2 同意，双方都显示盟友
   await placePlayers(browser, gameId, { Player1: [20, -34], Player2: [22, -34], Player3: [-90, -90] });
   for (const p of [pages[0]!, pages[1]!]) {

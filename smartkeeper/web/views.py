@@ -345,6 +345,8 @@ class OwnOut(BaseModel):
     inside: str | None
     presence: list[PresenceOut]
     placements: list[PlacementOut] = []
+    # 正在移动时还要走的路线（从现在的位置到这次行动最后的目的地，沿路的拐点）；不在移动是空的
+    route: list[LonLatPoint] = []
 
 
 class SeenOut(BaseModel):
@@ -381,6 +383,10 @@ class SceneOut(BaseModel):
 def scene(engine: Engine, game_id: str, player_id: str) -> SceneOut:
     s = engine.scene(game_id, player_id)
     m = engine.map_data(game_id)
+    routes = {
+        engine.ref_for_entity(player_id, eid): pts
+        for eid, pts in engine.routes(game_id, player_id).items()
+    }
     return SceneOut(
         entities=[
             OwnOut(
@@ -400,6 +406,7 @@ def scene(engine: Engine, game_id: str, player_id: str) -> SceneOut:
                     )
                     for x in e.placements
                 ],
+                route=[lonlat(m, q) for q in routes.get(e.ref, [])],
             )
             for e in s.entities
         ],

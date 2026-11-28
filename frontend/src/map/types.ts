@@ -46,6 +46,14 @@ export interface PlaceView {
   radius?: number | null; // 一片范围（米）：地图上画一个圈
 }
 
+/** 地图上画的一条路线：正在走的（实线，剩下的路）或者还没提交的计划（虚线）。坐标是 [经度, 纬度]。 */
+export interface RouteView {
+  coords: [number, number][];
+  /** 必经点和终点（最后一个是终点） */
+  stops: [number, number][];
+  planned: boolean;
+}
+
 export type Pick =
   | { kind: "entity"; ref: string; label: string }
   | { kind: "place"; id: string }

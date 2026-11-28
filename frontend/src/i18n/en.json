@@ -1298,7 +1298,9 @@
       "water": "Water"
     },
     "mention_it": "Mention it in my action",
-    "no_webgl": "This browser can't show the 3D map (WebGL is unavailable). Try another browser or turn on hardware acceleration; chat and actions still work."
+    "no_webgl": "This browser can't show the 3D map (WebGL is unavailable). Try another browser or turn on hardware acceleration; chat and actions still work.",
+    "route_end": "Destination",
+    "route_via": "Via point {n}"
   },
   "materials": {
     "kp": "Keeper part scenario_kp.md",
