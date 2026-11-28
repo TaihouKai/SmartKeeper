@@ -2340,11 +2340,6 @@ export interface components {
              */
             appearance_field: string;
             /**
-             * Appearance Hidden
-             * @default
-             */
-            appearance_hidden: string;
-            /**
              * Budgets
              * @default []
              */
@@ -3756,6 +3751,11 @@ export interface components {
             pos: components["schemas"]["LonLatPoint"];
             /** Ref */
             ref: string;
+            /**
+             * Sensed
+             * @default false
+             */
+            sensed: boolean;
         };
         /**
          * PresetEdit

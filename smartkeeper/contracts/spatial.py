@@ -158,6 +158,8 @@ class PresenceEntry(Frozen):
     note: str = ""
     pos: Point
     inside: str | None = None
+    # 只感到气息（没看见）：ref 和 label 是每轮换一套的匿名编号，不是代号
+    sensed: bool = False
 
 
 class IntelValue(Frozen):

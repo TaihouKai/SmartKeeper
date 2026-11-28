@@ -81,6 +81,12 @@ class Prompt:
     user: str
 
 
+# 写反馈时只感到气息（没看见）的人：不给外观，反馈里只能写“感到一股气息”
+SENSED_ONLY = (
+    "（只感到这个人的气息，看不到样子：只能写感到气息、大概在哪个方向多远，不能写外观、性别和动作）"
+)
+
+
 class Contexts:
     def __init__(
         self,
@@ -821,6 +827,9 @@ class Contexts:
         以及用到的叫法（实体 id -> 称呼）。"""
         lang = self.language(game_id)
         labels = self._labels(game_id, player_id)
+        # 本轮只感到过气息的人：用匿名编号（每轮一换，和代号不挂钩），哪怕以前看见过、有代号
+        for eid, (_, label) in self.e.anon_presence(game_id, player_id, ahead=True).items():
+            labels[eid] = label
         unknown = UNKNOWN.get(lang, UNKNOWN["en"])
         outcome = next((o for o in adj.outcomes if o.player_id == player_id), None)
         # 本轮才见到、还没有外号的人（外号在发布之后才起）：临时叫“某人A”“某人B”，外观照样给，
@@ -878,10 +887,15 @@ class Contexts:
         # 本轮反馈里提到的人（和他自己的角色）的外观：性别、相貌照这个写，不按名字和传说猜
         told = dumps([mine, seen, learned, public])
         own = set(self.e.controlled(game_id, player_id))
+        sensed = set(self.e.anon_presence(game_id, player_id, ahead=True))
         looks = {
-            label: player_text(
-                self.e.appearance_of(game_id, eid, by_others=eid not in own) or "（没有描述）",
-                "sheet",
+            label: (
+                SENSED_ONLY
+                if eid in sensed
+                else player_text(
+                    self.e.appearance_of(game_id, eid, by_others=eid not in own) or "（没有描述）",
+                    "sheet",
+                )
             )
             for eid, label in sorted(labels.items(), key=lambda kv: kv[1])
             if eid in own or label in told

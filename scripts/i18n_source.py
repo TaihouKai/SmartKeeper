@@ -1076,6 +1076,11 @@ T: dict[str, tuple[str, str]] = {
     "play.travel_none": ("到不了（没有位置或不能移动）", "can't get there"),
     "play.use_destination": ("设为目的地", "Use as destination"),
     "play.use_via": ("经过这里", "Pass through here"),
+    "play.sensed": ("（只感到气息）", "(presence only)"),
+    "play.sensed_hint": (
+        "只感到这里有一股气息，看不到样子：编号每轮都会换，看见之后才有代号",
+        "You only sense a presence here and can't see it; the label changes every round, a nickname comes once you see it",
+    ),
     "map.route_end": ("目的地", "Destination"),
     "map.route_via": ("必经点 {n}", "Via point {n}"),
     "play.use_via_hint": (
@@ -2474,7 +2479,10 @@ T: dict[str, tuple[str, str]] = {
         "你的行动还在进行，不能发起对话",
         "You're busy and can't start a conversation",
     ),
-    "codes.talk.not_perceived": ("你现在感知不到对方", "You can't perceive them right now"),
+    "codes.talk.not_perceived": (
+        "你现在看不见对方（当面交谈要看得见）",
+        "You can't see them right now (talking needs sight)",
+    ),
     "codes.talk.partner_busy": ("对方正在和别人说话", "They're already talking to someone"),
     "codes.talk.not_active": ("对话已经结束了", "The conversation is over"),
     "codes.talk.self": ("不能和自己对话", "You can't talk to yourself"),
@@ -2766,8 +2774,12 @@ T: dict[str, tuple[str, str]] = {
         "{entry} must be placed within line of sight",
     ),
     "codes.use.not_perceived": (
-        "{entry} 要看得见（察觉得到）对象才能用",
-        "{entry} needs the target to be perceived",
+        "{entry} 要察觉得到对象才能用（看得见或感到气息）",
+        "{entry} needs the target to be perceived (seen or sensed)",
+    ),
+    "codes.use.not_seen": (
+        "{entry} 要看得见对象才能用，只感到气息不够",
+        "{entry} needs the target in sight; sensing its presence is not enough",
     ),
     "codes.use.not_seen_recently": (
         "{entry} 要在 {minutes} 分钟之内掌握过对象的位置（自己这一方察觉到、别人转告或用技能找到）",
@@ -2812,10 +2824,6 @@ T: dict[str, tuple[str, str]] = {
     "codes.pack.missing_hp": (
         "缺少生命值字段 {name}（必须是运行值）",
         "Missing the HP field {name} (must be a runtime value)",
-    ),
-    "codes.pack.missing_can_fly": (
-        "缺少“能否飞行”字段 {name}（必须是“是/否”类型）",
-        "Missing the can-fly field {name} (must be yes/no)",
     ),
     "codes.pack.missing_required_derived": (
         "缺少引擎必需的推导值 {name}",

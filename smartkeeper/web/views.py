@@ -328,6 +328,8 @@ class PresenceOut(BaseModel):
     note: str
     pos: LonLatPoint
     inside: str | None
+    # 只感到气息（没看见）：ref 和 label 是每轮换一套的匿名编号
+    sensed: bool = False
 
 
 class PlacementOut(BaseModel):
@@ -396,7 +398,12 @@ def scene(engine: Engine, game_id: str, player_id: str) -> SceneOut:
                 inside=e.inside,
                 presence=[
                     PresenceOut(
-                        ref=p.ref, label=p.label, note=p.note, pos=lonlat(m, p.pos), inside=p.inside
+                        ref=p.ref,
+                        label=p.label,
+                        note=p.note,
+                        pos=lonlat(m, p.pos),
+                        inside=p.inside,
+                        sensed=p.sensed,
                     )
                     for p in e.presence
                 ],

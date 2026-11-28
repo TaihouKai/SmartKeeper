@@ -139,7 +139,8 @@ def entry_fact(name: str, seconds: int) -> IntelFact:
 
 
 def sight(space: Space, faces: Faces, seconds: int, dead: Callable[[str], bool]) -> Known:
-    """规则包的“看见就知道”：每个玩家的每个活着的实体，对它此刻感知到的每个别人的实体，套一遍规则。"""
+    """规则包的“看见就知道”：每个玩家的每个活着的实体，对它此刻察觉到的每个别人的实体，套一遍规则
+    （按规则要的通道：默认要看见，只感到气息的不算）。"""
     pack = space.pack
     out: Known = {}
     if not pack.insights:
@@ -153,6 +154,7 @@ def sight(space: Space, faces: Faces, seconds: int, dead: Callable[[str], bool])
             if not isinstance(ent, dict):
                 continue
             e_tpl = str(ent.get("template", ""))
+            seen, sensed = set(space.sees(e)), set(space.senses(e))
             for other in sorted(space.perceived_by(e)):
                 if other in mine:
                     continue
@@ -161,6 +163,11 @@ def sight(space: Space, faces: Faces, seconds: int, dead: Callable[[str], bool])
                     continue
                 o_tpl = str(o_ent.get("template", ""))
                 for rule in pack.insights:
+                    # 规则要的通道：sight 要看见（默认），presence 感到气息就行，any 都算
+                    if rule.channel == "sight" and other not in seen:
+                        continue
+                    if rule.channel == "presence" and other not in sensed:
+                        continue
                     if rule.observers and e_tpl not in rule.observers:
                         continue
                     if rule.subjects and o_tpl not in rule.subjects:

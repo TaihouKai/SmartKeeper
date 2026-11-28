@@ -157,11 +157,12 @@ function ScenePanel({
           <ul className="pl-people">
             {e.presence.map((p) => (
               <li key={p.ref}>
-                <button type="button" className="pl-person" onClick={() => onPick({ kind: "entity", ref: p.ref, label: p.label })} title={t("play.mention_hint")}>
+                <button type="button" className={p.sensed ? "pl-person pl-person-sensed" : "pl-person"} onClick={() => onPick({ kind: "entity", ref: p.ref, label: p.label })} title={t(p.sensed ? "play.sensed_hint" : "play.mention_hint")}>
                   @{p.label}
                 </button>
+                {p.sensed && <span className="sk-hint"> {t("play.sensed")}</span>}
                 {p.note && <span className="sk-hint"> {p.note}</span>}
-                <span className="pl-person-actions">
+                {!p.sensed && <span className="pl-person-actions">
                   {canTalk && (
                     <button type="button" className="sk-link" onClick={() => onTalk(e.ref, p.ref)}>
                       {t("play.talk")}
@@ -173,7 +174,7 @@ function ScenePanel({
                   <button type="button" className="sk-link" onClick={() => rename(p.ref, p.label, p.note)}>
                     {t("play.rename")}
                   </button>
-                </span>
+                </span>}
               </li>
             ))}
           </ul>
@@ -466,7 +467,7 @@ export function PlayPage() {
     }
     for (const m of together.values()) out.set(m.ref, m);
     for (const e of s.entities) {
-      for (const p of e.presence) out.set(p.ref, { ref: p.ref, label: p.label, lon: p.pos.lon, lat: p.pos.lat, z: p.pos.z, own: false });
+      for (const p of e.presence) out.set(p.ref, { ref: p.ref, label: p.label, lon: p.pos.lon, lat: p.pos.lat, z: p.pos.z, own: false, sensed: p.sensed });
       for (const x of e.placements ?? []) out.set(x.ref, { ref: x.ref, label: x.label || t("play.placement_unknown"), lon: x.pos.lon, lat: x.pos.lat, z: x.pos.z, own: x.mine });
     }
     return [...out.values()];

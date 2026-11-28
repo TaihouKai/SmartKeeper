@@ -170,9 +170,7 @@ class EntityTemplate(Frozen):
     label: str = ""
     description: str = ""  # 建角说明（这张卡怎么做），可以用 [[规则书的标题]] 引用规则书的一节
     appearance_field: str = "appearance"  # 外观描述字段名，供生成代号使用
-    # 看不清样子的条件（公式，在这个角色身上算，例如进入了隐形的状态）：成立时别人只察觉得到有人在，
-    # 拿不到他的外观（起外号、被攻击时的提示、KP 写给别人的反馈都一样）；自己照样看得到
-    appearance_hidden: str = ""
+    # 别人拿不拿得到外观由视觉通道决定（看见才有；隐形用推导值 invisible），不再有单独的“看不清样子”条件
     # 角色卡的“名字”在建角页上叫什么、怎么解释（例如“称呼：自己人怎么叫他”）。名字只有自己和 KP 看得到，
     # 别人看到的是按外观起的代号。空表示用默认的“角色名”
     name_label: str = ""
@@ -199,6 +197,16 @@ class EntityTemplate(Frozen):
     # 死亡时：这个模板的角色死掉的那一刻执行的脚本（语法同技能脚本）。self 是死者，target 是最后伤到它的角色
     # （知道时），同伴用模板名（例如主角死了让同伴开始消散：companion.set(fading, 1)）
     on_death: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy_appearance_hidden(cls, data: object) -> object:
+        """旧规则包的 appearance_hidden（看不清样子的条件）：现在由视觉通道和 invisible 决定，读的时候丢掉。"""
+        if isinstance(data, dict) and "appearance_hidden" in data:
+            d = dict(cast(dict[str, Any], data))
+            d.pop("appearance_hidden", None)
+            return d
+        return cast(object, data)
 
     def alias_of(self, sheet: Mapping[str, Any]) -> str:
         """这张卡的代号：填了的用填的；没填按 alias_from 那个字段的值；都没有是空。"""

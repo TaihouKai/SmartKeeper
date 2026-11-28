@@ -230,7 +230,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     markerRefs.current = markers.map((mv) => {
       const el = document.createElement("button");
       el.type = "button";
-      el.className = mv.own ? "sk-marker sk-marker-own" : "sk-marker";
+      el.className = mv.own ? "sk-marker sk-marker-own" : mv.sensed ? "sk-marker sk-marker-sensed" : "sk-marker";
       el.textContent = mv.label;
       el.title = mv.label;
       el.addEventListener("click", (e) => {

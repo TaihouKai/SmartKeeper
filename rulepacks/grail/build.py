@@ -1066,8 +1066,6 @@ SERVANT = {
     "alias_label": "代号",
     "alias_hint": "（可不填）你和御主平时怎么称呼他，当众也这么喊，例如 Saber、骑士大人；不填就是职阶。只有你们和 KP 看得到",
     "alias_from": "klass",
-    # 灵体化时别人看不清样子（只有英灵察觉得到有人在）
-    "appearance_hidden": "spirit_form",
     "fields": [
         field("appearance", "外观", "text", description="别人看到的样子（不要写出真名）"),
         # 英灵是谁（只有自己和 KP 看得到）：分几栏写，免得漏掉。KP 据此判断别人能从样子、战法、言行里认出什么

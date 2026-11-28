@@ -34,6 +34,8 @@ export interface MarkerView {
   lat: number;
   z: number;
   own: boolean;
+  /** 只感到气息、没看见：画成模糊的标记 */
+  sensed?: boolean;
 }
 
 /** 起了名字的地点：地图上一直显示名字。 */

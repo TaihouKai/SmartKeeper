@@ -118,7 +118,7 @@ from smartkeeper.engine import adjudication as adjv
 from smartkeeper.engine import alliance, intel, library, places, scenario, sightings
 from smartkeeper.engine import entries as entry_refs
 from smartkeeper.engine.applier import StepApplier
-from smartkeeper.engine.contacts import SearchChance, Span, perceived_spans, search_chances
+from smartkeeper.engine.contacts import SIGHT, SearchChance, Span, perceived_spans, search_chances
 from smartkeeper.engine.contacts import tracks as round_tracks
 from smartkeeper.engine.duel import Duel, Side, Strike
 from smartkeeper.engine.duel import Result as DuelResult
@@ -1946,8 +1946,9 @@ class Engine:
                 last = sightings.stamps(state, eid).get(npc)
                 if last is None and eid not in here:
                     continue
+                sensed_only = eid in here and npc in space.bodies and eid not in space.sees(npc)
                 item: dict[str, JsonValue] = {
-                    "looks": self._appearance(state, pack, eid, True) or LOOKS_HIDDEN,
+                    "looks": PRESENCE_ONLY if sensed_only else self._appearance(state, pack, eid),
                     "last_seen": clock_text(state, now if eid in here else cast(int, last)),
                     "here_now": eid in here,
                 }
@@ -1962,7 +1963,7 @@ class Engine:
                 other = t.a_entity if t.b_entity == npc else t.b_entity
                 talks.append(
                     {
-                        "with": self._appearance(state, pack, other, True) or LOOKS_HIDDEN,
+                        "with": self._appearance(state, pack, other),
                         "lines": [
                             f"{'他自己' if m.speaker == npc else '对方'}: {m.text}"
                             for m in t.messages
@@ -2040,7 +2041,8 @@ class Engine:
             if from_entity not in self.free_entities(g.id, player_id):
                 raise IllegalState("talk.busy")
             space = self._space(g.id)
-            if to_entity not in space.perceived_by(from_entity):
+            # 当面交谈要看得见对方（只感到气息不够）
+            if to_entity not in space.sees(from_entity):
                 raise ValidationFailed("talk.not_perceived")
             for t in self.active_talks(g.id):
                 if {t.a_entity, t.b_entity} & {from_entity, to_entity}:
@@ -2959,7 +2961,7 @@ class Engine:
                     self._events.append(game_id, r.no, [self._npc_reaction(state, pack, used)])
                 elif waiting is not None and victim is not None:
                     # 只告诉被攻击的玩家（看得见攻击者的话也告诉他是谁）；技能的动静另按 noise 通知
-                    seen = source in space.player_perceived(waiting)
+                    seen = source in space.player_sees(waiting)
                     self._events.append(
                         game_id,
                         r.no,
@@ -3199,6 +3201,9 @@ class Engine:
                 raise ValidationFailed(
                     "use.not_perceived", entity=source, target=target, entry=entry
                 )
+            if cfg.sight and target not in space.sees(source):
+                # 只感到气息不够：这个技能要看得见对象（例如远程射击、魔眼）
+                raise ValidationFailed("use.not_seen", entity=source, target=target, entry=entry)
             if cfg.seen_within.strip():
                 within = roll(cfg.seen_within).total
                 ago = sightings.minutes_since(
@@ -4836,7 +4841,7 @@ class Engine:
         have = self._known_intel(game_id)
         for src, entry, heard, group, base in noisy:
             for pid in heard:
-                seen = src in space.player_perceived(pid)
+                seen = src in space.player_sees(pid)
                 out.append(
                     NewEvent(
                         type="entry_noticed",
@@ -5643,36 +5648,21 @@ class Engine:
     def _space(self, game_id: str) -> Space:
         return self._space_for(self._map(game_id), self._state(game_id), self.rulepack(game_id))
 
-    def _looks_hidden(self, state: State, pack: RulePack, entity_id: str) -> bool:
-        """规则书说此刻看不清这个角色的样子（模板的 appearance_hidden 成立）。"""
-        ent = _obj(_obj(state.get("entities")).get(entity_id))
-        template = str(ent.get("template", ""))
-        tpl = pack.template(template)
-        if tpl is None or not tpl.appearance_hidden.strip():
-            return False
-        peers = peers_of(state, entity_id)
-        sheet = _obj(self._rules.full_sheet(pack, template, ent.get("sheet"), peers))
-        v = self._value_on(pack, tpl.appearance_hidden, template, sheet, {}, peers)
-        return bool(v)
-
     def _appearance(
         self, state: State, pack: RulePack, entity_id: str, by_others: bool = True
     ) -> str:
-        """外观描述。别人看的时候（by_others），看不清样子的只给一句“看不清样子”。"""
+        """角色卡上的外观描述。别人能不能拿到由视觉通道决定（调用的一方先判断看没看见）。"""
+        del by_others
         ent = _obj(_obj(state.get("entities")).get(entity_id))
         tpl = pack.template(str(ent.get("template", "")))
         if tpl is None:
             return ""
-        if by_others and self._looks_hidden(state, pack, entity_id):
-            return LOOKS_HIDDEN
         v = _obj(_obj(ent.get("sheet")).get("fields")).get(tpl.appearance_field)
         return v if isinstance(v, str) else ""
 
     def _who(self, state: State, pack: RulePack, entity_id: str) -> str | None:
-        """给玩家看的“是谁干的”：外观；看不清样子的不给（只知道有人）。"""
-        if self._looks_hidden(state, pack, entity_id):
-            return None
-        return self._appearance(state, pack, entity_id)
+        """给玩家看的“是谁干的”：外观（调用的一方只在看得见时调用）。"""
+        return self._appearance(state, pack, entity_id) or None
 
     def appearance_of(self, game_id: str, entity_id: str, by_others: bool = True) -> str:
         return self._appearance(self._state(game_id), self.rulepack(game_id), entity_id, by_others)
@@ -5703,7 +5693,8 @@ class Engine:
                             self._handles.set_label(pid, e, name, by_player=True)
                         except ValidationFailed:
                             self._handles.set_label(pid, e, f"{name} ({e[-4:]})", by_player=True)
-                for other in sorted(space.player_perceived(pid)):
+                # 代号只给看见的人：只感到气息的不起代号（每轮匿名，见 anon_presence）
+                for other in sorted(space.player_sees(pid)):
                     self._handles.ensure(pid, other)
             return self.unnamed_handles(game_id)
 
@@ -5713,8 +5704,10 @@ class Engine:
         with self._lock:
             ents = _obj(self._state(game_id).get("entities"))
             mine = set(self.controlled(game_id, player_id))
+            # 本轮只感到过气息的人不起代号（反馈里用匿名编号）
+            sensed = self.round_presence_only(game_id, player_id)
             for eid in sorted(set(entity_ids)):
-                if eid in ents and eid not in mine:
+                if eid in ents and eid not in mine and eid not in sensed:
                     self._handles.ensure(player_id, eid)
 
     def untokened_entities(self, game_id: str, adj: Adjudication) -> list[Problem]:
@@ -5727,9 +5720,7 @@ class Engine:
             shown = self._entity_name(state, eid, pack)
             names = {x for x in (name, shown) if isinstance(x, str) and x != eid}
             appearance = self._appearance(state, pack, eid)
-            looks[eid] = Looks(
-                tuple(sorted(names)), "" if appearance == LOOKS_HIDDEN else appearance
-            )
+            looks[eid] = Looks(tuple(sorted(names)), appearance)
         texts: list[tuple[str, str]] = []
         for i, o in enumerate(adj.outcomes):
             texts.append((f"outcomes[{i}].result", o.result))
@@ -5811,6 +5802,20 @@ class Engine:
                 labels[mt.ref] = f"[{mt.text or f.name or f.id}](feature:{f.id})"
                 targets.append(TargetRef(kind="feature", id=f.id))
                 continue
+            if mt.ref.startswith(ANON_PREFIX):
+                hit = next(
+                    (
+                        (eid, label)
+                        for eid, (anon, label) in self.anon_presence(game_id, player_id).items()
+                        if anon == mt.ref
+                    ),
+                    None,
+                )
+                if hit is None:
+                    raise ValidationFailed("mention.unknown", ref=mt.ref)
+                labels[mt.ref] = hit[1]
+                targets.append(TargetRef(kind="entity", id=hit[0]))
+                continue
             h = self._handles.by_ref(player_id, mt.ref)
             if h is None:
                 raise ValidationFailed("mention.unknown", ref=mt.ref)
@@ -5819,10 +5824,70 @@ class Engine:
         return replace_mentions(text, labels), targets
 
     def entity_for_ref(self, player_id: str, ref: str) -> str:
+        if ref.startswith(ANON_PREFIX):
+            game_id = self.player(player_id).game_id
+            for eid, (anon, _) in self.anon_presence(game_id, player_id).items():
+                if anon == ref:
+                    return eid
+            raise NotFound("handle.not_found")
         h = self._handles.by_ref(player_id, ref)
         if h is None:
             raise NotFound("handle.not_found")
         return h.entity_id
+
+    def _anon_label(self, game_id: str, player_id: str, eid: str, round_no: int) -> tuple[str, str]:
+        """只感到气息的人的匿名编号和称呼：只由（局、轮、玩家、实体）的散列决定，每轮换一套，
+        和代号、情报都不挂钩；同一轮里给这个玩家的始终一样（写反馈时和下一轮的画面对得上）。"""
+        h = hashlib.sha256(f"{game_id}:{round_no}:{player_id}:{eid}".encode()).hexdigest()
+        code = "".join(
+            ANON_CODE[int(h[12 + 2 * i : 14 + 2 * i], 16) % len(ANON_CODE)] for i in range(2)
+        )
+        lang = self.game(game_id).settings.kp_language
+        label = f"气息{code}" if lang.startswith("zh") else f"Presence {code}"
+        return ANON_PREFIX + h[:12], label
+
+    def presence_only(self, game_id: str, player_id: str) -> set[str]:
+        """这个玩家（按他的时间点）此刻只感到气息、没看见的人。"""
+        space = self._player_space(game_id, player_id)
+        mine = set(space.controls.get(player_id, []))
+        sensed: set[str] = set()
+        for e in mine:
+            sensed |= set(space.senses(e))
+        return sensed - mine - space.player_sees(player_id)
+
+    def round_presence_only(self, game_id: str, player_id: str) -> set[str]:
+        """本轮里这个玩家只感到过气息、一次都没看见的人（写反馈时用）。"""
+        now, end = self.round_window(game_id)
+        mine = set(self.controlled(game_id, player_id))
+        sensed: set[str] = set()
+        seen: set[str] = set()
+        for s in self._spans(game_id, now, end):
+            if s.observer in mine and s.target not in mine:
+                (seen if s.channel == SIGHT else sensed).add(s.target)
+        start, stop = self._round_spaces(game_id)
+        for sp in (start, stop):
+            seen |= sp.player_sees(player_id)
+            for e in mine:
+                sensed |= set(sp.senses(e)) - mine
+        return sensed - seen
+
+    def anon_presence(
+        self, game_id: str, player_id: str, ahead: bool = False
+    ) -> dict[str, tuple[str, str]]:
+        """只感到气息的人：实体 -> (匿名编号, 称呼)。ahead=True 是写反馈时用的（本轮里只感到过气息的人，
+        编号按下一轮算：玩家在下一轮读到反馈，和那时画面上的编号一样）。"""
+        try:
+            r = self.round(game_id).no
+        except NotFound:
+            return {}  # 还没开局：谁也察觉不到谁
+        ids = (
+            self.round_presence_only(game_id, player_id)
+            if ahead
+            else self.presence_only(game_id, player_id)
+        )
+        return {
+            eid: self._anon_label(game_id, player_id, eid, r + (1 if ahead else 0)) for eid in ids
+        }
 
     def ref_for_entity(self, player_id: str, entity_id: str) -> str | None:
         h = self._handles.get(player_id, entity_id)
@@ -5910,6 +5975,7 @@ class Engine:
         state = space.state
         mine = space.controls.get(player_id, [])
         handles = {h.entity_id: h for h in self._live_handles(player_id)}
+        anon = self.anon_presence(game_id, player_id)
         own: list[OwnEntity] = []
         for e in mine:
             ent = _obj(space.entities.get(e))
@@ -5917,8 +5983,15 @@ class Engine:
             for other in space.perceived_by(e):
                 if other in mine:
                     continue
-                h = handles.get(other) or self._handles.ensure(player_id, other)
                 b = space.bodies[other]
+                if other in anon:
+                    # 只感到气息：匿名编号，不给代号和备注（不能借它们认出是谁）
+                    ref, label = anon[other]
+                    presence.append(
+                        PresenceEntry(ref=ref, label=label, pos=b.pos, inside=b.inside, sensed=True)
+                    )
+                    continue
+                h = handles.get(other) or self._handles.ensure(player_id, other)
                 presence.append(
                     PresenceEntry(ref=h.ref, label=h.label, note=h.note, pos=b.pos, inside=b.inside)
                 )
@@ -5966,6 +6039,7 @@ class Engine:
         pack = space.pack
         mine = space.controls.get(player_id, [])
         known = self.player_intel(game_id, player_id)
+        anon = self.anon_presence(game_id, player_id)
         own: list[JsonValue] = []
         for e in mine:
             ent = _obj(space.entities.get(e))
@@ -5975,8 +6049,22 @@ class Engine:
             for other in space.perceived_by(e):
                 if other in mine:
                     continue
-                h = self._handles.ensure(player_id, other)
                 b = space.bodies[other]
+                if other in anon:
+                    # 只感到气息：不给外观和已知情报（不能借它们认出是谁）
+                    perceived.append(
+                        {
+                            "handle": anon[other][1],
+                            "appearance": PRESENCE_ONLY,
+                            "known": [],
+                            "distance_m": round(
+                                self._spatial.distance(space.bodies[e].pos, b.pos), 1
+                            ),
+                            "inside": b.inside,
+                        }
+                    )
+                    continue
+                h = self._handles.ensure(player_id, other)
                 perceived.append(
                     {
                         "handle": h.label,
@@ -6577,7 +6665,11 @@ ROUTE_SEARCH = "route_search"
 INSTANT_SECONDS = 5
 
 # 别人看不清样子时给 KP 的外观描述（起外号、写反馈时用；只察觉得到有人在）
-LOOKS_HIDDEN = "（看不清样子，只察觉得到有人在）"
+# 只感到气息、没看见的人：不给外观
+PRESENCE_ONLY = "（只感到气息，看不到样子）"
+# 只感到气息的人的匿名编号：开头的记号、编码用的字符（去掉容易看错的 I O 0 1）
+ANON_PREFIX = "~"
+ANON_CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
 def _affects(affects: str, source: str, other: str, ally: bool) -> bool:
