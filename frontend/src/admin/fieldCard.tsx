@@ -50,7 +50,6 @@ export function FieldCard({
   onRemove,
   validate,
   isAppearance,
-  isFly = false,
   isHp = false,
   inGroup,
   mover,
@@ -60,7 +59,6 @@ export function FieldCard({
   onRemove: () => void;
   validate: (formula: string) => ReturnType<Validate>;
   isAppearance: boolean;
-  isFly?: boolean;
   isHp?: boolean;
   inGroup: boolean;
   mover?: ReactNode;
@@ -73,7 +71,7 @@ export function FieldCard({
   const cls = f.cls ?? "player";
   const numeric = f.kind === "number" || f.kind === "resource";
   // 引擎必需的字段：名字、类型、类别都不能改，也不能删（生命值的上下限、初值可以改）
-  const locked = isAppearance || isFly;
+  const locked = isAppearance;
   const fixed = locked || isHp;
   const [choicesText, setChoicesText] = useState((f.choices ?? []).join("、"));
   useEffect(() => {
@@ -90,7 +88,7 @@ export function FieldCard({
         </label>
         <label>
           {t("rules.f.label")}
-          <input value={f.label ?? ""} placeholder={isAppearance ? t("rules.ph.appearance_label") : isFly ? t("rules.ph.label_can_fly") : t("rules.ph.field_label")} onChange={(e) => onChange({ ...f, label: e.target.value })} />
+          <input value={f.label ?? ""} placeholder={isAppearance ? t("rules.ph.appearance_label") : t("rules.ph.field_label")} onChange={(e) => onChange({ ...f, label: e.target.value })} />
         </label>
         <label>
           {t("rules.f.kind")}
@@ -114,7 +112,7 @@ export function FieldCard({
         <div className="sk-field-side sk-side-actions">
           {mover}
           {fixed ? (
-            <span className="sk-badge-req">{t(isHp ? "rules.hp_badge" : isFly ? "rules.can_fly_badge" : "rules.appearance_badge")}</span>
+            <span className="sk-badge-req">{t(isHp ? "rules.hp_badge" : "rules.appearance_badge")}</span>
           ) : (
             <button className="sk-link" onClick={onRemove}>
               {t("common.remove")}
@@ -123,7 +121,7 @@ export function FieldCard({
         </div>
       </div>
       <p className="sk-hint sk-field-help">
-        {isAppearance ? t("rules.help.appearance") : isFly ? t("rules.help.can_fly") : isHp ? t("rules.help.hp") : `${t(`rules.kind_help.${f.kind}`)} ${inGroup ? "" : t(`rules.cls_help.${cls}`)}`}
+        {isAppearance ? t("rules.help.appearance") : isHp ? t("rules.help.hp") : `${t(`rules.kind_help.${f.kind}`)} ${inGroup ? "" : t(`rules.cls_help.${cls}`)}`}
       </p>
       {!inGroup && !fixed && (
         <p className="sk-hint sk-presets">

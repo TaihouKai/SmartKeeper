@@ -25,6 +25,8 @@ from smartkeeper.contracts import (
 )
 
 EPS = 1e-6
+# 同一栋楼里算“同一层”的高差（米）：楼里看得见的只有同一层的人（不建室内几何）
+SAME_FLOOR = 3.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -379,19 +381,35 @@ def line_of_sight(m: MapData, changes: Sequence[MapChange], a: Point, b: Point) 
     return LosResult(visible=not blockers, blockers=tuple(sorted(blockers)))
 
 
+def visible_now(
+    m: MapData,
+    changes: Sequence[MapChange],
+    a: Point,
+    a_inside: str | None,
+    b: Point,
+    b_inside: str | None,
+) -> bool:
+    """两点之间看不看得见：同一栋楼里只看是不是同一层（高差小于 SAME_FLOOR），不建室内几何；
+    否则看视线（楼里楼外之间隔着墙，看不见）。"""
+    if a_inside is not None and a_inside == b_inside:
+        return abs(a.z - b.z) < SAME_FLOOR
+    return line_of_sight(m, changes, a, b).visible
+
+
 def perceivable(
     m: MapData, changes: Sequence[MapChange], observer: Body, bodies: Sequence[Body]
 ) -> list[str]:
-    """距离不超过“观察者的感知半径 × 对方的匿踪系数”，并且有视线或在同一栋建筑内。"""
+    """视觉：距离不超过“观察者的视觉半径 × 对方的匿踪系数”、看得见（visible_now）、对方没有隐形。
+    观察者视觉半径 <= 0、对方匿踪系数 <= 0 或隐形时直接看不见，不代进距离计算。"""
     out: list[str] = []
+    if observer.sight_radius <= 0:
+        return out
     for b in bodies:
-        if b.id == observer.id:
+        if b.id == observer.id or b.concealment <= 0 or b.invisible:
             continue
-        if dist3(observer.pos, b.pos) > observer.perception_radius * b.concealment + EPS:
+        if dist3(observer.pos, b.pos) > observer.sight_radius * b.concealment + EPS:
             continue
-        if (observer.inside is not None and observer.inside == b.inside) or line_of_sight(
-            m, changes, observer.pos, b.pos
-        ).visible:
+        if visible_now(m, changes, observer.pos, observer.inside, b.pos, b.inside):
             out.append(b.id)
     return sorted(out)
 

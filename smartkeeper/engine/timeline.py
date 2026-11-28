@@ -17,7 +17,6 @@ from typing import cast
 from pydantic import JsonValue
 
 from smartkeeper.contracts import (
-    FLY_FIELD,
     ActionItem,
     Activity,
     Location,
@@ -33,12 +32,17 @@ def _obj(v: JsonValue) -> dict[str, JsonValue]:
     return cast(dict[str, JsonValue], v) if isinstance(v, dict) else {}
 
 
-def can_fly(space: Space, entity_id: str) -> bool:
-    """能不能飞：“能飞”字段经过修正之后的值（例如限时的飞行魔术让它变成是）。"""
+def fly_ceiling(space: Space, entity_id: str) -> float:
+    """此刻主动飞行能到的最高高度（米，相对地面）：推导值 fly_altitude（enable_fly 的条目、技能脚本把它抬高）。
+    0 是不能飞。"""
     try:
-        return space.derived(entity_id, FLY_FIELD) != 0
+        return max(0.0, space.derived(entity_id, "fly_altitude"))
     except ValidationFailed:
-        return False
+        return 0.0
+
+
+def can_fly(space: Space, entity_id: str) -> bool:
+    return fly_ceiling(space, entity_id) > 0
 
 
 def plan_route(

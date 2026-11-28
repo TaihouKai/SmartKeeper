@@ -14,17 +14,27 @@ from smartkeeper.contracts.base import Frozen
 from smartkeeper.contracts.sheet import EntryUse, GroupEntry, ParamDef
 
 # 引擎必需的推导值。每个实体模板都必须为它们提供公式。
+# 感知分两个通道（任意一个成立就算发现，引擎记住是哪个）：
+# - 视觉：观察者的 sight_radius × 对方的 concealment（显眼程度）以内、有视线（同一栋楼里要同一层）；
+#   对方的 invisible 不是 0 时看不到（光学隐身、灵体化之类由规则包写进公式）；
+# - 气息：观察者的 presence_radius × 对方的 presence（有没有气息）以内，不看视线和墙；
+#   模板的 stealth（隐匿）和侦查掷骰只作用于这个通道。
+# 任何一个因子 <= 0 就是这个通道不成立（不代进距离计算）。
+# fly_altitude 是此刻主动飞行能到的最高高度（米，相对地面的绝对高度；0 是不能飞）：一般写 0，
+# 由设置里 enable_fly 的条目和技能脚本把它抬高；几个来源取最高，不叠加。
 REQUIRED_DERIVED: tuple[str, ...] = (
-    "perception_radius",
+    "sight_radius",
     "concealment",
+    "presence_radius",
+    "presence",
+    "invisible",
     "move_speed",
     "fly_multiplier",
     "fly_speed",
+    "fly_altitude",
     "hear_multiplier",
     "hear_distance",
 )
-# 引擎必需的字段：每个模板都必须有这个“是/否”字段，决定移动按飞行还是地面计算。
-FLY_FIELD = "can_fly"
 # 每个模板都必须有生命值：运行值（数值或资源）。引擎扣伤害时按 SHIELD_FIELD（有的话）→ HP_FIELD 的顺序。
 HP_FIELD = "hp"
 SHIELD_FIELD = "shield"
@@ -283,6 +293,8 @@ class InsightRule(Frozen):
     when: str = ""
     fields: tuple[str, ...] = ()
     groups: tuple[str, ...] = ()
+    # 要通过哪个感知通道：sight 要看见（默认）；presence 感到气息就行；any 两个都算
+    channel: Literal["sight", "presence", "any"] = "sight"
 
 
 class LoreEntry(Frozen):
@@ -324,6 +336,9 @@ class RulePack(Frozen):
     insights: tuple[InsightRule, ...] = ()  # 看见就知道的情报
     params: tuple[PackParam, ...] = ()  # 默认参数
     lore: tuple[LoreEntry, ...] = ()  # 资料库：背景设定，按关键词挑进 KP 的上下文
+    # 设置里写了 enable_fly = True 的条目给的默认飞行高度上限（公式，在这个条目上算，可以用 this.<列>，
+    # 例如 lookup(飞行高度表, this.level)）；条目自己写了 fly_altitude 就用条目的
+    fly_default: str = "0"
 
     @model_validator(mode="before")
     @classmethod

@@ -118,7 +118,7 @@ from smartkeeper.engine import adjudication as adjv
 from smartkeeper.engine import alliance, intel, library, places, scenario, sightings
 from smartkeeper.engine import entries as entry_refs
 from smartkeeper.engine.applier import StepApplier
-from smartkeeper.engine.contacts import Span, perceived_spans
+from smartkeeper.engine.contacts import SearchChance, Span, perceived_spans, search_chances
 from smartkeeper.engine.contacts import tracks as round_tracks
 from smartkeeper.engine.duel import Duel, Side, Strike
 from smartkeeper.engine.duel import Result as DuelResult
@@ -208,7 +208,9 @@ class Engine:
         self._lock = threading.RLock()
         self._state_cache: dict[str, tuple[int, State]] = {}
         # 本轮途中的察觉时间段：(局, 状态序号, 开始, 结束) -> 结果（同一份状态算一次）
-        self._span_cache: dict[tuple[str, int, int, int], list[Span]] = {}
+        self._span_cache: dict[
+            tuple[str, int, int, int, frozenset[tuple[tuple[str, str], float]]], list[Span]
+        ] = {}
         self._view_cache: dict[tuple[str, int], State] = {}
 
     # ================= 读取：局、玩家、规则包 =================
@@ -1600,17 +1602,31 @@ class Engine:
         end = self._space_for(m, self._world.apply(state, ops), pack) if ops else start
         return start, end
 
+    def _round_found(self, game_id: str) -> dict[tuple[str, str], float]:
+        """本轮途中补掷侦查成功的：(观察者, 目标) -> 发现的时刻（掷骰在定本轮结束时刻时就记进了日志）。"""
+        r = self.round(game_id)
+        out: dict[tuple[str, str], float] = {}
+        for ev in self._events.view_for(game_id, KP, types=["dice_roll"], round_no=r.no):
+            p = ev.payload
+            if p.get("reason") != ROUTE_SEARCH or not p.get("level"):
+                continue
+            at = p.get("at")
+            if isinstance(at, int | float):
+                out[(str(p.get("entity")), str(p.get("against")))] = float(at)
+        return out
+
     def _spans(self, game_id: str, now: int, end: int) -> list[Span]:
-        """now 到 end 之间谁在什么时候察觉得到谁（按进行中的行动的路线连续地算，见 contacts）。"""
+        """now 到 end 之间谁在什么时候、通过哪个通道察觉得到谁（按进行中的行动的路线连续地算，见 contacts）。"""
         state = self._state(game_id)
-        key = (game_id, self._state_cache[game_id][0], now, end)
+        found = self._round_found(game_id)
+        key = (game_id, self._state_cache[game_id][0], now, end, frozenset(found.items()))
         hit = self._span_cache.get(key)
         if hit is None:
             space = self._space(game_id)
             acts = self.activities(game_id)
             moving = {e for e, a in acts.items() if any(s.to is not None for s in a.steps)}
             trs = round_tracks(space, acts, now, end)
-            hit = perceived_spans(space, trs, lambda e: self._dead(state, e), moving)
+            hit = perceived_spans(space, trs, lambda e: self._dead(state, e), moving, found)
             if len(self._span_cache) > 64:
                 self._span_cache.clear()
             self._span_cache[key] = hit
@@ -1643,23 +1659,82 @@ class Engine:
             {
                 "observer": s.observer,
                 "target": s.target,
+                "channel": s.channel,
                 "from": round(s.start, 1),
                 "to": round(min(s.end, end), 1),
             }
             for s in self._new_contacts(game_id, now, end)
         ]
 
+    def _search_on_the_way(self, game_id: str, round_no: int, now: int, end: int) -> int:
+        """途中补掷侦查（见 contacts.search_chances）：按最近点的时刻先后掷，成功就是一次碰面，回合切在那一刻；
+        最近点落在切点之后的，这一轮不掷。掷骰记进日志（reason=route_search，at 是最近点的时刻）。返回本轮结束时刻。"""
+        state = self._state(game_id)
+        space = self._space(game_id)
+        pack = self.rulepack(game_id)
+        acts = self.activities(game_id)
+        moving = {e for e, a in acts.items() if any(s.to is not None for s in a.steps)}
+        trs = round_tracks(space, acts, now, end)
+        chances: list[SearchChance] = search_chances(
+            space, trs, lambda e: self._dead(state, e), moving, now
+        )
+        evs: list[NewEvent] = []
+        for c in chances:
+            if c.at > end:
+                break
+            ent = _obj(space.entities.get(c.observer))
+            tpl = pack.template(str(ent.get("template", "")))
+            if tpl is None or not tpl.search.strip():
+                continue
+            try:
+                roll = self._rules.roll(
+                    pack,
+                    tpl.search,
+                    self._dice.faces,
+                    tpl.name,
+                    ent.get("sheet"),
+                    None,
+                    peers_of(state, c.observer),
+                    None,
+                    {"distance": c.distance},
+                )
+            except ValidationFailed:
+                continue
+            ok = roll.total >= c.need
+            evs.append(
+                self._dice_event(
+                    roll,
+                    ROUTE_SEARCH,
+                    {
+                        "check": "search",
+                        "entity": c.observer,
+                        "against": c.target,
+                        "target": c.need,
+                        "level": 1 if ok else 0,
+                        "at": round(c.at, 3),
+                        "distance": round(c.distance, 1),
+                    },
+                )
+            )
+            if ok:
+                end = min(end, max(now + 1, math.ceil(c.at - 1e-6)))
+        if evs:
+            self._events.append(game_id, round_no, evs)
+        return end
+
     def perceived_at_end(self, game_id: str) -> dict[str, dict[str, list[str]]]:
-        """给 KP：本轮结束时每个玩家角色感知得到的别人（按进行中的行动推到的位置，算上遮挡和隐匿；
-        同一个玩家的角色不列），new 是本轮新进入感知的。KP 据此写谁见到了谁，不用自己从坐标推。"""
+        """给 KP：本轮结束时每个玩家角色察觉得到的别人（按进行中的行动推到的位置；同一个玩家的角色不列）：
+        sight 是看得见的，presence 是只感到气息的（看不见），new 是本轮新察觉到的。KP 据此写谁见到了谁、
+        谁只是感到了气息（只感到气息的不能写外观），不用自己从坐标推。"""
         start, end = self._round_spaces(game_id)
         out: dict[str, dict[str, list[str]]] = {}
         for p in self._active_players(game_id):
             mine = set(self.controlled(game_id, p.id))
             for e in sorted(mine):
-                sees = sorted(set(end.perceived_by(e)) - mine)
-                new = sorted(set(sees) - set(start.perceived_by(e)))
-                out[e] = {"sees": sees, "new": new}
+                seen = set(end.sees(e)) - mine
+                sensed = set(end.senses(e)) - mine - seen
+                new = (seen | sensed) - set(start.perceived_by(e))
+                out[e] = {"sight": sorted(seen), "presence": sorted(sensed), "new": sorted(new)}
         return out
 
     def positions_at_end(self, game_id: str) -> dict[str, Location]:
@@ -2110,10 +2185,12 @@ class Engine:
                 )
             min_round = self.game(game_id).settings.min_round_seconds
             end = cut_time(activities_of(state.get("activities")), now, min_round)
-            # 途中第一次碰到新的人（玩家的角色看到别人、或被别人看到）：回合切在那一刻，由 KP 裁定对方的反应
+            # 途中第一次碰到新的人（玩家的角色看到别人、感到别人的气息，或被别人察觉）：回合切在那一刻，
+            # 由 KP 裁定对方的反应。途中补掷侦查在那之前成功的，也是一次碰面
             met = [s.start for s in self._new_contacts(game_id, now, end)]
             if met:
                 end = max(now + min_round, min(end, math.ceil(min(met) - 1e-6)), now + 1)
+            end = max(now + min_round, self._search_on_the_way(game_id, r.no, now, end))
             self._repo.update_round(
                 game_id, r.no, status=nxt, forced=forced, submitted=submitted, ended_second=end
             )
@@ -4484,8 +4561,8 @@ class Engine:
             before = space.detected.get(hider, set())
             after: set[str] = set()
             for observer in sorted(space.bodies):
-                if observer == hider or hider not in space.sees(observer):
-                    continue  # 看不见就谈不上发现；之前发现过的也忘掉
+                if observer == hider or hider not in space.near(observer):
+                    continue  # 不在气息范围里就谈不上发现；之前发现过的也忘掉（隐匿只作用于气息通道）
                 need = space.hiding(hider, observer)
                 if need <= 0:
                     continue  # 没在隐匿：谈不上发现，以前的也不留（他之后隐匿起来要重新找）
@@ -4815,7 +4892,7 @@ class Engine:
                     payload={"adjudication": raw},
                 )
             ]
-            seen_on_way = self._route_sightings(game_id)
+            seen_on_way = self._route_sightings(game_id) + self._route_detections(game_id)
             if seen_on_way:
                 evs.append(self._patch_event(seen_on_way, cause="sighting", actor=ENGINE))
                 # 快照要和日志重放一致：目击记录排在裁定的改动前面，按同样的顺序重新叠一遍
@@ -5110,6 +5187,29 @@ class Engine:
             got = marks.setdefault(sp.target, {})
             got[side] = max(got.get(side, t), t)
         return sightings.stamp_ops(state, marks)
+
+    def _route_detections(self, game_id: str) -> list[PatchOp]:
+        """途中补掷侦查成功的：观察者从此发现了目标（记进目标的 detected_by；离开气息范围后下一轮开始时忘掉）。"""
+        state = self._state(game_id)
+        add: dict[str, set[str]] = {}
+        for o, x in self._round_found(game_id):
+            add.setdefault(x, set()).add(o)
+        ops: list[PatchOp] = []
+        for x, obs in sorted(add.items()):
+            ent = _obj(_obj(state.get("entities")).get(x))
+            if not ent:
+                continue
+            have = {str(v) for v in _list(ent.get("detected_by"))}
+            if obs <= have:
+                continue
+            ops.append(
+                PatchOp(
+                    op="add",
+                    path=f"/entities/{x}/detected_by",
+                    value=list[JsonValue](sorted(have | obs)),
+                )
+            )
+        return ops
 
     def _record_sightings(self, game_id: str, round_no: int) -> None:
         """每轮开始时：每一方此刻察觉到的实体记一次目击（技能的 seen_within 按它判）。"""
@@ -6470,6 +6570,8 @@ SCENERY_BUILDINGS = 3
 
 # 途中新察觉到某人：这一方最近这么多秒里已经掌握过对方位置的，不切开回合、不算新碰面
 CONTACT_COOLDOWN = 300
+# 途中补掷侦查的掷骰记录（dice_roll 的 reason）
+ROUTE_SEARCH = "route_search"
 
 # 当场出结果的行动最多这么多秒（“几秒以内的小事”）
 INSTANT_SECONDS = 5

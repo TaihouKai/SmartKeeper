@@ -181,7 +181,8 @@ class SkillConfig(Frozen):
     # single：要选一个对象；self：只能对自己用；none：没有对象
     target: Literal["single", "self", "none"] = "single"
     range: str = ""  # 射程（米）；空表示不限
-    visible: bool = False  # 对象必须在使用者此刻的感知里（看得见或察觉得到）
+    visible: bool = False  # 对象必须在使用者此刻的感知里（看得见或感到气息都算）
+    sight: bool = False  # 对象必须看得见（视觉通道；例如远程射击、魔眼）
     # 对象的位置要在这么多分钟之内掌握过（公式）：使用者这一方（玩家的所有角色算一起）亲眼察觉到、
     # 别人转告、或者用技能找到（target.locate()）都算；此刻察觉得到是 0。空表示不要求
     seen_within: str = ""
@@ -221,6 +222,10 @@ class SkillConfig(Frozen):
     toggle: str = ""
     # 只能在被攻击时用来应对（例如闪避），不出现在行动栏里
     reaction_only: bool = False
+    # 这一条让人能飞：生效时（常驻的一直生效；toggle 开着时生效）飞行高度上限至少是 fly_altitude，
+    # 没写 fly_altitude 就按规则包的 fly_default 在这一条上算
+    enable_fly: bool = False
+    fly_altitude: str = ""
 
     @property
     def reactable(self) -> bool:

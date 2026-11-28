@@ -11,7 +11,6 @@ from pydantic import ValidationError as PydanticError
 
 from smartkeeper import lang as f
 from smartkeeper.contracts import (
-    FLY_FIELD,
     HP_FIELD,
     NAME_FIELD,
     REQUIRED_DERIVED,
@@ -727,9 +726,6 @@ def _check_template(pack: RulePack, tpl: EntityTemplate, path: str) -> list[Prob
     hp = next((x for x in tpl.fields if x.name == HP_FIELD), None)
     if hp is None or hp.kind not in ("number", "resource") or hp.cls != "runtime":
         problems.append(Problem(code="pack.missing_hp", path=path, params={"name": HP_FIELD}))
-    fly = next((x for x in tpl.fields if x.name == FLY_FIELD), None)
-    if fly is None or fly.kind != "boolean":
-        problems.append(Problem(code="pack.missing_can_fly", path=path, params={"name": FLY_FIELD}))
     for i, fd in enumerate(tpl.fields):
         problems += _check_field_def(pack, tpl, fd, f"{path}.fields[{i}]")
     for i, d in enumerate(tpl.derived):
@@ -824,6 +820,18 @@ def validate_pack(pack: RulePack) -> list[Problem]:
         problems += check_check(pack, c.config, f"{p}.config")
     for i, rule in enumerate(pack.insights):
         problems += _check_insight(pack, rule, f"insights[{i}]")
+    # enable_fly 的默认高度：在各个条目上算（this.<列> 随条目而定），这里只查写法
+    if pack.fly_default.strip():
+        try:
+            f.parse(pack.fly_default)
+        except f.FormulaError as e:
+            problems.append(
+                Problem(
+                    code=e.code,
+                    path="fly_default",
+                    params={"formula": pack.fly_default, **e.params},
+                )
+            )
     problems += _check_pack_params(pack)
     problems += _check_handbook_refs(pack)
     problems += check_lore(pack.lore)

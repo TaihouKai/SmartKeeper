@@ -111,7 +111,6 @@ from smartkeeper.contracts.llm import (
 from smartkeeper.contracts.rulepack import (
     COOLDOWN_TAG,
     DEAD_TAG,
-    FLY_FIELD,
     HP_FIELD,
     NAME_FIELD,
     REQUIRED_DERIVED,
@@ -195,7 +194,6 @@ __all__ = [
     "COOLDOWN_TAG",
     "DEAD_TAG",
     "ENGINE",
-    "FLY_FIELD",
     "HP_FIELD",
     "KP",
     "NAME_FIELD",

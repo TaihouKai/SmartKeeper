@@ -23,6 +23,7 @@ KEYS: dict[str, Kind] = {
     "target": "choice",
     "range": "formula",
     "visible": "bool",
+    "sight": "bool",
     "seen_within": "formula",
     "requires": "formula",
     "noise": "formula",
@@ -41,6 +42,8 @@ KEYS: dict[str, Kind] = {
     "placement": "placement",
     "toggle": "formula",
     "reaction_only": "bool",
+    "enable_fly": "bool",
+    "fly_altitude": "formula",
 }
 AFFECTS = ("all", "allies", "other_allies", "enemies")
 # 范围形状 -> 要写的参数（米、度）

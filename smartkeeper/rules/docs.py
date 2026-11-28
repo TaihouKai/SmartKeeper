@@ -168,6 +168,10 @@ _CONFIG_VALUES: dict[str, tuple[tuple[str, str], ...]] = {
         ("True", "docs.v.visible.0"),
         ("False", "docs.v.visible.1"),
     ),
+    "sight": (
+        ("True", "docs.v.sight.0"),
+        ("False", "docs.v.sight.1"),
+    ),
     "seen_within": (
         ("公式", "docs.v.seen_within.0"),
         ("None", "docs.v.seen_within.1"),
@@ -241,11 +245,20 @@ _CONFIG_VALUES: dict[str, tuple[tuple[str, str], ...]] = {
         ("True", "docs.v.reaction_only.0"),
         ("False", "docs.v.reaction_only.1"),
     ),
+    "enable_fly": (
+        ("True", "docs.v.enable_fly.0"),
+        ("False", "docs.v.enable_fly.1"),
+    ),
+    "fly_altitude": (
+        ("公式", "docs.v.fly_altitude.0"),
+        ("None", "docs.v.fly_altitude.1"),
+    ),
 }
 _CONFIG_EXAMPLES: dict[str, str] = {
     "target": 'target = "single"',
     "range": "range = 30 + this.level * 5",
     "visible": "visible = True",
+    "sight": "sight = True",
     "seen_within": "seen_within = 60",
     "requires": "requires = self.mp >= 5",
     "noise": "noise = 20",
@@ -264,6 +277,8 @@ _CONFIG_EXAMPLES: dict[str, str] = {
     "placement": "placement = placement(radius=3, charges=1)",
     "toggle": "toggle = self.spirit_form",
     "reaction_only": "reaction_only = True",
+    "enable_fly": "enable_fly = True",
+    "fly_altitude": "fly_altitude = 200",
 }
 
 # 检定代码每一项能填什么。和 checkconfig.KEYS 一一对应

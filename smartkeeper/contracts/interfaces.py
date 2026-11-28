@@ -438,9 +438,14 @@ class Spatial(Protocol):
         target: Track,
         radius: float,
     ) -> list[tuple[float, float]]:
-        """两个都在动的实体：observer 在哪些时间段里看得到 target（距离不超过 radius，并且有视线或在同一栋建筑里）。
+        """两个都在动的实体：observer 在哪些时间段里看得到 target（距离不超过 radius，并且有视线；
+        同一栋楼里要同一层）。radius 由调用的一方按通道的零值规则算好（<= 0 不该调用）。
         连续时间上精确求解，不是每隔一段取样：可见与否只会在距离等于 radius、连线扫过楼角、一方跨过墙、
         连线擦过楼顶或楼底的时刻改变，这些时刻都是一次、二次方程的根；相邻两个时刻之间判断一次就够了。"""
+        ...
+
+    def near_spans(self, a: Track, b: Track, radius: float) -> list[tuple[float, float]]:
+        """两人相距不超过 radius 的时间段（不看视线；气息通道用）。radius <= 0 时没有。"""
         ...
 
     def enters(

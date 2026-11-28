@@ -285,7 +285,7 @@ def test_round_waits_for_reactions_then_goes_on_without_planning_again() -> None
     g0 = g0.model_copy(update={"presets": (*g0.presets, blast)})
     # 看得见攻击者才能应对：感知半径放大到能看见彼此
     derived = tuple(
-        d.model_copy(update={"formula": "1000"}) if d.name == "perception_radius" else d
+        d.model_copy(update={"formula": "1000"}) if d.name == "sight_radius" else d
         for d in tpl.derived
     )
     pack = pack.model_copy(
@@ -297,9 +297,7 @@ def test_round_waits_for_reactions_then_goes_on_without_planning_again() -> None
             "samples": tuple(
                 sm.model_copy(
                     update={
-                        "expected": {
-                            k: v for k, v in sm.expected.items() if k != "perception_radius"
-                        }
+                        "expected": {k: v for k, v in sm.expected.items() if k != "sight_radius"}
                     }
                 )
                 for sm in pack.samples

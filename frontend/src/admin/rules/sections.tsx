@@ -8,7 +8,7 @@ import { useAction } from "../../ui/hooks";
 import { FieldCard, blankField, useListEdit, type Validate } from "../fieldCard";
 import { GroupTable } from "../GroupTable";
 import { hasProblem, useWorkbench } from "./ctx";
-import { FLY_FIELD, HP_FIELD, REQUIRED_DERIVED, type Field, type Group, type Pack, type Template } from "./model";
+import { HP_FIELD, REQUIRED_DERIVED, type Field, type Group, type Pack, type Template } from "./model";
 
 const SHAPES = ["capsule", "box", "sphere", "cone"] as const;
 
@@ -162,7 +162,6 @@ export function FieldsSection({ tpl, onChange, onRemove, validate, mover, base }
           validate={v}
           inGroup={false}
           isAppearance={f.name === appearance}
-          isFly={f.name === FLY_FIELD}
           isHp={f.name === HP_FIELD}
           onChange={(x) => ed.update(i, x)}
           onRemove={() => ed.remove(i)}
@@ -510,6 +509,14 @@ export function InsightsSection({ pack, onChange, validate }: { pack: Pack; onCh
                 ))}
               </div>
             ))}
+            <label>
+              {t("rules.ins.channel")}
+              <select value={r.channel ?? "sight"} onChange={(e) => ed.update(i, { ...r, channel: e.target.value as "sight" | "presence" | "any" })}>
+                <option value="sight">{t("rules.ins.channel_sight")}</option>
+                <option value="presence">{t("rules.ins.channel_presence")}</option>
+                <option value="any">{t("rules.ins.channel_any")}</option>
+              </select>
+            </label>
             <label title={t("rules.ins.when_hint")}>
               {t("rules.ins.when")}
               <FormulaInput value={r.when ?? ""} validate={(f) => validate(f, tpl, undefined, tpl ? undefined : "any_entity")} placeholder={t("rules.ph.insight_when")} onChange={(x) => ed.update(i, { ...r, when: x })} />
@@ -528,7 +535,7 @@ export function InsightsSection({ pack, onChange, validate }: { pack: Pack; onCh
         );
       })}
       {rules.length === 0 && <p className="sk-hint">{t("rules.insights_empty")}</p>}
-      <button onClick={() => ed.add({ name: "", description: "", observers: [], subjects: [], when: "", fields: [], groups: [] })}>{t("common.add")}</button>
+      <button onClick={() => ed.add({ name: "", description: "", observers: [], subjects: [], when: "", fields: [], groups: [], channel: "sight" })}>{t("common.add")}</button>
     </>
   );
 }

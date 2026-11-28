@@ -12,7 +12,6 @@ npcs:
       fields:
         appearance: 三十岁上下的男人，深灰色大衣，戴着金丝边眼镜，左手总是插在口袋里
         background: 魔术师
-        can_fly: false
         str: 0
         agi: 1
         con: 1
@@ -34,7 +33,6 @@ npcs:
         weapons: 一杆亮银枪，枪法以快和变化著称，民间传说中有“七探盘蛇枪”。
         weakness: 一生谨守本分，面对主君的不义命令会动摇。
         manner: 寡言，谨慎守礼，忠义无双。
-        can_fly: false
         klass: Lancer
         str: 4
         agi: 5
@@ -88,7 +86,6 @@ npcs:
       fields:
         appearance: 穿黑色神父服的中年人，笑容温和，手里总拿着一本旧圣经
         background: 代行者
-        can_fly: false
         str: 3
         agi: 2
         con: 3

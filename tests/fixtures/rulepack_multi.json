@@ -79,13 +79,26 @@
             "formula": "10 + might * 2"
           },
           {
-            "name": "perception_radius",
+            "name": "sight_radius",
             "formula": "30 + wits * 5",
             "unit": "m"
           },
           {
             "name": "concealment",
             "formula": "max(0.2, 1 - agility / 40)"
+          },
+          {
+            "name": "presence_radius",
+            "formula": "0",
+            "unit": "m"
+          },
+          {
+            "name": "presence",
+            "formula": "0"
+          },
+          {
+            "name": "invisible",
+            "formula": "0"
           },
           {
             "name": "move_speed",
@@ -104,6 +117,11 @@
             "name": "fly_speed",
             "formula": "fly_multiplier * move_speed",
             "unit": "m/min"
+          },
+          {
+            "name": "fly_altitude",
+            "formula": "0",
+            "unit": "m"
           },
           {
             "name": "hear_multiplier",
@@ -178,13 +196,26 @@
             "formula": "power * 3"
           },
           {
-            "name": "perception_radius",
+            "name": "sight_radius",
             "formula": "lookup(sense, power)",
             "unit": "m"
           },
           {
             "name": "concealment",
             "formula": "1"
+          },
+          {
+            "name": "presence_radius",
+            "formula": "0",
+            "unit": "m"
+          },
+          {
+            "name": "presence",
+            "formula": "0"
+          },
+          {
+            "name": "invisible",
+            "formula": "0"
           },
           {
             "name": "move_speed",
@@ -199,6 +230,11 @@
             "name": "fly_speed",
             "formula": "fly_multiplier * move_speed",
             "unit": "m/min"
+          },
+          {
+            "name": "fly_altitude",
+            "formula": "0",
+            "unit": "m"
           },
           {
             "name": "hear_multiplier",
@@ -276,7 +312,7 @@
         },
         "expected": {
           "vigor_max": 38,
-          "perception_radius": 70,
+          "sight_radius": 70,
           "concealment": 0.5,
           "move_speed": 110,
           "mod_might": 2
@@ -319,7 +355,7 @@
         },
         "expected": {
           "vigor_max": 66,
-          "perception_radius": 200,
+          "sight_radius": 200,
           "move_speed": 540
         }
       }

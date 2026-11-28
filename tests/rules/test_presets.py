@@ -25,7 +25,7 @@ def with_presets(*presets: dict[str, Any]) -> RulePack:
     return pack.model_copy(update={"templates": (tpl, *pack.templates[1:])})
 
 
-DOUBLE = {"target": "perception_radius", "op": "mul", "value": "2"}
+DOUBLE = {"target": "sight_radius", "op": "mul", "value": "2"}
 
 
 def entry_names(rules: RulesService, pack: RulePack, sheet: JsonValue) -> list[str]:
@@ -54,9 +54,9 @@ def test_preset_effects_apply_only_when_active(rules: RulesService) -> None:
     pack = with_presets(
         {"name": "eagle eye", "when": 'occupation != "doctor"', "effects": [DOUBLE]},
     )
-    plain = rules.derived_value(pack, "person", BASE, "perception_radius")
+    plain = rules.derived_value(pack, "person", BASE, "sight_radius")
     sailor = {**BASE, "fields": {**BASE["fields"], "occupation": "sailor"}}  # type: ignore[dict-item]
-    assert rules.derived_value(pack, "person", sailor, "perception_radius") == plain * 2
+    assert rules.derived_value(pack, "person", sailor, "sight_radius") == plain * 2
 
 
 def test_presets_come_before_own_entries_and_dont_count(rules: RulesService) -> None:
@@ -70,7 +70,7 @@ def test_presets_come_before_own_entries_and_dont_count(rules: RulesService) -> 
 
 
 def test_preset_condition_may_only_use_fields(rules: RulesService) -> None:
-    pack = with_presets({"name": "p", "when": "perception_radius > 3"})
+    pack = with_presets({"name": "p", "when": "sight_radius > 3"})
     codes = {p.code for p in rules.validate_pack(pack)}
     assert codes == {"formula.unknown_name"}
 
@@ -98,12 +98,12 @@ def test_condition_error_means_inactive(rules: RulesService) -> None:
 def test_players_can_modify_a_preset_on_their_sheet(rules: RulesService) -> None:
     """玩家改固定条目：写了的部分换掉规则包的（常驻加成换掉旧格式的效果），名字照旧；改坏了照样报错。"""
     pack = with_presets({"name": "eagle eye", "fields": {"level": 1}, "effects": [DOUBLE]})
-    plain = rules.derived_value(pack, "person", BASE, "perception_radius")
-    triple: JsonValue = {"skills": {"eagle eye": {"bonus": "self.perception_radius *= 3"}}}
+    plain = rules.derived_value(pack, "person", BASE, "sight_radius")
+    triple: JsonValue = {"skills": {"eagle eye": {"bonus": "self.sight_radius *= 3"}}}
     sheet = rules.init_sheet(pack, "person", {**BASE, "preset_edits": triple})
     assert rules.validate_sheet(pack, "person", sheet) == []
     # 规则包的是 ×2；改成 ×3，不是两个都算
-    assert rules.derived_value(pack, "person", sheet, "perception_radius") == plain / 2 * 3
+    assert rules.derived_value(pack, "person", sheet, "sight_radius") == plain / 2 * 3
     assert entry_names(rules, pack, sheet) == ["eagle eye"]
     bad = rules.init_sheet(
         pack,

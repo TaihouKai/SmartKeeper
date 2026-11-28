@@ -21,7 +21,7 @@ def body(
     r: float = 100,
     c: float = 1,
 ) -> Body:
-    return Body(id=id, pos=Point(x=x, y=y, z=z), inside=inside, perception_radius=r, concealment=c)
+    return Body(id=id, pos=Point(x=x, y=y, z=z), inside=inside, sight_radius=r, concealment=c)
 
 
 def beam(z: float, radius: float = 1.5) -> SweepShape:

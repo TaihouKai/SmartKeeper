@@ -25,11 +25,12 @@ from shapely.geometry import Point as P2
 from smartkeeper.contracts import MapChange, MapData, Point, Track
 from smartkeeper.spatial.geometry import (
     EPS,
+    SAME_FLOOR,
     dist3,
     effective,
     index,
-    line_of_sight,
     prism_of,
+    visible_now,
 )
 
 ROOT_EPS = 1e-9
@@ -166,9 +167,16 @@ def _events(
 def _visible(
     m: MapData, changes: Sequence[MapChange], a: Point, ai: str | None, b: Point, bi: str | None
 ) -> bool:
-    if ai is not None and ai == bi:
-        return True
-    return line_of_sight(m, changes, a, b).visible
+    return visible_now(m, changes, a, ai, b, bi)
+
+
+def _floor_range(dz0: float, wz: float, lo: float, hi: float) -> tuple[float, float] | None:
+    """同一栋楼里 |高差| < SAME_FLOOR 的 s 区间（高差是 s 的一次函数），和 [lo, hi] 取交集。"""
+    if abs(wz) < 1e-12:
+        return (lo, hi) if abs(dz0) < SAME_FLOOR else None
+    a, b = (-SAME_FLOOR - dz0) / wz, (SAME_FLOOR - dz0) / wz
+    s0, s1 = max(lo, min(a, b)), min(hi, max(a, b))
+    return (s0, s1) if s1 > s0 else None
 
 
 def _merge(spans: list[tuple[float, float]]) -> list[tuple[float, float]]:
@@ -211,7 +219,10 @@ def seen_spans(
             continue
         lo, hi = rng
         if ai is not None and ai == bi:
-            spans.append((t0 + lo, t0 + hi))
+            # 同一栋楼里：只看是不是同一层（高差是一次函数，直接解出来）
+            fl = _floor_range(d0[2], w[2], lo, hi)
+            if fl is not None:
+                spans.append((t0 + fl[0], t0 + fl[1]))
             continue
         marks = [lo, *_events(m, changes, a0, va, b0, vb, lo, hi), hi]
         for s0, s1 in itertools.pairwise(marks):
@@ -225,6 +236,35 @@ def seen_spans(
             pb = Point(x=b0.x + vb[0] * lo, y=b0.y + vb[1] * lo, z=b0.z + vb[2] * lo)
             if _visible(m, changes, pa, ai, pb, bi):
                 spans.append((t0 + lo, t0 + lo))
+    return _merge(spans)
+
+
+def near_spans(a: Track, b: Track, radius: float) -> list[tuple[float, float]]:
+    """两人相距不超过 radius 的时间段（不看视线，气息用）。radius <= 0 时没有。"""
+    if radius <= 0:
+        return []
+    spans: list[tuple[float, float]] = []
+    cuts = _cuts(a, b)
+    if not cuts:
+        return []
+    if len(cuts) == 1:
+        cuts = [cuts[0], cuts[0]]
+    for t0, t1 in itertools.pairwise(cuts):
+        length = t1 - t0
+        a0, _ = at(a, t0)
+        b0, _ = at(b, t0)
+        a1, _ = at(a, t1)
+        b1, _ = at(b, t1)
+        d0 = (b0.x - a0.x, b0.y - a0.y, b0.z - a0.z)
+        d1 = (b1.x - a1.x, b1.y - a1.y, b1.z - a1.z)
+        w = (
+            ((d1[0] - d0[0]) / length, (d1[1] - d0[1]) / length, (d1[2] - d0[2]) / length)
+            if length > 0
+            else (0.0, 0.0, 0.0)
+        )
+        rng = _in_range(d0, w, length, radius + EPS)
+        if rng is not None:
+            spans.append((t0 + rng[0], t0 + rng[1]))
     return _merge(spans)
 
 

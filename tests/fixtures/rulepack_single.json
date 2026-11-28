@@ -86,13 +86,26 @@
             "formula": "floor((str + dex) / 10)"
           },
           {
-            "name": "perception_radius",
+            "name": "sight_radius",
             "formula": "50 + per",
             "unit": "m"
           },
           {
             "name": "concealment",
             "formula": "1"
+          },
+          {
+            "name": "presence_radius",
+            "formula": "0",
+            "unit": "m"
+          },
+          {
+            "name": "presence",
+            "formula": "0"
+          },
+          {
+            "name": "invisible",
+            "formula": "0"
           },
           {
             "name": "move_speed",
@@ -111,6 +124,11 @@
             "name": "fly_speed",
             "formula": "fly_multiplier * move_speed",
             "unit": "m/min"
+          },
+          {
+            "name": "fly_altitude",
+            "formula": "0",
+            "unit": "m"
           },
           {
             "name": "hear_multiplier",
@@ -198,7 +216,7 @@
         },
         "expected": {
           "hp_max": 11,
-          "perception_radius": 90,
+          "sight_radius": 90,
           "concealment": 1,
           "move_speed": 120,
           "damage_bonus": 0
@@ -226,14 +244,14 @@
                 "effects": [
                   {
                     "description": "sharper senses",
-                    "target": "perception_radius",
-                    "formula": "perception_radius * 1.5",
+                    "target": "sight_radius",
+                    "formula": "sight_radius * 1.5",
                     "priority": 1
                   },
                   {
                     "description": "a little extra",
-                    "target": "perception_radius",
-                    "formula": "perception_radius + this.level / 5",
+                    "target": "sight_radius",
+                    "formula": "sight_radius + this.level / 5",
                     "priority": 0
                   },
                   {
@@ -246,7 +264,7 @@
         },
         "expected": {
           "hp_max": 10,
-          "perception_radius": 180,
+          "sight_radius": 180,
           "damage_bonus": 2
         }
       }

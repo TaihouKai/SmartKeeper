@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from smartkeeper.contracts import Point, Track
+from smartkeeper.contracts import Body, Point, Track
 from smartkeeper.spatial import ShapelySpatial
 from tests.fixtures.maps import small_map
 
@@ -77,3 +77,36 @@ def test_route_follows_the_road_around_a_building_and_goes_straight_when_clear()
     assert S.route(M, Point(x=-20, y=30), Point(x=30, y=30)) == []
     # 从楼里走出来不算穿楼
     assert S.route(M, Point(x=10, y=10), Point(x=-30, y=10)) == []
+
+
+def test_inside_the_same_building_only_the_same_floor_sees() -> None:
+    """同一栋楼里不看视线，只看是不是同一层（高差小于 3 米）：一人从 0 米爬到 12 米，0～3 米之间看得见。"""
+    obs = Track(
+        times=(0, 12), points=(Point(x=5, y=5, z=0), Point(x=5, y=5, z=0)), inside=("bldg_tower",)
+    )
+    climb = Track(
+        times=(0, 12),
+        points=(Point(x=15, y=15, z=0), Point(x=15, y=15, z=12)),
+        inside=("bldg_tower",),
+    )
+    (span,) = S.seen_spans(M, [], obs, climb, 100)
+    assert span[0] == pytest.approx(0) and span[1] == pytest.approx(3)
+
+
+def test_presence_ignores_walls() -> None:
+    """气息不看墙：隔着 tower 照样在范围里。"""
+    a = still(-20, 10, 1.5, t1=10)
+    b = still(40, 10, 1.5, t1=10)
+    assert S.near_spans(a, b, 100) == [(0, 10)]
+    assert S.near_spans(a, b, 0) == []
+
+
+def test_zero_radius_or_factor_disables_sight_even_on_the_same_spot() -> None:
+    """视觉半径 0、对方匿踪系数 0、对方隐形：直接看不见，哪怕两人站在同一个点上（不能因为距离 0 <= 0 算看见）。"""
+    here = Point(x=-50, y=150)
+    obs = Body(id="o", pos=here, sight_radius=100)
+    assert S.perceivable(M, [], obs, [Body(id="x", pos=here)]) == ["x"]
+    assert S.perceivable(M, [], obs, [Body(id="x", pos=here, concealment=0)]) == []
+    assert S.perceivable(M, [], obs, [Body(id="x", pos=here, invisible=True)]) == []
+    blind = Body(id="o", pos=here, sight_radius=0)
+    assert S.perceivable(M, [], blind, [Body(id="x", pos=here)]) == []

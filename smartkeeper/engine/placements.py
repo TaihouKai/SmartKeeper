@@ -65,7 +65,7 @@ def perceived_placements(space: Space, entity_id: str) -> list[str]:
             id=pid,
             pos=p.pos,
             inside=p.inside,
-            perception_radius=0.0,
+            sight_radius=0.0,
             concealment=p.perceive_multiplier,
         )
         for pid, p in sorted(places.items())

@@ -2963,6 +2963,12 @@ export interface components {
          */
         InsightRule: {
             /**
+             * Channel
+             * @default sight
+             * @enum {string}
+             */
+            channel: "sight" | "presence" | "any";
+            /**
              * Description
              * @default
              */
@@ -3988,6 +3994,11 @@ export interface components {
              * @default []
              */
             checks: components["schemas"]["CheckDef"][];
+            /**
+             * Fly Default
+             * @default 0
+             */
+            fly_default: string;
             /**
              * Formulas
              * @default []

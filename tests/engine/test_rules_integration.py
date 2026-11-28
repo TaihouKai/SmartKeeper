@@ -20,21 +20,21 @@ def test_status_expiry_restores_derived(pack: str) -> None:
     t = setup_table(pack, 2)
     e, g, pid = t.engine, t.game_id, t.players[0]
     ent = t.entities(pid)[0]
-    base = derived(e, g, pid, "perception_radius")
+    base = derived(e, g, pid, "sight_radius")
     t.declare_all()
     status = {
         "tag": "blessed",
         "expires_at": 2700,
-        "modifier": {"target": "perception_radius", "op": "mul", "value": "2"},
+        "modifier": {"target": "sight_radius", "op": "mul", "value": "2"},
     }
     adj = t.simple_adjudication(
         state_patch=[PatchOp(op="add", path=f"/entities/{ent}/sheet/statuses/-", value=status)],
     )
     t.play_round(adj)
-    assert derived(e, g, pid, "perception_radius") == base * 2
+    assert derived(e, g, pid, "sight_radius") == base * 2
     t.declare_all()
     t.play_round(t.simple_adjudication())  # 时间到 3600 秒，超过 2700
-    assert derived(e, g, pid, "perception_radius") == base
+    assert derived(e, g, pid, "sight_radius") == base
     causes = [x.payload["cause"] for x in e.view_for(g, KP) if x.type == "state_patch"]
     assert "expiry" in causes
 

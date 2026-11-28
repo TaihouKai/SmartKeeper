@@ -7,12 +7,20 @@ export type Field = Schemas["FieldDef"];
 export type Group = Schemas["GroupDef"];
 type T = (k: string, params?: Record<string, string>) => string;
 
-export const REQUIRED_DERIVED = ["perception_radius", "concealment", "move_speed", "fly_multiplier", "fly_speed", "hear_multiplier", "hear_distance"];
-export const FLY_FIELD = "can_fly";
+export const REQUIRED_DERIVED = ["sight_radius", "concealment", "presence_radius", "presence", "invisible", "move_speed", "fly_multiplier", "fly_speed", "fly_altitude", "hear_multiplier", "hear_distance"];
 export const HP_FIELD = "hp";
-const REQUIRED_FIELDS = ["appearance", FLY_FIELD, HP_FIELD];
-const DEFAULT_FORMULA: Record<string, string> = { concealment: "1", fly_multiplier: "1", fly_speed: "fly_multiplier * move_speed", hear_multiplier: "1" };
-const DEFAULT_UNIT: Record<string, string> = { perception_radius: "m", move_speed: "m/min", fly_speed: "m/min", hear_distance: "m" };
+const REQUIRED_FIELDS = ["appearance", HP_FIELD];
+const DEFAULT_FORMULA: Record<string, string> = {
+  concealment: "1",
+  presence_radius: "0",
+  presence: "0",
+  invisible: "0",
+  fly_multiplier: "1",
+  fly_speed: "fly_multiplier * move_speed",
+  fly_altitude: "0",
+  hear_multiplier: "1",
+};
+const DEFAULT_UNIT: Record<string, string> = { sight_radius: "m", presence_radius: "m", move_speed: "m/min", fly_speed: "m/min", fly_altitude: "m", hear_distance: "m" };
 
 /** 引擎必需项的默认显示名（按界面语言），也是它们显示名框里的提示。 */
 function defaultLabel(t: T, name: string): string {
@@ -33,6 +41,7 @@ export function blankPack(t: T): Pack {
     handbook: "",
     params: [],
     lore: [],
+    fly_default: "0",
   };
 }
 
@@ -51,7 +60,6 @@ export function blankTemplate(name: string, t: T): Template {
     name_hint: "",
     fields: [
       { name: "appearance", label: defaultLabel(t, "appearance"), description: "", kind: "text", cls: "player", required: true, hidden: false, choices: [], vital: false },
-      { name: FLY_FIELD, label: defaultLabel(t, FLY_FIELD), description: "", kind: "boolean", cls: "player", required: true, hidden: false, choices: [], vital: false },
       { name: HP_FIELD, label: defaultLabel(t, HP_FIELD), description: "", kind: "resource", cls: "runtime", min: "0", initial: "10", required: true, hidden: false, choices: [], vital: true },
     ],
     groups: [],
@@ -74,7 +82,8 @@ export function blankGroup(): Group {
   return { name: "", label: "", description: "", fields: [], presets: [], min_count: 0, max_count: null, effects: true, shapes: { allowed: [] }, hidden: false, placements: true, timing: true, reactions: true, damage_kind: "", use_templates: [], reveal: "", reveal_fields: [], uses: false };
 }
 
-/** 以前存的规则包可能缺少后来新增的引擎必需项（能否飞行字段、飞行速度等推导值）：打开时补上默认的；必需项的显示名空着就填默认的。 */
+/** 以前存的规则包可能缺少后来新增的引擎必需项（视觉、气息、飞行高度等推导值）：打开时补上默认的；必需项的显示名空着就填默认的。
+ * 旧的“感知半径”（perception_radius）换成视觉半径（sight_radius）。 */
 export function withEngineDefaults(p: Pack, t: T): Pack {
   const blank = blankTemplate("x", t);
   const named = <X extends { name: string; label?: string }>(x: X): X => (x.label ? x : { ...x, label: defaultLabel(t, x.name) });
@@ -82,7 +91,8 @@ export function withEngineDefaults(p: Pack, t: T): Pack {
     ...p,
     templates: p.templates.map((tpl) => {
       const fields = tpl.fields ?? [];
-      const derived = tpl.derived ?? [];
+      const old = tpl.derived ?? [];
+      const derived = old.some((d) => d.name === "sight_radius") ? old : old.map((d) => (d.name === "perception_radius" ? { ...d, name: "sight_radius" } : d));
       const missing = (blank.fields ?? []).filter((f) => f.name !== "appearance" && !fields.some((x) => x.name === f.name));
       const allFields = [...fields, ...missing];
       const allDerived = [...derived, ...(blank.derived ?? []).filter((d) => !derived.some((x) => x.name === d.name))];

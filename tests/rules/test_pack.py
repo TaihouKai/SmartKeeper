@@ -32,7 +32,7 @@ def test_sample_mismatch_rejected(rules: RulesService, name: str) -> None:
 
 
 @pytest.mark.parametrize("name", PACKS)
-@pytest.mark.parametrize("required", ["perception_radius", "concealment", "move_speed"])
+@pytest.mark.parametrize("required", ["sight_radius", "concealment", "move_speed"])
 def test_missing_required_derived_rejected(rules: RulesService, name: str, required: str) -> None:
     pack = load_pack(name)
     tpl = pack.templates[0]
@@ -86,14 +86,14 @@ def test_cycle_found_without_samples(rules: RulesService) -> None:
 
 def test_mechanical_and_conceptual_effects(rules: RulesService) -> None:
     pack = load_pack("single")
-    plain = rules.derived_value(pack, "person", BASE, "perception_radius")
+    plain = rules.derived_value(pack, "person", BASE, "sight_radius")
     conceptual: dict[str, JsonValue] = {
         **BASE,
         "groups": {
             "skills": [{"name": "s", "fields": {"level": 1}, "effects": [{"description": "x"}]}]
         },
     }
-    assert rules.derived_value(pack, "person", conceptual, "perception_radius") == plain
+    assert rules.derived_value(pack, "person", conceptual, "sight_radius") == plain
     mech: dict[str, JsonValue] = {
         **BASE,
         "groups": {
@@ -101,12 +101,12 @@ def test_mechanical_and_conceptual_effects(rules: RulesService) -> None:
                 {
                     "name": "s",
                     "fields": {"level": 1},
-                    "effects": [{"target": "perception_radius", "op": "mul", "value": "2"}],
+                    "effects": [{"target": "sight_radius", "op": "mul", "value": "2"}],
                 }
             ]
         },
     }
-    assert rules.derived_value(pack, "person", mech, "perception_radius") == plain * 2
+    assert rules.derived_value(pack, "person", mech, "sight_radius") == plain * 2
 
 
 def test_statuses_chain_in_the_order_added(rules: RulesService) -> None:
@@ -116,15 +116,15 @@ def test_statuses_chain_in_the_order_added(rules: RulesService) -> None:
         "statuses": [
             {
                 "tag": "focused",
-                "modifier": {"target": "perception_radius", "formula": "perception_radius * 2"},
+                "modifier": {"target": "sight_radius", "formula": "sight_radius * 2"},
             },
             {
                 "tag": "lantern",
-                "modifier": {"target": "perception_radius", "formula": "perception_radius + 10"},
+                "modifier": {"target": "sight_radius", "formula": "sight_radius + 10"},
             },
         ],
     }
-    assert rules.derived_value(pack, "person", sheet, "perception_radius") == 90 * 2 + 10
+    assert rules.derived_value(pack, "person", sheet, "sight_radius") == 90 * 2 + 10
 
 
 def test_legacy_add_mul_effects_still_load(rules: RulesService) -> None:
@@ -132,10 +132,10 @@ def test_legacy_add_mul_effects_still_load(rules: RulesService) -> None:
     sheet: dict[str, JsonValue] = {
         **BASE,
         "statuses": [
-            {"tag": "old", "modifier": {"target": "perception_radius", "op": "mul", "value": "2"}}
+            {"tag": "old", "modifier": {"target": "sight_radius", "op": "mul", "value": "2"}}
         ],
     }
-    assert rules.derived_value(pack, "person", sheet, "perception_radius") == 180
+    assert rules.derived_value(pack, "person", sheet, "sight_radius") == 180
 
 
 def skill(name: str, formula: str, priority: int | None) -> dict[str, JsonValue]:
@@ -196,7 +196,7 @@ def test_sheet_validation(rules: RulesService) -> None:
     assert codes(hp=12) == {"sheet.above_max"}
     assert codes(hp=-1) == {"sheet.below_min"}
     assert codes(nope=1) == {"sheet.unknown_field"}
-    assert codes(perception_radius=500) == {"sheet.derived_not_writable"}
+    assert codes(sight_radius=500) == {"sheet.derived_not_writable"}
     assert codes(str="strong") == {"sheet.type"}
     assert codes(occupation="pirate") == {"sheet.choice"}
 
@@ -297,12 +297,33 @@ def test_pack_type_roundtrip() -> None:
     assert RulePack.model_validate_json(pack.model_dump_json()) == pack
 
 
-def test_can_fly_is_a_required_boolean_field(rules: RulesService) -> None:
-    pack = load_pack("single")
-    tpl = pack.templates[0]
-    tpl = tpl.model_copy(update={"fields": tuple(f for f in tpl.fields if f.name != "can_fly")})
-    pack = pack.model_copy(update={"templates": (tpl, *pack.templates[1:])})
-    assert "pack.missing_can_fly" in {p.code for p in rules.validate_pack(pack)}
+def test_entries_with_enable_fly_set_the_flight_ceiling(rules: RulesService) -> None:
+    """飞行高度上限来自设置里 enable_fly 的条目：写了 fly_altitude 用它，没写按规则包的默认公式（在条目上算，
+    this.level 是这一条的等级）；几个来源取最高、不叠加；有 toggle 的只在开着时算。"""
+    pack = load_pack("single").model_copy(update={"fly_default": "this.level * 2"})
+
+    def entry(name: str, level: int, config: str) -> dict[str, JsonValue]:
+        return {"name": name, "fields": {"level": level}, "config": 'target = "self"\n' + config}
+
+    def ceiling(*entries: dict[str, JsonValue], strength: int = 50) -> float:
+        sheet: dict[str, JsonValue] = {
+            **BASE,
+            "fields": {**BASE["fields"], "str": strength},  # type: ignore[dict-item]
+            "groups": {"skills": list(entries)},
+        }
+        return rules.derived_value(pack, "person", sheet, "fly_altitude")
+
+    assert ceiling() == 0
+    assert ceiling(entry("wings", 30, "enable_fly = True")) == 60
+    assert ceiling(entry("wings", 30, "enable_fly = True\nfly_altitude = 500")) == 500
+    two = (
+        entry("wings", 30, "enable_fly = True"),
+        entry("broom", 10, "enable_fly = True\nfly_altitude = 45"),
+    )
+    assert ceiling(*two) == 60
+    cloak = entry("cloak", 40, "enable_fly = True\ntoggle = self.str >= 60")
+    assert ceiling(cloak) == 0
+    assert ceiling(cloak, strength=70) == 80
 
 
 def test_boolean_field_defaults_to_false_and_checks_type(rules: RulesService) -> None:

@@ -55,13 +55,16 @@ class MapChange(Frozen):
 
 
 class Body(Frozen):
-    """空间查询看到的实体：位置和感知相关的推导值。"""
+    """空间查询看到的实体：位置和感知相关的推导值（视觉、气息两个通道，见 REQUIRED_DERIVED）。"""
 
     id: str
     pos: Point
     inside: str | None = None
-    perception_radius: float = 0.0
+    sight_radius: float = 0.0
     concealment: float = 1.0
+    presence_radius: float = 0.0
+    presence: float = 0.0
+    invisible: bool = False
 
 
 class SweepShape(Frozen):

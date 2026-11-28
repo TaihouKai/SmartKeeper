@@ -13,7 +13,9 @@
 - 宝具是“装备”：一件宝具有等级、类型和常驻效果，下面挂几种用法（平时当武器用、开关、解放真名的光炮、结界、召唤……），
   不能写成规则的效果写成说明，由 KP 裁定；
 - 职阶技能按职阶出现，等级建角时自己填；魔术师有工房，Caster 有阵地，在里面回魔快；
-- 使魔、傀儡兵、宝具召唤的军势是召唤物，由玩家控制，共享感知。
+- 使魔、傀儡兵、宝具召唤的军势是召唤物，由玩家控制，共享感知；
+- 感知分视觉和气息：人和英灵都用眼睛看（墙挡得住，灵体化和光学隐身看不见），英灵之间另外互相感得到气息
+  （墙挡不住，只感得到英灵，气息遮蔽藏得住）；飞行靠技能给，高度上限按技能等级查表。
 """
 
 from __future__ import annotations
@@ -485,7 +487,6 @@ MASTER = {
     "appearance_field": "appearance",
     "fields": [
         field("appearance", "外观", "text", description="角色的外观"),
-        field("can_fly", "飞行能力", "boolean", description="是否可以飞行"),
         field(
             "background",
             "出身",
@@ -618,11 +619,18 @@ MASTER = {
             "普通的武器伤不到英灵；魔术礼装、附了魔的武器、黑键可以（由 KP 审核）。[[神秘]]",
         ),
         field("silenced", "沉默", "boolean", "runtime", initial="False", hidden=True),
+        # 光学隐身：技能脚本开关它（例如 self.optical_camo = 1）；开着时别人看不见你（只挡视觉）
+        field("optical_camo", "光学隐身", "boolean", "runtime", initial="False", hidden=True),
     ],
     "budgets": MASTER_BUDGETS,
     "derived": [
-        derived("perception_radius", "感知半径", "50 + per * 10", "m"),
+        # 人类没有气息感知，也没有英灵的气息；有特殊技能的自己复写公式。[[感知]]
+        derived("sight_radius", "视觉半径", "50 + per * 10", "m"),
         derived("concealment", "匿踪系数", "1"),
+        derived("presence_radius", "气息感知半径", "0", "m"),
+        derived("presence", "气息", "0"),
+        derived("invisible", "隐形", "1 if optical_camo else 0"),
+        derived("fly_altitude", "飞行高度上限", "0", "m"),
         derived("move_speed", "移动速度", "80 + agi * 10", "m/min"),
         derived("fly_multiplier", "飞行速度系数", "1"),
         derived("fly_speed", "飞行速度", "fly_multiplier * move_speed", "m/min"),
@@ -767,7 +775,7 @@ MASTER = {
                     requires = not silenced and this.mp_spent <= 3 + ap
                     cast_time = 1
                     """,
-                    'self.summon(familiar, this.mp_spent, 1440, appearance="一只不起眼的小动物", can_fly=True, per=ap)',
+                    'self.summon(familiar, this.mp_spent, 1440, appearance="一只不起眼的小动物", flight=60, per=ap)',
                     when=NOT_MUGGLE,
                 ),
                 preset(
@@ -865,7 +873,6 @@ STEALTH = code(
     """
     max(
         (10 + min(servant.presence_concealment.level, 6) * ceil(max(distance, 1) / 40) if distance <= 200 else 999) if servant.presence_concealment.level > 0 else 0,
-        999 if spirit_form and observer.template != "servant" else 0,  # 灵体化：只有英灵察觉得到（自己的御主不受影响，引擎处理）
     )
     """
 )
@@ -986,7 +993,7 @@ NP_TEMPLATES = [
         """,
         f"""
         cost = {NP_COST}
-        self.summon(squad, 1, 60, appearance="宝具召唤出的军势", can_fly=False, rank=this.level, size=10)
+        self.summon(squad, 1, 60, appearance="宝具召唤出的军势", rank=this.level, size=10)
         """,
     ),
     use(
@@ -1089,7 +1096,6 @@ SERVANT = {
             required=False,
             description="（可不填）说话方式、口头禅、习惯。别人也可能从这里认出你；只有你和 KP 看得到",
         ),
-        field("can_fly", "飞行能力", "boolean", description="是否可以飞行"),
         field(
             "hp",
             "生命值",
@@ -1151,6 +1157,8 @@ SERVANT = {
             for n, label in ATTRS
         ],
         field("spirit_form", "灵体化中", "boolean", "runtime", initial="False"),
+        # 光学隐身：技能脚本开关它（例如 self.optical_camo = 1）；开着时别人看不见你（只挡视觉，英灵照样感到气息）
+        field("optical_camo", "光学隐身", "boolean", "runtime", initial="False", hidden=True),
         field("riding", "骑乘中", "boolean", "runtime", initial="False"),
         field("masterless", "失去御主", "boolean", "runtime", initial="False"),
         field(
@@ -1187,8 +1195,14 @@ SERVANT = {
         }
     ],
     "derived": [
-        derived("perception_radius", "感知半径", "150 + 30 * max(agi, int)", "m"),
+        # 视觉 200 米，千里眼按表（多个取最高，写在技能的常驻加成里）；气息只感得到英灵（只有英灵有气息）。[[感知]]
+        derived("sight_radius", "视觉半径", "200", "m"),
         derived("concealment", "匿踪系数", "1"),
+        derived("presence_radius", "气息感知半径", "150 + 30 * max(agi, int)", "m"),
+        derived("presence", "气息", "1"),
+        # 灵体化、光学隐身：看不见（灵体化的英灵照样有气息）
+        derived("invisible", "隐形", "1 if spirit_form or optical_camo else 0"),
+        derived("fly_altitude", "飞行高度上限", "0", "m"),
         derived("move_speed", "移动速度", "(3 + lookup(class_speed, klass)) * agi * 60", "m/min"),
         derived("fly_multiplier", "飞行速度系数", "4"),
         derived("fly_speed", "飞行速度", "fly_multiplier * move_speed", "m/min"),
@@ -1235,7 +1249,7 @@ SERVANT = {
                 preset(
                     "灵体化",
                     "spirit",
-                    "进入或解除灵体化：只有别的英灵察觉得到你（看不清样子），人（包括魔术师）察觉不到，你自己的御主当然知道你在哪；人的普通物理攻击碰不到你（英灵的攻击和宝具照样打得到），你也不能攻击，速度提升 30%。不消耗魔力。",
+                    "进入或解除灵体化：谁都看不见你，只有别的英灵感得到你的气息（不知道样子），人（包括魔术师）察觉不到，你自己的御主当然知道你在哪；人的普通物理攻击碰不到你（英灵的攻击和宝具照样打得到），你也不能攻击，速度提升 30%。不消耗魔力。",
                     """
                     target = "self"
                     toggle = self.spirit_form
@@ -1313,7 +1327,7 @@ SERVANT = {
                 klass_skill(
                     "气息遮蔽",
                     "presence_concealment",
-                    "隐藏自己的气息：别人发现你要掷出 10 + 等级 × ⌈距离÷40 米⌉（EX 按 6 算）；200 米外发现不了。"
+                    "隐藏自己的气息（只藏气息，别人照样看得见你）：别人感到你的气息要掷出 10 + 等级 × ⌈距离÷40 米⌉（EX 按 6 算）；200 米外发现不了。"
                     "御主用 1d20+感知，英灵用 1d20+魔力+敏捷。攻击会暴露给对象；对方没发现你时，近战伤害骰变成 d12，对方也躲不开。参考：等级为敏捷。",
                     is_class("Assassin"),
                 ),
@@ -1466,7 +1480,7 @@ SERVANT = {
                     """,
                     """
                     self.mp -= 5
-                    self.summon(familiar, 10, 1440, appearance="Caster 的使魔", can_fly=True, per=int)
+                    self.summon(familiar, 10, 1440, appearance="Caster 的使魔", flight=120, per=int)
                     """,
                     when='klass == "Caster"',
                 ),
@@ -1479,19 +1493,19 @@ SERVANT = {
                     requires = this.mp_spent >= 5 and this.mp_spent <= 25 * int
                     cast_time = 1
                     """,
-                    'self.summon(squad, 1, 1440, appearance="一队傀儡兵", can_fly=False, rank=max(1, int - 2), size=floor(this.mp_spent / 5))',
+                    'self.summon(squad, 1, 1440, appearance="一队傀儡兵", rank=max(1, int - 2), size=floor(this.mp_spent / 5))',
                     when='klass == "Caster"',
                 ),
                 preset(
                     "飞行",
                     "caster_flight",
-                    "飞在空中：每 5MP 飞 1 分钟。",
+                    "飞在空中：每 5MP 飞 1 分钟，最高飞到按魔力等级查[[飞行]]的高度。",
                     """
                     target = "self"
                     requires = this.mp_spent >= 5
                     noise = 20
                     """,
-                    "with minutes(this.mp_spent / 5):\n    self.can_fly = 1",
+                    "with minutes(this.mp_spent / 5):\n    self.fly_altitude = max(self.fly_altitude, lookup(fly_ceiling, int))",
                     when='klass == "Caster"',
                 ),
                 preset(
@@ -1541,13 +1555,23 @@ FAMILIAR = {
     "appearance_field": "appearance",
     "fields": [
         field("appearance", "外观", "text"),
-        field("can_fly", "飞行能力", "boolean"),
+        field(
+            "flight",
+            "飞行高度上限",
+            "number",
+            min="0",
+            description="米：召唤时按召唤它的技能定；0 是不能飞",
+        ),
         field("per", "感知", "number", description="使魔的感官（召唤时按主人的能力定）"),
         field("hp", "生命值", "resource", "runtime", min="0", max="1", initial="1", vital=True),
     ],
     "derived": [
-        derived("perception_radius", "感知半径", "30 + per * 10", "m"),
+        derived("sight_radius", "视觉半径", "30 + per * 10", "m"),
         derived("concealment", "匿踪系数", "0.3"),
+        derived("presence_radius", "气息感知半径", "0", "m"),
+        derived("presence", "气息", "0"),
+        derived("invisible", "隐形", "0"),
+        derived("fly_altitude", "飞行高度上限", "flight", "m"),
         derived("move_speed", "移动速度", "300", "m/min"),
         derived("fly_multiplier", "飞行速度系数", "2"),
         derived("fly_speed", "飞行速度", "fly_multiplier * move_speed", "m/min"),
@@ -1569,7 +1593,6 @@ SQUAD = {
     "appearance_field": "appearance",
     "fields": [
         field("appearance", "外观", "text"),
-        field("can_fly", "飞行能力", "boolean"),
         field("rank", "等级", "number", choices=RANKS, description="每个兵的全部能力等级"),
         field("size", "人数", "number", min="1", description="召唤时有几个兵"),
         field(
@@ -1588,8 +1611,12 @@ SQUAD = {
         ),
     ],
     "derived": [
-        derived("perception_radius", "感知半径", "100 + rank * 10", "m"),
+        derived("sight_radius", "视觉半径", "100 + rank * 10", "m"),
         derived("concealment", "匿踪系数", "1"),
+        derived("presence_radius", "气息感知半径", "0", "m"),
+        derived("presence", "气息", "0"),
+        derived("invisible", "隐形", "0"),
+        derived("fly_altitude", "飞行高度上限", "0", "m"),
         derived("move_speed", "移动速度", "(3 + 6) * rank * 60", "m/min"),
         derived("fly_multiplier", "飞行速度系数", "4"),
         derived("fly_speed", "飞行速度", "fly_multiplier * move_speed", "m/min"),
@@ -1636,6 +1663,10 @@ TABLES = [
     # 技能施放的魔力：E~A 1~5，EX 8
     table("skill_cost", by_rank([1, 2, 3, 4, 5, 8]), kind="range"),
     table("np_cost", [("对人", 1), ("对军", 3), ("对城", 5), ("对界", 10)]),
+    # 飞行高度上限（米，相对地面）：E~A、EX。按让人飞的那个技能的等级查。[[飞行]]
+    table("fly_ceiling", by_rank([30, 60, 120, 250, 500, 1000]), kind="range"),
+    # 视觉距离（米）：千里眼之类的视觉强化技能按等级查；没有的英灵是 200 米。[[感知]]
+    table("sight_by_rank", by_rank([400, 600, 800, 1200, 2000, 4000]), kind="range"),
     # 魔力倍数的范围（按出身）
     table("mp_mult_min", list(zip(BACKGROUNDS, [1, 3, 20, 2, 1, 1], strict=True))),
     table("mp_mult_max", list(zip(BACKGROUNDS, [1, 4, 30, 3, 30, 30], strict=True))),
@@ -1799,6 +1830,8 @@ PACK = {
     ],
     "formulas": [],
     "tables": TABLES,
+    # 设置里写了 enable_fly = True 的技能：默认按它的等级查飞行高度表（技能自己写了 fly_altitude 就用技能的）
+    "fly_default": "lookup(fly_ceiling, this.level)",
     "checks": CHECKS,
     "params": PARAMS,
     "rules_text": RULES_TEXT,
@@ -1823,7 +1856,6 @@ PACK = {
                 "fields": {
                     "appearance": "穿红色外套的少女，双马尾",
                     "background": "魔术师",
-                    "can_fly": False,
                     "str": 0,
                     "agi": 1,
                     "con": 1,
@@ -1835,7 +1867,7 @@ PACK = {
                     "weapon_mystic": False,
                 },
             },
-            "expected": {"hp_max": 34, "mp_max": 66, "ap": 4, "perception_radius": 70},
+            "expected": {"hp_max": 34, "mp_max": 66, "ap": 4, "sight_radius": 70},
         },
         {
             "name": "示例英灵",
@@ -1847,7 +1879,6 @@ PACK = {
                     "legend": "（示例）不列颠传说中的骑士王，拔出石中剑的少年王，圆桌骑士之首。",
                     "weapons": "（示例）手持被风包裹、看不见剑身的圣剑，剑术是正统的西洋骑士剑。",
                     "weakness": "（示例）死于卡姆兰之丘，倒在叛逆的骑士莫德雷德手下；圣剑的光一旦放出，谁都认得出她是谁。",
-                    "can_fly": False,
                     "klass": "Saber",
                     "str": 4,
                     "agi": 3,
@@ -1865,7 +1896,8 @@ PACK = {
                 "hp_max": 48,
                 "mp_max": 120,
                 "move_speed": 1620,
-                "perception_radius": 270,
+                "sight_radius": 200,
+                "presence_radius": 270,
                 "independent_minutes": 0,
             },
         },
@@ -1874,16 +1906,16 @@ PACK = {
             "template": "familiar",
             "sheet": {
                 "name": "使魔",
-                "fields": {"appearance": "一只乌鸦", "can_fly": True, "per": 3},
+                "fields": {"appearance": "一只乌鸦", "flight": 60, "per": 3},
             },
-            "expected": {"perception_radius": 60},
+            "expected": {"sight_radius": 60},
         },
         {
             "name": "示例兵团",
             "template": "squad",
             "sheet": {
                 "name": "傀儡兵",
-                "fields": {"appearance": "一队骷髅兵", "can_fly": False, "rank": 3, "size": 10},
+                "fields": {"appearance": "一队骷髅兵", "rank": 3, "size": 10},
             },
             "expected": {"hp_max": 300, "troops": 10},
         },

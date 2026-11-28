@@ -22,7 +22,7 @@ from smartkeeper.contracts import (
     Sheet,
 )
 from smartkeeper.rules import skillconfig
-from smartkeeper.rules.bonus import effects_of
+from smartkeeper.rules.bonus import FLY_TARGET, effects_of, fly_effects
 
 # 公式里的钟点：time 是一天里的几点（小时），day 是第几天。引擎把它们放在同伴里的 $clock
 CLOCK_KEY = "$clock"
@@ -439,13 +439,21 @@ class EntityContext:
         out: list[tuple[Effect, Mapping[str, JsonValue] | None, str]] = []
         presets = self._guarded(f"{self.template.name}:presets", self.active_presets)
         # 条目的列按读卡时的值（运行中会变的列带初值和限时修正），例如“开着的时候力量 +2”
+        fly = name == FLY_TARGET
         for g in self.template.groups:
             for entry in presets.get(g.name, ()):
                 if is_aura(entry.config, entry.script):
                     continue
                 effs = [
                     e
-                    for e in effects_of(entry.bonus, entry.effects)
+                    for e in (
+                        *effects_of(entry.bonus, entry.effects),
+                        *(
+                            fly_effects(entry.config, entry.script, self.pack.fly_default)
+                            if fly
+                            else ()
+                        ),
+                    )
                     if e.is_mechanical and e.target == name
                 ]
                 if effs:
@@ -458,7 +466,14 @@ class EntityContext:
                     continue
                 effs = [
                     e
-                    for e in effects_of(entry.bonus, entry.effects)
+                    for e in (
+                        *effects_of(entry.bonus, entry.effects),
+                        *(
+                            fly_effects(entry.config, entry.script, self.pack.fly_default)
+                            if fly
+                            else ()
+                        ),
+                    )
                     if e.is_mechanical and e.target == name
                 ]
                 if not effs:
@@ -478,7 +493,14 @@ class EntityContext:
                         continue  # 开关上的光环：引擎按位置发给圈里的人
                     effs = [
                         e
-                        for e in effects_of(u.bonus, u.effects)
+                        for e in (
+                            *effects_of(u.bonus, u.effects),
+                            *(
+                                fly_effects(u.config, u.script, self.pack.fly_default)
+                                if fly
+                                else ()
+                            ),
+                        )
                         if e.is_mechanical and e.target == name
                     ]
                     if effs:

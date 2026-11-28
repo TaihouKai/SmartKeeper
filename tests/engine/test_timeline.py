@@ -37,6 +37,27 @@ def walk(t: Table, pid: str, to: Point, act: int = 0) -> None:
     t.engine.declare_action(pid, "go", Intent(items=(item,)))
 
 
+def give_flight(t: Table, ent: str, ceiling: float) -> None:
+    """给这个角色加一条会飞的技能（设置里 enable_fly，飞行高度上限 ceiling 米）。"""
+    entry = {
+        "name": "wings",
+        "description": "",
+        "fields": {"level": 1},
+        "config": f'target = "self"\nenable_fly = True\nfly_altitude = {ceiling}',
+    }
+    skills = t.engine.world_state(t.game_id)["entities"][ent]["sheet"]["groups"].get("skills", [])  # type: ignore[index, union-attr]
+    t.engine.admin_patch(
+        t.game_id,
+        [
+            PatchOp(
+                op="add",
+                path=f"/entities/{ent}/sheet/groups/skills",
+                value=[*skills, entry],  # type: ignore[misc]
+            )
+        ],
+    )
+
+
 def wait(t: Table, pid: str, seconds: int) -> None:
     ent = t.entities(pid)[0]
     t.engine.declare_action(
@@ -89,9 +110,7 @@ def test_travel_time_walk_and_fly() -> None:
     )
     assert planned.items[0].move_seconds == 60
     # 能飞：走斜边，fly_speed = 1 × move_speed
-    e.admin_patch(
-        g, [PatchOp(op="replace", path=f"/entities/{ent}/sheet/fields/can_fly", value=True)]
-    )
+    give_flight(t, ent, 100)
     planned = e.plan_intent(
         g,
         Intent(
@@ -1439,8 +1458,8 @@ def test_kp_is_told_who_each_character_perceives_at_the_end_of_the_round() -> No
     wait(t, p1, 3600)
     e.close_round(g)
     seen = e.perceived_at_end(g)
-    assert seen[e0] == {"sees": [e1], "new": [e1]}
-    assert seen[e1] == {"sees": [e0], "new": [e0]}
+    assert seen[e0] == {"sight": [e1], "presence": [], "new": [e1]}
+    assert seen[e1] == {"sight": [e0], "presence": [], "new": [e0]}
 
 
 def test_routes_for_the_map_ongoing_and_planned() -> None:

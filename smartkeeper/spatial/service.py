@@ -80,6 +80,9 @@ class ShapelySpatial:
     ) -> list[tuple[float, float]]:
         return kinetic.seen_spans(m, changes, observer, target, radius)
 
+    def near_spans(self, a: Track, b: Track, radius: float) -> list[tuple[float, float]]:
+        return kinetic.near_spans(a, b, radius)
+
     def enters(
         self, m: MapData, track: Track, center: Point, radius: float, feature_id: str | None = None
     ) -> float | None:
