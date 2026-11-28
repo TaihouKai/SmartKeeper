@@ -156,6 +156,7 @@ class ComposeItemIn(BaseModel):
 
     actor: str
     to: SpotIn | None = None
+    via: list[SpotIn] = []  # 去 to 的路上按顺序经过的必经点
     companions: list[str] = []
     entry: str | None = None
     target: TargetIn | None = None
@@ -572,6 +573,7 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
             ComposedAction(
                 actor=e.entity_for_ref(p.id, a.actor),
                 destination=spot(a.to) if a.to is not None else None,
+                via=tuple(spot(v) for v in a.via) if a.to is not None else (),
                 companions=tuple(e.entity_for_ref(p.id, c) for c in a.companions),
                 entry=a.entry or None,
                 target=target(a.target) if a.target is not None else None,

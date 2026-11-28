@@ -15,6 +15,8 @@ export type Planned = {
   key: string;
   actor: string;
   to?: Spot;
+  /** 去 to 的路上按顺序经过的必经点 */
+  via?: Spot[];
   companions: string[];
   entry?: string;
   target?: { ref: string; label: string };
@@ -30,6 +32,10 @@ type Ctx = {
   /** 正在设置对象和参数的技能（行动栏或角色卡上点了“使用”） */
   configuring: Skill | null;
   setConfiguring: (s: Skill | null) => void;
+  /** 地图上点了“经过这里”、还没设目的地的必经点（下一次设目的地时用上） */
+  via: Spot[];
+  addVia: (s: Spot) => void;
+  clearVia: () => void;
   add: (p: Omit<Planned, "key">) => void;
   update: (key: string, p: Partial<Planned>) => void;
   remove: (key: string) => void;
@@ -43,14 +49,17 @@ export function usePlanState(own: OwnChar[], skills: Skill[]): Ctx {
   const [plan, setPlan] = useState<Planned[]>([]);
   const [chosen, setActor] = useState("");
   const [configuring, setConfiguring] = useState<Skill | null>(null);
+  const [via, setVia] = useState<Spot[]>([]);
+  const addVia = useCallback((s: Spot) => setVia((xs) => [...xs, s]), []);
+  const clearVia = useCallback(() => setVia([]), []);
   const actor = own.some((o) => o.ref === chosen) ? chosen : (own[0]?.ref ?? "");
   const add = useCallback((p: Omit<Planned, "key">) => setPlan((xs) => [...xs, { ...p, key: `${Date.now()}-${Math.random()}` }]), []);
   const update = useCallback((key: string, p: Partial<Planned>) => setPlan((xs) => xs.map((x) => (x.key === key ? { ...x, ...p } : x))), []);
   const remove = useCallback((key: string) => setPlan((xs) => xs.filter((x) => x.key !== key)), []);
   const clear = useCallback(() => setPlan([]), []);
   return useMemo(
-    () => ({ own, skills, plan, actor, setActor, configuring, setConfiguring, add, update, remove, clear }),
-    [own, skills, plan, actor, configuring, add, update, remove, clear],
+    () => ({ own, skills, plan, actor, setActor, configuring, setConfiguring, via, addVia, clearVia, add, update, remove, clear }),
+    [own, skills, plan, actor, configuring, via, addVia, clearVia, add, update, remove, clear],
   );
 }
 
@@ -76,6 +85,7 @@ export function toCompose(p: Planned): Schemas["ComposeItemIn"] {
   return {
     actor: p.actor,
     to: p.to?.to ?? null,
+    via: p.to ? (p.via ?? []).map((v) => v.to) : [],
     companions: p.companions,
     entry: p.entry ?? null,
     target: p.target ? { ref: p.target.ref } : null,
@@ -88,7 +98,10 @@ export function describePlanned(p: Planned, own: OwnChar[], skills: Skill[], t: 
   const name = (ref: string) => own.find((o) => o.ref === ref)?.name ?? "?";
   const who = p.companions.length ? t("plan.together", { who: name(p.actor), with: p.companions.map(name).join(t("intel.list_sep")) }) : name(p.actor);
   const parts: string[] = [];
-  if (p.to) parts.push(t("plan.move", { who, where: p.to.label }));
+  if (p.to) {
+    const via = (p.via ?? []).map((v) => v.label).join(" → ");
+    parts.push(via ? t("plan.move_via", { who, via, where: p.to.label }) : t("plan.move", { who, where: p.to.label }));
+  }
   if (p.entry) {
     const sk = skills.find((s) => s.entity_id === p.actor && s.name === p.entry);
     const chosen = Object.entries(p.params)

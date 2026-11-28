@@ -1,12 +1,15 @@
 """连续时间：移动耗时、进行中的行动、某一时刻的位置、回合的结束时刻。全是确定性的纯计算。
 
-- 能飞：沿直线（三维距离）以 fly_speed 飞过去。
-- 不能飞：先在竖直方向走到目标高度，再在水平方向直线走过去，都按 move_speed。
+- 能飞：沿直线（三维距离）以 fly_speed 飞过去；有必经点就依次直线飞过每个点。
+- 不能飞：每一段先在原地上下到下一站的高度，再沿地面路线走过去（空间模块的 route：直线不穿楼就走直线，
+  否则沿道路网的最短路），都按 move_speed。有必经点就一段一段走。
+- 路线存成一条折线（Step.path 是中间的拐点），途中任何时刻的位置都按折线的长度均匀插值。
 - 速度单位是米/分钟，时间单位是秒，耗时向上取整到整秒。
 """
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Mapping, Sequence
 from typing import cast
@@ -20,6 +23,7 @@ from smartkeeper.contracts import (
     Location,
     Point,
     Step,
+    Track,
     ValidationFailed,
 )
 from smartkeeper.engine.space import Space, point_of
@@ -37,17 +41,39 @@ def can_fly(space: Space, entity_id: str) -> bool:
         return False
 
 
-def travel_seconds(space: Space, entity_id: str, start: Point, to: Point) -> tuple[int, bool]:
-    """从 start 到 to 要几秒，以及是不是飞过去的。"""
+def plan_route(
+    space: Space, entity_id: str, start: Point, to: Point, via: Sequence[Point] = ()
+) -> tuple[tuple[Point, ...], int, bool]:
+    """从 start 经过 via 到 to：中间的拐点、要几秒、是不是飞过去的。"""
     fly = can_fly(space, entity_id)
     speed = space.derived(entity_id, "fly_speed" if fly else "move_speed")
-    dx, dy, dz = to.x - start.x, to.y - start.y, to.z - start.z
-    dist = math.sqrt(dx * dx + dy * dy + dz * dz) if fly else math.hypot(dx, dy) + abs(dz)
+    stops = [start, *via, to]
+    path: list[Point] = []
+    for k, (a, b) in enumerate(itertools.pairwise(stops)):
+        if not fly:
+            if abs(b.z - a.z) > 1e-9 and math.hypot(b.x - a.x, b.y - a.y) > 1e-9:
+                path.append(Point(x=a.x, y=a.y, z=b.z))  # 先在原地上下到这一站的高度
+            path += [Point(x=x, y=y, z=b.z) for x, y in space.spatial.route(space.map, a, b)]
+        if k < len(stops) - 2:
+            path.append(b)  # 必经点本身
+    dist = polyline_length([start, *path, to])
     if dist <= 1e-9:
-        return 0, fly
+        return tuple(path), 0, fly
     if speed <= 0:
         raise ValidationFailed("move.cannot_move", entity=entity_id)
-    return math.ceil(dist / speed * 60 - 1e-9), fly
+    return tuple(path), math.ceil(dist / speed * 60 - 1e-9), fly
+
+
+def travel_seconds(
+    space: Space, entity_id: str, start: Point, to: Point, via: Sequence[Point] = ()
+) -> tuple[int, bool]:
+    """从 start（经过 via）到 to 要几秒，以及是不是飞过去的。"""
+    _, secs, fly = plan_route(space, entity_id, start, to, via)
+    return secs, fly
+
+
+def polyline_length(pts: Sequence[Point]) -> float:
+    return sum(math.dist((a.x, a.y, a.z), (b.x, b.y, b.z)) for a, b in itertools.pairwise(pts))
 
 
 def arrange(items: Sequence[ActionItem]) -> list[int]:
@@ -93,26 +119,31 @@ def _effective_act(
     return out
 
 
-def _moves(space: Space, items: Sequence[ActionItem]) -> list[tuple[Point | None, int, bool]]:
-    """每一条的起点、移动耗时、飞不飞（按条目原来的下标）。按执行顺序（arrange）衔接：
+type _Move = tuple[Point | None, int, bool, tuple[Point, ...]]
+
+
+def _moves(space: Space, items: Sequence[ActionItem]) -> list[_Move]:
+    """每一条的起点、移动耗时、飞不飞、路线的拐点（按条目原来的下标）。按执行顺序（arrange）衔接：
     同一实体的下一条从上一条的终点出发。
 
     一起走的（同一个 group）一起到：到达时刻 = 组里最晚能出发的人（前面还有别的事要做）+ 最慢的路程；
     先能出发的人走得慢一些，同一时刻到。"""
     order = arrange(items)
-    alone_at: dict[int, tuple[Point | None, int, bool]] = {}
+    alone_at: dict[int, _Move] = {}
     here: dict[str, Point | None] = {}
     for k in order:
         it = items[k]
         if it.actor not in here:
             here[it.actor] = point_of(_obj(space.entities.get(it.actor)).get("pos"))
         start = here[it.actor]
-        move, fly = 0, False
+        move, fly, path = 0, False, ()
         if it.destination is not None and start is not None:
-            move, fly = travel_seconds(space, it.actor, start, it.destination.pos)
+            path, move, fly = plan_route(
+                space, it.actor, start, it.destination.pos, [v.pos for v in it.via]
+            )
         if it.destination is not None:
             here[it.actor] = it.destination.pos
-        alone_at[k] = (start, move, fly)
+        alone_at[k] = (start, move, fly, path)
     alone = [alone_at[k] for k in range(len(items))]
     members: dict[str, list[int]] = {}
     for k in order:
@@ -120,7 +151,7 @@ def _moves(space: Space, items: Sequence[ActionItem]) -> list[tuple[Point | None
         if it.group is not None:
             members.setdefault(it.group, []).append(k)
     ready: dict[str, int] = {}  # 每个人前面的事做完的时刻
-    moves = [m for _, m, _ in alone]
+    moves = [m for _, m, _, _ in alone]
     acts = _effective_act(items, order, moves)
     done: set[str] = set()
     for k in order:
@@ -135,14 +166,14 @@ def _moves(space: Space, items: Sequence[ActionItem]) -> list[tuple[Point | None
                 moves[x] = leave + slowest - ready.get(items[x].actor, 0)
             acts = _effective_act(items, order, moves)
         ready[it.actor] = ready.get(it.actor, 0) + moves[k] + acts[k]
-    return [(start, moves[k], fly) for k, (start, _, fly) in enumerate(alone)]
+    return [(start, moves[k], fly, path) for k, (start, _, fly, path) in enumerate(alone)]
 
 
 def plan_items(space: Space, items: Sequence[ActionItem]) -> list[ActionItem]:
     """给每个带目的地的条目算出移动耗时（一起走的取组里最慢的）。"""
     return [
         it.model_copy(update={"move_seconds": move})
-        for it, (_, move, _) in zip(items, _moves(space, items), strict=True)
+        for it, (_, move, _, _) in zip(items, _moves(space, items), strict=True)
     ]
 
 
@@ -153,10 +184,10 @@ def build_activities(
     steps: dict[str, list[Step]] = {}
     order = arrange(items)
     moved = _moves(space, items)
-    acts = _effective_act(items, order, [m for _, m, _ in moved])
+    acts = _effective_act(items, order, [m for _, m, _, _ in moved])
     for k in order:
         it = items[k]
-        start, move, fly = moved[k]
+        start, move, fly, path = moved[k]
         assert it.id is not None
         targets = tuple(t.id for t in it.targets if t.kind == "entity" and t.id)
         steps.setdefault(it.actor, []).append(
@@ -165,6 +196,7 @@ def build_activities(
                 targets=targets,
                 start=start if it.destination is not None else None,
                 to=it.destination,
+                path=path if it.destination is not None else (),
                 move=move,
                 act=acts[k],
                 fly=fly,
@@ -184,54 +216,112 @@ def total_seconds(space: Space, items: Sequence[ActionItem]) -> int:
     """整份行动做完要多久（各角色里最长的；边走边做的和移动重叠）。"""
     order = arrange(items)
     moved = _moves(space, items)
-    acts = _effective_act(items, order, [m for _, m, _ in moved])
+    acts = _effective_act(items, order, [m for _, m, _, _ in moved])
     per: dict[str, int] = {}
     for k in order:
         per[items[k].actor] = per.get(items[k].actor, 0) + moved[k][1] + acts[k]
     return max(per.values(), default=0)
 
 
-def _along(step: Step, frac: float) -> Point:
+def polyline(step: Step) -> list[Point]:
+    """这一步移动经过的折线（起点、拐点、终点）。没有存路线的（旧数据）：飞是直线，走路先竖直再水平。"""
     assert step.start is not None and step.to is not None
     a, b = step.start, step.to.pos
-    if step.fly:
-        return Point(
-            x=a.x + (b.x - a.x) * frac, y=a.y + (b.y - a.y) * frac, z=a.z + (b.z - a.z) * frac
-        )
-    vertical = abs(b.z - a.z)
-    total = vertical + math.hypot(b.x - a.x, b.y - a.y)
-    if total <= 1e-9:
-        return b
-    done = total * frac
-    if done <= vertical:
-        z = a.z + math.copysign(done, b.z - a.z)
-        return Point(x=a.x, y=a.y, z=z)
-    h = (done - vertical) / (total - vertical)
-    return Point(x=a.x + (b.x - a.x) * h, y=a.y + (b.y - a.y) * h, z=b.z)
+    if step.path:
+        return [a, *step.path, b]
+    if step.fly or abs(b.z - a.z) <= 1e-9 or math.hypot(b.x - a.x, b.y - a.y) <= 1e-9:
+        return [a, b]
+    return [a, Point(x=a.x, y=a.y, z=b.z), b]
 
 
-def location_at(act: Activity, t: int, current: Location | None) -> Location | None:
-    """进行中的行动在 t 时刻把实体带到了哪里。没有移动过就返回 current（原位置）。"""
-    clock = act.start
-    loc = current
+def _lerp(a: Point, b: Point, f: float) -> Point:
+    return Point(x=a.x + (b.x - a.x) * f, y=a.y + (b.y - a.y) * f, z=a.z + (b.z - a.z) * f)
+
+
+def _starts_vertical(pts: Sequence[Point]) -> bool:
+    """折线的第一段是不是原地上下（这时还在原来那栋楼里）。"""
+    return len(pts) >= 2 and math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) <= 1e-9
+
+
+type Waypoint = tuple[float, Location, bool]
+
+
+def waypoints(act: Activity, here: Location | None) -> list[Waypoint]:
+    """行动途中的拐点：(时刻, 位置, 是不是停着)。相邻两点之间匀速直线，位置的 inside 是从这一点到
+    下一点那一段所在的建筑。“停着”的点是原地或刚到达：正好在这一刻，就在那里（还在楼里）。"""
+    out: list[Waypoint] = []
+    clock = float(act.start)
+    loc = here
+    if loc is not None:
+        out.append((clock, loc, True))
     for s in act.steps:
         if s.to is not None and s.start is not None:
-            if t >= clock + s.move:
-                loc = s.to
-            else:
-                frac = (t - clock) / s.move if s.move > 0 else 1.0
-                if frac <= 0:
-                    return loc
-                inside = (
-                    loc.inside
-                    if (loc is not None and not s.fly and _vertical_phase(s, frac))
-                    else None
-                )
-                return Location(pos=_along(s, frac), inside=inside)
+            pts = polyline(s)
+            lens = [0.0]
+            for a, b in itertools.pairwise(pts):
+                lens.append(lens[-1] + math.dist((a.x, a.y, a.z), (b.x, b.y, b.z)))
+            total = lens[-1]
+            for k, pt in enumerate(pts[:-1]):
+                t = clock + (s.move * lens[k] / total if total > 0 else 0.0)
+                # 先在原地上下的那一段还在原来的楼里；之后在路上
+                keep = loc is not None and not s.fly and k == 0 and _starts_vertical(pts)
+                inside = loc.inside if keep and loc is not None else None
+                out.append((t, Location(pos=pt, inside=inside), False))
+            loc = s.to
+            out.append((clock + s.move, s.to, True))
         clock += s.move + s.act
-        if t < clock:
+    return out
+
+
+def _at(wps: Sequence[Waypoint], t: float) -> Location | None:
+    if not wps or t < wps[0][0]:
+        return None
+    for wt, loc, still in reversed(wps):
+        if wt == t and still:
             return loc
-    return loc
+        if wt < t:
+            break
+    i = max(k for k, (wt, _, _) in enumerate(wps) if wt <= t)
+    t0, loc0, _ = wps[i]
+    if i + 1 >= len(wps):
+        return loc0
+    t1, loc1, _ = wps[i + 1]
+    f = 0.0 if t1 <= t0 else (t - t0) / (t1 - t0)
+    return Location(pos=_lerp(loc0.pos, loc1.pos, f), inside=loc0.inside)
+
+
+def location_at(act: Activity, t: float, current: Location | None) -> Location | None:
+    """进行中的行动在 t 时刻把实体带到了哪里。没有移动过就返回 current（原位置）。"""
+    hit = _at(waypoints(act, current), t)
+    return current if hit is None else hit
+
+
+def track_of(act: Activity | None, here: Location | None, t0: float, t1: float) -> Track | None:
+    """t0 到 t1 之间的轨迹，给连续时间的空间判断用（拐点处切开，每一段匀速直线）。没有位置的是 None。"""
+    if act is None:
+        if here is None:
+            return None
+        return Track(times=(t0, t1), points=(here.pos, here.pos), inside=(here.inside,))
+    wps = waypoints(act, here)
+    times = sorted({t0, t1, *(wt for wt, _, _ in wps if t0 < wt < t1)})
+    if len(times) == 1:
+        times = [times[0], times[0]]
+    locs = [location_at(act, t, here) for t in times]
+    pts: list[Point] = []
+    for x in locs:
+        if x is None:
+            return None
+        pts.append(x.pos)
+    inside: list[str | None] = []
+    for a, b in itertools.pairwise(times):
+        mid = location_at(act, (a + b) / 2, here)
+        inside.append(mid.inside if mid is not None else None)
+    return Track(times=tuple(times), points=tuple(pts), inside=tuple(inside))
+
+
+def straight_track(a: Location, b: Location, t0: float, t1: float) -> Track:
+    """从 a 直线到 b（KP 另行安排的移动）。"""
+    return Track(times=(t0, t1), points=(a.pos, b.pos), inside=(a.inside if a == b else None,))
 
 
 def travel_left(act: Activity, t: int) -> tuple[float, int] | None:
@@ -243,26 +333,10 @@ def travel_left(act: Activity, t: int) -> tuple[float, int] | None:
         if s.to is not None and s.start is not None and s.move > 0:
             done = min(1.0, max(0.0, (t - clock) / s.move))
             if done < 1.0:
-                meters += _length(s) * (1.0 - done)
+                meters += polyline_length(polyline(s)) * (1.0 - done)
                 seconds += clock + s.move - max(t, clock)
         clock += s.move + s.act
     return (meters, seconds) if seconds > 0 else None
-
-
-def _length(step: Step) -> float:
-    assert step.start is not None and step.to is not None
-    a, b = step.start, step.to.pos
-    if step.fly:
-        return math.dist((a.x, a.y, a.z), (b.x, b.y, b.z))
-    return abs(b.z - a.z) + math.hypot(b.x - a.x, b.y - a.y)
-
-
-def _vertical_phase(step: Step, frac: float) -> bool:
-    assert step.start is not None and step.to is not None
-    a, b = step.start, step.to.pos
-    vertical = abs(b.z - a.z)
-    total = vertical + math.hypot(b.x - a.x, b.y - a.y)
-    return total > 0 and total * frac <= vertical
 
 
 def cut_time(activities: Mapping[str, Activity], now: int, min_round: int) -> int:

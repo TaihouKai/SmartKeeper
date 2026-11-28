@@ -1386,6 +1386,7 @@
     "instant": "A quick thing that only involves you and nobody can notice right now: you get the result as soon as you confirm, without waiting for the round.",
     "move": "{who} → {where}",
     "move_hint": "Move: tap a spot on the map, then “Use as destination” (for the selected character)",
+    "move_via": "{who} → via {via} → {where}",
     "off": "off",
     "on": "on",
     "pick_target": "Pick one…",
@@ -1399,6 +1400,7 @@
     "together": "{who} (with {with})",
     "use": "{who}: {skill}",
     "use_on": "{who}: {skill} → {target}",
+    "via_pending": "Via: {via} (pick the destination on the map; they are used with “Use as destination”)",
     "when": {
       "before": "before setting off",
       "during": "while on the way"
@@ -1432,7 +1434,9 @@
     "travel_none": "can't get there",
     "travel_title": "Time to reach this point",
     "travel_walk": "walking {time}",
-    "use_destination": "Use as destination"
+    "use_destination": "Use as destination",
+    "use_via": "Pass through here",
+    "use_via_hint": "The route will pass through here; pick several in order, then use “Use as destination” on the destination"
   },
   "profiles": {
     "choose": "Model profile",

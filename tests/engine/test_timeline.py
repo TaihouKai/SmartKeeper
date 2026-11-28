@@ -1380,8 +1380,9 @@ def test_npc_knows_who_it_has_seen_and_what_was_said() -> None:
     assert isinstance(later[0], dict) and later[0]["here_now"] is False
 
 
-def test_passing_by_mid_round_counts_as_seen() -> None:
-    """一轮里走到 NPC 跟前又走回来：每轮开始时都离得很远，途中的目击照样记下。"""
+def test_meeting_someone_on_the_way_cuts_the_round_at_that_moment() -> None:
+    """走去 NPC 那边：引擎按路线连续地算出第一次进入对方感知的时刻，回合切在那一刻（向上取整到秒），
+    双方各自的“途中新察觉到”都告诉 KP，看到人的玩家必须有结果，NPC 记下了目击。"""
     t = setup_table("single", 2)
     e, g = t.engine, t.game_id
     p0, p1 = t.players
@@ -1391,10 +1392,40 @@ def test_passing_by_mid_round_counts_as_seen() -> None:
     e.declare_action(p0, "go and come back", Intent(items=(there, back)))
     wait(t, p1, 3600)
     e.close_round(g)
-    publish(t, only=[p0])
+    now, end = e.round_window(g)
+    met = e.contacts(g)
+    assert {(c["observer"], c["target"]) for c in met} == {(e0, "npc_1"), ("npc_1", e0)}
+    first = min(float(cast(float, c["from"])) for c in met)
+    assert now < first <= end < first + 1  # 切在碰面的那一刻
+    assert "contact" in e.outcome_reasons(g)[p0]
+    publish(t, only=[p0, p1])
     seen = e.npc_knowledge(g, "npc_1")["seen"]
     assert isinstance(seen, list) and len(seen) == 1
-    assert isinstance(seen[0], dict) and seen[0]["here_now"] is False
+
+
+def test_someone_seen_a_moment_ago_does_not_cut_the_round_again() -> None:
+    """刚见过（CONTACT_COOLDOWN 秒内掌握过位置）的人在感知边缘进进出出，不一次次切开回合。"""
+    from smartkeeper.engine import sightings
+
+    t = setup_table("single", 2)
+    e, g = t.engine, t.game_id
+    p0, p1 = t.players
+    e0 = t.entities(p0)[0]
+    now = int(cast(dict[str, Any], e.world_state(g))["game_seconds"])
+    # 双方刚刚互相见过
+    e.admin_patch(
+        g,
+        [
+            PatchOp(op="add", path=f"/entities/npc_1/{sightings.KEY}", value={p0: now}),
+            PatchOp(op="add", path=f"/entities/{e0}/{sightings.KEY}", value={"npc_1": now}),
+        ],
+    )
+    walk(t, p0, Point(x=-50, y=145, z=0))
+    wait(t, p1, 3600)
+    e.close_round(g)
+    assert e.contacts(g) == []
+    _, end = e.round_window(g)
+    assert end > 60  # 一路走到 NPC 跟前，没在碰面时切开
 
 
 def test_kp_is_told_who_each_character_perceives_at_the_end_of_the_round() -> None:

@@ -13,9 +13,9 @@ from typing import cast
 
 from pydantic import JsonValue
 
-from smartkeeper.contracts import USE_SEP, Activity, Body, Location, Placement, Point
+from smartkeeper.contracts import USE_SEP, Activity, Body, Location, Placement, Point, Track
 from smartkeeper.engine.space import Space
-from smartkeeper.engine.timeline import location_at
+from smartkeeper.engine.timeline import straight_track, track_of
 
 
 def _obj(v: JsonValue) -> dict[str, JsonValue]:
@@ -84,50 +84,33 @@ def triggers(
 ) -> dict[str, list[str]]:
     """本轮被触发的设置物 -> 按进入先后排列的触发者（已按剩余次数截断）。
 
-    移动路线：有进行中的行动的按行动推算；KP 另行安排了位置的（moved_to）按直线从起点到终点。
+    移动路线：有进行中的行动的按行动的路线；KP 另行安排了位置的（moved_to）按直线从起点到终点。
+    进入的时刻按轨迹精确算（空间模块的 enters），不取样：走得再快也不会穿过去不算。
     """
     places = placements_of(space.state.get("placements"))
     if not places or end <= now:
         return {}
-    step = max(1, (end - now) // 240)
-    times = [*range(now, end, step), end]
-    paths: dict[str, list[tuple[int, Point]]] = {}
+    # 每个在动的实体本轮的轨迹（不动的不会“进入”什么）
+    paths: dict[str, Track] = {}
     for eid, body in space.bodies.items():
-        start = body.pos
-        here = Location(pos=start, inside=body.inside)
+        here = Location(pos=body.pos, inside=body.inside)
         if eid in moved_to:
-            to = moved_to[eid]
-            span = end - now
-            paths[eid] = [
-                (
-                    t,
-                    Point(
-                        x=start.x + (to.x - start.x) * (t - now) / span,
-                        y=start.y + (to.y - start.y) * (t - now) / span,
-                        z=start.z + (to.z - start.z) * (t - now) / span,
-                    ),
-                )
-                for t in times
-            ]
+            paths[eid] = straight_track(here, Location(pos=moved_to[eid]), now, end)
         elif eid in acts:
-            pts: list[tuple[int, Point]] = []
-            for t in times:
-                loc = location_at(acts[eid], t, here)
-                if loc is not None:
-                    pts.append((t, loc.pos))
-            paths[eid] = pts
+            tr = track_of(acts[eid], here, now, end)
+            if tr is not None:
+                paths[eid] = tr
     out: dict[str, list[str]] = {}
     for pid, p in sorted(places.items()):
         owner_player = space.owner.get(p.owner)
-        hits: list[tuple[int, str]] = []
-        for eid, pts in sorted(paths.items()):
+        hits: list[tuple[float, str]] = []
+        for eid, tr in sorted(paths.items()):
             if eid == p.owner or (
                 owner_player is not None and space.owner.get(eid) == owner_player
             ):
                 continue
-            if not pts or contains(space, p, pts[0][1]):
-                continue  # 本轮开始时已经在范围里：不算“进入”
-            entered = next((t for t, pt in pts if contains(space, p, pt)), None)
+            # 沿轨迹第一次从外面进入范围的时刻（精确求解；本轮开始时已经在范围里的不算“进入”）
+            entered = space.spatial.enters(space.map, tr, p.pos, p.radius, p.building)
             if entered is not None:
                 hits.append((entered, eid))
         hits.sort()

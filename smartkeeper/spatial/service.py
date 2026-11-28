@@ -12,8 +12,11 @@ from smartkeeper.contracts import (
     Point,
     QueryResult,
     SweepShape,
+    Track,
 )
 from smartkeeper.spatial import geometry as g
+from smartkeeper.spatial import kinetic
+from smartkeeper.spatial import route as roads
 
 
 class ShapelySpatial:
@@ -63,3 +66,24 @@ class ShapelySpatial:
         radius: float,
     ) -> bool:
         return g.feature_within(m, changes, feature_id, center, radius)
+
+    def route(self, m: MapData, a: Point, b: Point) -> list[tuple[float, float]]:
+        return roads.route(m, a, b)
+
+    def seen_spans(
+        self,
+        m: MapData,
+        changes: Sequence[MapChange],
+        observer: Track,
+        target: Track,
+        radius: float,
+    ) -> list[tuple[float, float]]:
+        return kinetic.seen_spans(m, changes, observer, target, radius)
+
+    def enters(
+        self, m: MapData, track: Track, center: Point, radius: float, feature_id: str | None = None
+    ) -> float | None:
+        return kinetic.enters(m, track, center, radius, feature_id)
+
+    def along(self, m: MapData, points: Sequence[Point], radius: float) -> list[str]:
+        return kinetic.along(m, points, radius)

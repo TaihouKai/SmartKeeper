@@ -37,6 +37,7 @@ from smartkeeper.contracts.spatial import (
     MapData,
     QueryResult,
     SweepShape,
+    Track,
 )
 
 type State = dict[str, JsonValue]
@@ -422,6 +423,35 @@ class Spatial(Protocol):
         radius: float,
     ) -> bool:
         """某个地物是否在球内（用于判断玩家是否看见了地图变化）。"""
+        ...
+
+    def route(self, m: MapData, a: Point, b: Point) -> list[tuple[float, float]]:
+        """在地面上从 a 走到 b 的路线：中间的拐点（平面坐标，不含 a、b）。直线不穿过建筑时是空的（走直线）；
+        否则先走到最近的路上，沿道路网走最短路，再走到 b。路网连不上时也是空的。"""
+        ...
+
+    def seen_spans(
+        self,
+        m: MapData,
+        changes: Sequence[MapChange],
+        observer: Track,
+        target: Track,
+        radius: float,
+    ) -> list[tuple[float, float]]:
+        """两个都在动的实体：observer 在哪些时间段里看得到 target（距离不超过 radius，并且有视线或在同一栋建筑里）。
+        连续时间上精确求解，不是每隔一段取样：可见与否只会在距离等于 radius、连线扫过楼角、一方跨过墙、
+        连线擦过楼顶或楼底的时刻改变，这些时刻都是一次、二次方程的根；相邻两个时刻之间判断一次就够了。"""
+        ...
+
+    def enters(
+        self, m: MapData, track: Track, center: Point, radius: float, feature_id: str | None = None
+    ) -> float | None:
+        """沿 track 第一次进入范围的时刻（以 center 为中心、半径 radius 的球；给了 feature_id 就是那栋建筑的平面范围）。
+        一开始就在范围里、或者一直没进去，是 None。"""
+        ...
+
+    def along(self, m: MapData, points: Sequence[Point], radius: float) -> list[str]:
+        """沿一条折线经过的地物（离折线不超过 radius 米），按经过的先后排列。"""
         ...
 
 

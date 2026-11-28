@@ -24,6 +24,8 @@ class ActionItem(Frozen):
     verb: str
     targets: tuple[TargetRef, ...] = ()
     destination: Location | None = None
+    # 去 destination 的路上按顺序经过这些地方（玩家指定的必经点）；路线在每两点之间各自找
+    via: tuple[Location, ...] = ()
     detail: str = ""
     act_seconds: int = Field(default=0, ge=0)  # 动作本身的耗时，解析时由 KP 估算，不含移动
     entry: str | None = None  # 用了哪个技能（条目名或 ID）：耗时至少是它的施放时间
@@ -42,6 +44,7 @@ class ComposedAction(Frozen):
 
     actor: str
     destination: Location | None = None
+    via: tuple[Location, ...] = ()  # 路上按顺序经过的必经点
     companions: tuple[str, ...] = ()
     entry: str | None = None
     target: TargetRef | None = None
@@ -55,6 +58,9 @@ class Step(Frozen):
     targets: tuple[str, ...] = ()  # 条目以之为目标的实体
     start: Point | None = None
     to: Location | None = None
+    # 从 start 到 to 中间经过的拐点（三维，按顺序）：走路时先在原地上下到目标高度，再沿路走；
+    # 空的是直线（走路仍是先竖直再水平，旧数据也这样算）
+    path: tuple[Point, ...] = ()
     move: int = 0
     act: int = 0
     fly: bool = False  # 飞过去（直线）还是走过去（先竖直再水平）

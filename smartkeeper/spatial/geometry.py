@@ -74,7 +74,7 @@ def index(m: MapData) -> _Index:
         return idx
 
 
-def _effective(changes: Sequence[MapChange]) -> dict[str, float | None]:
+def effective(changes: Sequence[MapChange]) -> dict[str, float | None]:
     """被毁建筑的有效顶高：None 表示整栋没了。"""
     out: dict[str, float | None] = {}
     for c in changes:
@@ -90,7 +90,7 @@ def _effective(changes: Sequence[MapChange]) -> dict[str, float | None]:
     return out
 
 
-def _prism(f: _Feat, eff: dict[str, float | None]) -> tuple[float, float] | None:
+def prism_of(f: _Feat, eff: dict[str, float | None]) -> tuple[float, float] | None:
     """建筑的有效高度区间 [底高, 顶高]；不是建筑或已全毁时返回 None。"""
     if f.kind != "building":
         return None
@@ -140,14 +140,14 @@ def within(
     m: MapData, changes: Sequence[MapChange], bodies: Sequence[Body], center: Point, radius: float
 ) -> QueryResult:
     idx = index(m)
-    eff = _effective(changes)
+    eff = effective(changes)
     ents = sorted(b.id for b in bodies if dist3(b.pos, center) <= radius + EPS)
     c2 = P2(center.x, center.y)
     feats: list[str] = []
     hits: list[BuildingHit] = []
     for f in idx.candidates(c2.buffer(radius)):
         d_xy = f.geom.distance(c2)
-        prism = _prism(f, eff)
+        prism = prism_of(f, eff)
         if f.kind == "building":
             if prism is None:
                 continue
@@ -209,7 +209,7 @@ def _sweep_capsule(
     footprint = seg2.buffer(r) if seg2 is not None else P2(a.x, a.y).buffer(r)
     hits: list[BuildingHit] = []
     for f in idx.candidates(footprint):
-        prism = _prism(f, eff)
+        prism = prism_of(f, eff)
         if prism is None or not f.geom.intersects(footprint):
             continue
         if seg2 is None:
@@ -263,7 +263,7 @@ def _sweep_box(
     )
     hits: list[BuildingHit] = []
     for f in index(m).candidates(poly):
-        prism = _prism(f, eff)
+        prism = prism_of(f, eff)
         if prism is None or not f.geom.intersects(poly):
             continue
         iv = _clip(prism[0], prism[1], zlo, zhi)
@@ -320,7 +320,7 @@ def _sweep_cone(
     zlo, zhi = min(p[2] for p in pts3), max(p[2] for p in pts3)
     hits: list[BuildingHit] = []
     for f in index(m).candidates(hull):
-        prism = _prism(f, eff)
+        prism = prism_of(f, eff)
         if prism is None or not f.geom.intersects(hull):
             continue
         # 简化：用整个锥体的高度范围与建筑的高度区间求交
@@ -335,7 +335,7 @@ def _sweep_cone(
 def sweep(
     m: MapData, changes: Sequence[MapChange], bodies: Sequence[Body], shape: SweepShape
 ) -> QueryResult:
-    eff = _effective(changes)
+    eff = effective(changes)
     if shape.kind == "sphere":
         return within(
             m, changes, bodies, _need_pt(shape.center, "center"), _need(shape.radius, "radius")
@@ -351,7 +351,7 @@ def sweep(
 
 
 def line_of_sight(m: MapData, changes: Sequence[MapChange], a: Point, b: Point) -> LosResult:
-    eff = _effective(changes)
+    eff = effective(changes)
     idx = index(m)
     blockers: list[str] = []
     flat = math.hypot(b.x - a.x, b.y - a.y) <= EPS
@@ -359,13 +359,13 @@ def line_of_sight(m: MapData, changes: Sequence[MapChange], a: Point, b: Point) 
         p = P2(a.x, a.y)
         zlo, zhi = min(a.z, b.z), max(a.z, b.z)
         for f in idx.candidates(p):
-            prism = _prism(f, eff)
+            prism = prism_of(f, eff)
             if prism and f.geom.covers(p) and zhi >= prism[0] - EPS and zlo < prism[1] - EPS:
                 blockers.append(f.id)
         return LosResult(visible=not blockers, blockers=tuple(sorted(blockers)))
     seg = LineString([(a.x, a.y), (b.x, b.y)])
     for f in idx.candidates(seg):
-        prism = _prism(f, eff)
+        prism = prism_of(f, eff)
         if prism is None:
             continue
         for piece in _pieces(seg.intersection(f.geom)):

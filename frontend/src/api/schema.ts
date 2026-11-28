@@ -2015,6 +2015,11 @@ export interface components {
             };
             target?: components["schemas"]["TargetIn"] | null;
             to?: components["schemas"]["SpotIn"] | null;
+            /**
+             * Via
+             * @default []
+             */
+            via: components["schemas"]["SpotIn"][];
         };
         /**
          * ComposeOut

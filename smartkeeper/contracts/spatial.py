@@ -98,6 +98,15 @@ class QueryResult(Frozen):
     buildings: tuple[BuildingHit, ...] = ()
 
 
+class Track(Frozen):
+    """一个实体在一段时间里怎么动：在 times[i] 时刻位于 points[i]，相邻两个时刻之间匀速直线移动；
+    inside[i] 是 times[i] 到 times[i+1] 这一段所在的建筑（没有是 None）。不动的实体是两个时刻、同一个点。"""
+
+    times: tuple[float, ...]
+    points: tuple[Point, ...]
+    inside: tuple[str | None, ...]
+
+
 class LosResult(Frozen):
     visible: bool
     blockers: tuple[str, ...] = ()

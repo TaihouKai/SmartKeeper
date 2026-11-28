@@ -715,13 +715,19 @@ class Contexts:
             ),
             section(
                 "必须有结果的玩家和原因（引擎按进行中的行动推到本轮结束的位置算好的：action_done 行动做完了"
-                "或没有行动，perception_changed 感知范围里的人变了，overheard 旁听到了对话）",
+                "或没有行动，perception_changed 感知范围里的人变了，overheard 旁听到了对话，contact 途中新察觉到了某人）",
                 dumps(e.outcome_reasons(game_id)),
             ),
             section(
                 "本轮结束时玩家的角色感知得到的人（引擎按走到的位置、遮挡和隐匿算好的；sees 是看得到的，"
                 "new 是本轮新看到的。见到 NPC 时，NPC 会照剧本和动机做出反应）",
                 dumps(e.perceived_at_end(game_id)),
+            ),
+            section(
+                "本轮途中新察觉到的人（引擎按各人的路线连续算好的：observer 从第 from 秒到第 to 秒察觉得到 target；"
+                "回合切在第一次碰面的时候。玩家的角色看到的要写进他的结果；NPC 看到玩家的角色时，"
+                "照剧本和动机决定他做什么）",
+                dumps(e.contacts(game_id)),
             ),
             section("本轮的对话（对话模式，双方原话）", render_events(talk, names)),
             section(

@@ -1386,6 +1386,7 @@
     "instant": "这是几秒以内、只涉及你自己的小事，现在没人察觉得到你：确认后立即出结果，不等本回合结算。",
     "move": "{who} → {where}",
     "move_hint": "移动：在地图上点目的地，卡片上点“设为目的地”（给上面选中的角色）",
+    "move_via": "{who} → 经过 {via} → {where}",
     "off": "关着",
     "on": "开着",
     "pick_target": "选一个……",
@@ -1399,6 +1400,7 @@
     "together": "{who}（和 {with} 一起）",
     "use": "{who}：{skill}",
     "use_on": "{who}：{skill} → {target}",
+    "via_pending": "途经：{via}（在地图上点目的地，“设为目的地”时一起用上）",
     "when": {
       "before": "出发前做",
       "during": "边走边做"
@@ -1432,7 +1434,9 @@
     "travel_none": "到不了（没有位置或不能移动）",
     "travel_title": "到地图上这一点要多久",
     "travel_walk": "走过去 {time}",
-    "use_destination": "设为目的地"
+    "use_destination": "设为目的地",
+    "use_via": "经过这里",
+    "use_via_hint": "路上要经过这里：可以点好几个，按点的顺序经过；最后在目的地上点“设为目的地”"
   },
   "profiles": {
     "choose": "模型配置",

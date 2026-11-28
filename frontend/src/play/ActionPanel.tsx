@@ -31,7 +31,7 @@ export function ActionPanel({
   onChanged: () => void;
 }) {
   const { t } = useI18n();
-  const { own, skills, plan, actor, setActor, configuring, setConfiguring, add, update, remove, clear } = useActionPlan();
+  const { own, skills, plan, actor, setActor, configuring, setConfiguring, via, clearVia, add, update, remove, clear } = useActionPlan();
   const [echo, setEcho] = useState<Schemas["ActionEcho"] | null>(null);
   const [note, setNote] = useState("");
   const send = useAction();
@@ -63,7 +63,7 @@ export function ActionPanel({
   // 开关：按一下就当场切换（没人看见时）；有人看见时放进本回合的行动，等结算
   const doFlip = (s: Skill) =>
     void flip.run(async () => {
-      const out = await call(api.POST("/api/action/compose", { body: { actions: [{ actor: s.entity_id, entry: s.name, params: {}, companions: [] }], text: "", summary: "" } }));
+      const out = await call(api.POST("/api/action/compose", { body: { actions: [{ actor: s.entity_id, entry: s.name, params: {}, companions: [], via: [] }], text: "", summary: "" } }));
       if (out.instant) {
         setNote("");
         onChanged();
@@ -119,7 +119,15 @@ export function ActionPanel({
   return (
     <div className="pl-plan">
       <div className="pl-plan-list">
-        {plan.length === 0 && <p className="sk-hint">{t("plan.empty")}</p>}
+        {plan.length === 0 && via.length === 0 && <p className="sk-hint">{t("plan.empty")}</p>}
+        {via.length > 0 && (
+          <div className="pl-plan-item pl-plan-via">
+            <span className="pl-plan-text">{t("plan.via_pending", { via: via.map((v) => v.label).join(" → ") })}</span>
+            <button type="button" className="sk-link" aria-label={t("plan.remove")} onClick={clearVia}>
+              ✕
+            </button>
+          </div>
+        )}
         {plan.map((p, i) => (
           <div key={p.key} className="pl-plan-item">
             <span className="pl-plan-no">{i + 1}.</span>

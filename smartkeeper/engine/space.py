@@ -191,19 +191,25 @@ class Space:
         ):
             self._hide[key] = 0.0
         if key not in self._hide:
-            h, o = _obj(self.entities.get(hider)), _obj(self.entities.get(observer))
             hb, ob = self.bodies.get(hider), self.bodies.get(observer)
             dist = self.spatial.distance(hb.pos, ob.pos) if hb and ob else 0.0
-            try:
-                self._hide[key] = self.rules.stealth(
-                    self.pack,
-                    (str(h.get("template", "")), h.get("sheet"), peers_of(self.state, hider)),
-                    (str(o.get("template", "")), o.get("sheet"), peers_of(self.state, observer)),
-                    dist,
-                )
-            except ValidationFailed:
-                self._hide[key] = 0.0
+            self._hide[key] = self.hiding_at(hider, observer, dist)
         return self._hide[key]
+
+    def hiding_at(self, hider: str, observer: str, dist: float) -> float:
+        """两人相距 dist 米时观察者发现隐匿者的难度（途中某一刻用：位置和此刻不同）。规则同 hiding。"""
+        if hider in self.owner and self.owner.get(observer) == self.owner[hider]:
+            return 0.0
+        h, o = _obj(self.entities.get(hider)), _obj(self.entities.get(observer))
+        try:
+            return self.rules.stealth(
+                self.pack,
+                (str(h.get("template", "")), h.get("sheet"), peers_of(self.state, hider)),
+                (str(o.get("template", "")), o.get("sheet"), peers_of(self.state, observer)),
+                dist,
+            )
+        except ValidationFailed:
+            return 0.0
 
     def perceived_by(self, entity_id: str) -> list[str]:
         """某个实体此刻能感知到的实体，即它的在场列表：看得见的，去掉还没发现的隐匿者。"""

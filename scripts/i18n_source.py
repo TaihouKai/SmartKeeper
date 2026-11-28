@@ -1057,6 +1057,11 @@ T: dict[str, tuple[str, str]] = {
     "play.travel_fly": ("飞过去 {time}", "flying {time}"),
     "play.travel_none": ("到不了（没有位置或不能移动）", "can't get there"),
     "play.use_destination": ("设为目的地", "Use as destination"),
+    "play.use_via": ("经过这里", "Pass through here"),
+    "play.use_via_hint": (
+        "路上要经过这里：可以点好几个，按点的顺序经过；最后在目的地上点“设为目的地”",
+        "The route will pass through here; pick several in order, then use “Use as destination” on the destination",
+    ),
     "map.mention_it": ("在行动里提到它", "Mention it in my action"),
     "at.own": ("我的角色", "my character"),
     "skill.title": ("能用的技能", "Skills you can use"),
@@ -1069,6 +1074,11 @@ T: dict[str, tuple[str, str]] = {
         "Pick a character below and tap actions, skills or switches; tap a spot on the map and “Use as destination” to move. You can also just write and let the KP read it.",
     ),
     "plan.move": ("{who} → {where}", "{who} → {where}"),
+    "plan.move_via": ("{who} → 经过 {via} → {where}", "{who} → via {via} → {where}"),
+    "plan.via_pending": (
+        "途经：{via}（在地图上点目的地，“设为目的地”时一起用上）",
+        "Via: {via} (pick the destination on the map; they are used with “Use as destination”)",
+    ),
     "plan.together": ("{who}（和 {with} 一起）", "{who} (with {with})"),
     "plan.use": ("{who}：{skill}", "{who}: {skill}"),
     "plan.use_on": ("{who}：{skill} → {target}", "{who}: {skill} → {target}"),

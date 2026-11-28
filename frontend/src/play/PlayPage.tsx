@@ -26,7 +26,7 @@ type Picked = {
 const FLOOR_M = 3; // 一层按 3 米算（和地图的高度说明一致）
 
 /** 点选卡片：这是哪里、走过去要多久；可以设为目的地（建筑可以选地面、楼顶或第几层），有名字的可以在行动里提到它。 */
-function PickCard({ picked, onDestination, onMention, onClose }: { picked: Picked; onDestination: (label: string, z: number) => void; onMention: () => void; onClose: () => void }) {
+function PickCard({ picked, onDestination, onVia, onMention, onClose }: { picked: Picked; onDestination: (label: string, z: number) => void; onVia: (label: string, z: number) => void; onMention: () => void; onClose: () => void }) {
   const { t } = useI18n();
   const f = picked.feature;
   const height = f && f.kind === "building" ? Math.max(0, f.height) : 0;
@@ -70,6 +70,9 @@ function PickCard({ picked, onDestination, onMention, onClose }: { picked: Picke
       <div className="sk-row">
         <button className="sk-primary" onClick={() => onDestination(label, z)}>
           {t("play.use_destination")}
+        </button>
+        <button title={t("play.use_via_hint")} onClick={() => onVia(label, z)}>
+          {t("play.use_via")}
         </button>
         {(picked.title || f?.name) && <button onClick={onMention}>{t("map.mention_it")}</button>}
         <button className="sk-link" onClick={onClose}>
@@ -498,11 +501,22 @@ export function PlayPage() {
     await openAt(c[0], c[1], featureInfo(target.id), target.name, undefined, true);
   };
   // 设为目的地：给选中的角色加一条移动（可以勾选和谁一起走）
+  const spotOf = (p: Picked, z: number) => {
+    const f = p.feature;
+    return f ? { feature: f.id, z: f.kind === "building" ? z : null } : { point: { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, z } };
+  };
+  // 设为目的地：之前点过“经过这里”的必经点一起用上
   const useDestination = (label: string, z: number) => {
     if (!picked || !planState.actor) return;
-    const f = picked.feature;
-    const to = f ? { feature: f.id, z: f.kind === "building" ? z : null } : { point: { x: Math.round(picked.x * 10) / 10, y: Math.round(picked.y * 10) / 10, z } };
-    planState.add({ actor: planState.actor, to: { to, label }, companions: [], params: {} });
+    planState.add({ actor: planState.actor, to: { to: spotOf(picked, z), label }, via: planState.via, companions: [], params: {} });
+    planState.clearVia();
+    setPicked(null);
+    setChannel("kp");
+  };
+  // 经过这里：记成必经点，下一次设目的地时路线按顺序经过它们
+  const useVia = (label: string, z: number) => {
+    if (!picked) return;
+    planState.addVia({ to: spotOf(picked, z), label });
     setPicked(null);
     setChannel("kp");
   };
@@ -539,7 +553,7 @@ export function PlayPage() {
         <section className="pl-left">
           <div className="pl-map">
             {map.data && scene.data ? <MapView map={map.data} markers={markers} changes={scene.data.map_changes} onPick={onPick} height="100%" pin={picked ? { lon: picked.lon, lat: picked.lat } : null} places={placeViews} focus={focus} /> : <p className="sk-hint">{t("common.loading")}</p>}
-            {picked && <PickCard key={`${picked.lon},${picked.lat}`} picked={picked} onDestination={useDestination} onMention={mentionPicked} onClose={() => setPicked(null)} />}
+            {picked && <PickCard key={`${picked.lon},${picked.lat}`} picked={picked} onDestination={useDestination} onVia={useVia} onMention={mentionPicked} onClose={() => setPicked(null)} />}
             <p className="pl-map-hint">{t("play.map_hint")}</p>
           </div>
           {scene.data && (

@@ -7,6 +7,7 @@ import contextlib
 import copy
 import hashlib
 import json
+import math
 import secrets
 import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -117,6 +118,8 @@ from smartkeeper.engine import adjudication as adjv
 from smartkeeper.engine import alliance, intel, library, places, scenario, sightings
 from smartkeeper.engine import entries as entry_refs
 from smartkeeper.engine.applier import StepApplier
+from smartkeeper.engine.contacts import Span, perceived_spans
+from smartkeeper.engine.contacts import tracks as round_tracks
 from smartkeeper.engine.duel import Duel, Side, Strike
 from smartkeeper.engine.duel import Result as DuelResult
 from smartkeeper.engine.mentions import find_mentions, link_labels, replace_mentions
@@ -144,6 +147,7 @@ from smartkeeper.engine.timeline import (
     location_at,
     plan_items,
     total_seconds,
+    track_of,
     travel_left,
     travel_seconds,
 )
@@ -201,6 +205,8 @@ class Engine:
         self._dice = dice
         self._lock = threading.RLock()
         self._state_cache: dict[str, tuple[int, State]] = {}
+        # 本轮途中的察觉时间段：(局, 状态序号, 开始, 结束) -> 结果（同一份状态算一次）
+        self._span_cache: dict[tuple[str, int, int, int], list[Span]] = {}
         self._view_cache: dict[tuple[str, int], State] = {}
 
     # ================= 读取：局、玩家、规则包 =================
@@ -1194,12 +1200,16 @@ class Engine:
                     raise ValidationFailed("compose.not_yours", entity=who)
             if a.destination is not None:
                 problems = self._check_location(m, a.actor, a.destination, f"actions[{i}]")
+                for k, v in enumerate(a.via):
+                    problems += self._check_location(m, a.actor, v, f"actions[{i}].via[{k}]")
                 if problems:
                     raise ValidationFailed("compose.bad_destination", problems)
                 group = f"g{i}" if a.companions else None
                 for who in dict.fromkeys((a.actor, *a.companions)):
                     items.append(
-                        ActionItem(actor=who, verb="", destination=a.destination, group=group)
+                        ActionItem(
+                            actor=who, verb="", destination=a.destination, via=a.via, group=group
+                        )
                     )
             if a.entry:
                 ent = self._entity(state, a.actor)
@@ -1541,14 +1551,18 @@ class Engine:
     def outcome_reasons(self, game_id: str) -> dict[str, list[str]]:
         """给 KP：本轮哪些玩家必须有结果、为什么（裁定之前按进行中的行动推到本轮结束的位置预先算好，
         KP 不用自己猜）：action_done 行动做完了或没有行动；perception_changed 感知范围里的人变了；
-        overheard 旁听到了对话。KP 另外移动别人、改了谁的角色卡时，引擎在校验时还会再要求。"""
+        overheard 旁听到了对话；contact 途中新察觉到了某人（见 contacts）。
+        KP 另外移动别人、改了谁的角色卡时，引擎在校验时还会再要求。"""
         out: dict[str, list[str]] = {}
         for pid in self.outcome_required(game_id):
             out.setdefault(pid, []).append("action_done")
         start, end = self._round_spaces(game_id)
         heard = {e for ents in self.overhearers(game_id).values() for e in ents}
+        met = self._contact_observers(game_id)
         for p in self._active_players(game_id):
             mine = set(self.controlled(game_id, p.id))
+            if mine & met:
+                out.setdefault(p.id, []).append("contact")
             if any(
                 set(start.perceived_by(e)) != set(end.perceived_by(e))
                 or perceived_placements(start, e) != perceived_placements(end, e)
@@ -1558,6 +1572,16 @@ class Engine:
             if mine & heard:
                 out.setdefault(p.id, []).append("overheard")
         return out
+
+    def _contact_observers(self, game_id: str) -> set[str]:
+        """本轮途中新察觉到了某人的实体。"""
+        now, end = self.round_window(game_id)
+        return {s.observer for s in self._new_contacts(game_id, now, end)}
+
+    def _met_during(self, game_id: str) -> set[tuple[str, str]]:
+        """本轮途中任何时刻察觉得到过的（观察者, 对象）。"""
+        now, end = self.round_window(game_id)
+        return {(s.observer, s.target) for s in self._spans(game_id, now, end)}
 
     def _round_spaces(self, game_id: str) -> tuple[Space, Space]:
         """本轮开始时的空间，和按进行中的行动推到本轮结束位置的空间。"""
@@ -1573,6 +1597,55 @@ class Engine:
         start = self._space_for(m, state, pack)
         end = self._space_for(m, self._world.apply(state, ops), pack) if ops else start
         return start, end
+
+    def _spans(self, game_id: str, now: int, end: int) -> list[Span]:
+        """now 到 end 之间谁在什么时候察觉得到谁（按进行中的行动的路线连续地算，见 contacts）。"""
+        state = self._state(game_id)
+        key = (game_id, self._state_cache[game_id][0], now, end)
+        hit = self._span_cache.get(key)
+        if hit is None:
+            space = self._space(game_id)
+            acts = self.activities(game_id)
+            moving = {e for e, a in acts.items() if any(s.to is not None for s in a.steps)}
+            trs = round_tracks(space, acts, now, end)
+            hit = perceived_spans(space, trs, lambda e: self._dead(state, e), moving)
+            if len(self._span_cache) > 64:
+                self._span_cache.clear()
+            self._span_cache[key] = hit
+        return hit
+
+    def _new_contacts(self, game_id: str, now: int, end: int) -> list[Span]:
+        """途中新察觉到的（本轮开始时没察觉到）：至少一方是玩家的角色；这一方最近 CONTACT_COOLDOWN 秒里
+        已经掌握过对方位置的不算（在感知范围边缘进进出出的，不一次次地切开回合）。"""
+        state = self._state(game_id)
+        owner = {
+            str(e): pid
+            for pid, ents in _obj(state.get("controls")).items()
+            for e in (ents if isinstance(ents, list) else [])
+        }
+        out: list[Span] = []
+        for s in self._spans(game_id, now, end):
+            if s.start <= now + 1e-6 or (s.observer not in owner and s.target not in owner):
+                continue
+            last = sightings.stamps(state, s.target).get(sightings.side_of(state, s.observer))
+            if last is not None and last >= s.start - CONTACT_COOLDOWN:
+                continue
+            out.append(s)
+        return out
+
+    def contacts(self, game_id: str) -> list[dict[str, JsonValue]]:
+        """给 KP：本轮途中新察觉到的人：谁（observer）从第几秒到第几秒（游戏内秒）察觉得到谁（target）。
+        玩家的角色看到了别人，也包括 NPC 看到了玩家的角色（NPC 可能因此做出反应）。"""
+        now, end = self.round_window(game_id)
+        return [
+            {
+                "observer": s.observer,
+                "target": s.target,
+                "from": round(s.start, 1),
+                "to": round(min(s.end, end), 1),
+            }
+            for s in self._new_contacts(game_id, now, end)
+        ]
 
     def perceived_at_end(self, game_id: str) -> dict[str, dict[str, list[str]]]:
         """给 KP：本轮结束时每个玩家角色感知得到的别人（按进行中的行动推到的位置，算上遮挡和隐匿；
@@ -1643,12 +1716,15 @@ class Engine:
                 passed: list[MapFeature] = []
                 last = here
                 if act is not None:
-                    for t in [*range(now, end, SCENERY_STEP), end]:
-                        loc = location_at(act, t, here)
-                        if loc is None:
-                            continue
-                        last = loc
-                        passed += named(loc.pos)
+                    last = location_at(act, end, here) or here
+                    # 沿本轮走过的整条折线找两侧的地物（按经过的先后），不按时间取点
+                    tr = track_of(act, here, now, end)
+                    if tr is not None:
+                        passed = [
+                            f
+                            for fid in self._spatial.along(m, tr.points, SCENERY_RADIUS)
+                            if (f := m.feature(fid)) is not None and f.name
+                        ]
                 at = m.feature(last.inside) if last.inside else None
                 who = self._entity_name(state, eid, pack)
                 moved = act is not None and any(st.to for st in act.steps)
@@ -1992,11 +2068,12 @@ class Engine:
                 self._events.append(
                     game_id, r.no, [self._patch_event(ops, cause="activities", actor=ENGINE)]
                 )
-            end = cut_time(
-                activities_of(state.get("activities")),
-                now,
-                self.game(game_id).settings.min_round_seconds,
-            )
+            min_round = self.game(game_id).settings.min_round_seconds
+            end = cut_time(activities_of(state.get("activities")), now, min_round)
+            # 途中第一次碰到新的人（玩家的角色看到别人、或被别人看到）：回合切在那一刻，由 KP 裁定对方的反应
+            met = [s.start for s in self._new_contacts(game_id, now, end)]
+            if met:
+                end = max(now + min_round, min(end, math.ceil(min(met) - 1e-6)), now + 1)
             self._repo.update_round(
                 game_id, r.no, status=nxt, forced=forced, submitted=submitted, ended_second=end
             )
@@ -4131,6 +4208,7 @@ class Engine:
         # 情报只给本轮真的接触到对方的玩家：本轮开始时、结算到移动之前、移动到本轮结束的位置之后，
         # 任何一个时刻感知得到都算（例如本轮走进教会才见到里面的人）
         moved = self._space_for(m, self._world.apply(cur, mv_ops), pack) if mv_ops else before
+        met_during = self._met_during(game_id)
         problems += adjv.check_intel(
             adj,
             players=set(players),
@@ -4138,6 +4216,7 @@ class Engine:
             controls=controls,
             met=lambda pid, eid: (
                 pid in sensed
+                or any((o, eid) in met_during for o in controls.get(pid, set()))
                 or self._handles.get(pid, eid) is not None
                 or eid in start_space.player_perceived(pid)
                 or eid in before.player_perceived(pid)
@@ -4180,6 +4259,7 @@ class Engine:
         problems += self._check_area_effects(game_id, r.no, adj)
         # 感知范围里的人变了、角色卡被改了、或旁听到了对话的玩家，引擎认定受到了影响，必须有结果
         heard = [e for ents in self.overhearers(game_id).values() for e in ents]
+        met_on_way = self._contact_observers(game_id)
         for pid in sorted(set(players) - outcome_players):
             changed = [
                 e
@@ -4194,7 +4274,8 @@ class Engine:
                 [*adj.state_patch, *self._spend_ops(game_id, r.no, state), *use_ops, *death_ops]
             ) & controls.get(pid, set())
             overheard = set(heard) & controls.get(pid, set())
-            if changed or touched or overheard:
+            contact = met_on_way & controls.get(pid, set())
+            if changed or touched or overheard or contact:
                 problems.append(
                     Problem(
                         code="adj.affected_needs_outcome", path="outcomes", params={"player": pid}
@@ -4697,6 +4778,10 @@ class Engine:
             seen_on_way = self._route_sightings(game_id)
             if seen_on_way:
                 evs.append(self._patch_event(seen_on_way, cause="sighting", actor=ENGINE))
+                # 快照要和日志重放一致：目击记录排在裁定的改动前面，按同样的顺序重新叠一遍
+                final = self._world.apply(self._state(game_id), seen_on_way)
+                for _, ops in groups:
+                    final = self._world.apply(final, ops)
             evs += [
                 self._patch_event(
                     ops, cause=cause, actor=KP if cause != "expiry" and cause != "time" else ENGINE
@@ -4970,40 +5055,20 @@ class Engine:
         return next((g for g in tpl.groups if g.name == group), None) if tpl else None
 
     def _route_sightings(self, game_id: str) -> list[PatchOp]:
-        """本轮途中的目击：沿各人进行中的行动每隔一段取一个时刻，算那一刻谁察觉到了谁
+        """本轮途中的目击：按各人的路线连续地算（不取样），每一方对每个对象记下本轮最后一次察觉得到的时刻
         （每轮开始时的记录赶不上路上擦肩而过的）。只记目击，不改别的。"""
         state = self._state(game_id)
         now, end = self.round_window(game_id)
-        acts = self.activities(game_id)
-        if end <= now or not acts:
+        if end <= now or not self.activities(game_id):
             return []
-        m = self._map(game_id)
-        pack = self.rulepack(game_id)
-        ents = _obj(state.get("entities"))
-        step = max(ROUTE_SIGHT_STEP, (end - now) // ROUTE_SIGHT_MAX + 1)
         marks: dict[str, dict[str, int]] = {}
-        for t in range(now + step, end, step):
-            ops: list[PatchOp] = []
-            for eid, act in acts.items():
-                ent = _obj(ents.get(eid))
-                pos = point_of(ent.get("pos"))
-                if pos is None:
-                    continue
-                inside = ent.get("inside")
-                here = Location(pos=pos, inside=inside if isinstance(inside, str) else None)
-                loc = location_at(act, t, here)
-                if loc is None or loc == here:
-                    continue
-                ops.append(
-                    PatchOp(op="replace", path=f"/entities/{eid}/pos", value=loc.pos.model_dump())
-                )
-                ops.append(PatchOp(op="replace", path=f"/entities/{eid}/inside", value=loc.inside))
-            if not ops:
+        for sp in self._spans(game_id, now, end):
+            t = int(min(sp.end, end))
+            if t <= now:
                 continue
-            space = self._space_for(m, self._world.apply(state, ops), pack)
-            found = sightings.observe(space, lambda e: self._dead(state, e))
-            for target, sides in sightings.sight_marks(found, t).items():
-                marks.setdefault(target, {}).update(sides)
+            side = sightings.side_of(state, sp.observer)
+            got = marks.setdefault(sp.target, {})
+            got[side] = max(got.get(side, t), t)
         return sightings.stamp_ops(state, marks)
 
     def _record_sightings(self, game_id: str, round_no: int) -> None:
@@ -6358,15 +6423,13 @@ def clock_text(state: State, seconds: int) -> str:
     return f"第 {day + 1} 天 {rest // 3600:02d}:{rest % 3600 // 60:02d}"
 
 
-# 写反馈的景物素材：沿路线每隔多少秒取一个点、取点周围多少米内有名字的地物、每个角色最多列几个
-SCENERY_STEP = 20
+# 写反馈的景物素材：路线两侧多少米内有名字的地物、每个角色最多列几个
 SCENERY_RADIUS = 40.0
 SCENERY_NAMES = 8
 SCENERY_BUILDINGS = 3
 
-# 途中的目击：沿行动路线每隔多少秒算一次谁察觉到了谁；一轮最多算这么多次（很长的回合拉大间隔）
-ROUTE_SIGHT_STEP = 20
-ROUTE_SIGHT_MAX = 60
+# 途中新察觉到某人：这一方最近这么多秒里已经掌握过对方位置的，不切开回合、不算新碰面
+CONTACT_COOLDOWN = 300
 
 # 当场出结果的行动最多这么多秒（“几秒以内的小事”）
 INSTANT_SECONDS = 5
