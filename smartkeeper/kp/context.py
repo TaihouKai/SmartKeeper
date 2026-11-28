@@ -718,6 +718,11 @@ class Contexts:
                 "或没有行动，perception_changed 感知范围里的人变了，overheard 旁听到了对话）",
                 dumps(e.outcome_reasons(game_id)),
             ),
+            section(
+                "本轮结束时玩家的角色感知得到的人（引擎按走到的位置、遮挡和隐匿算好的；sees 是看得到的，"
+                "new 是本轮新看到的。见到 NPC 时，NPC 会照剧本和动机做出反应）",
+                dumps(e.perceived_at_end(game_id)),
+            ),
             section("本轮的对话（对话模式，双方原话）", render_events(talk, names)),
             section(
                 "旁听到对话的实体（对话 id -> 实体 id；他们听到了全部内容，要在他们的结果里转述）",

@@ -1545,17 +1545,7 @@ class Engine:
         out: dict[str, list[str]] = {}
         for pid in self.outcome_required(game_id):
             out.setdefault(pid, []).append("action_done")
-        state = self._state(game_id)
-        pack = self.rulepack(game_id)
-        m = self._map(game_id)
-        ops: list[PatchOp] = []
-        for eid, loc in sorted(self.positions_at_end(game_id).items()):
-            ops.append(
-                PatchOp(op="replace", path=f"/entities/{eid}/pos", value=loc.pos.model_dump())
-            )
-            ops.append(PatchOp(op="replace", path=f"/entities/{eid}/inside", value=loc.inside))
-        start = self._space_for(m, state, pack)
-        end = self._space_for(m, self._world.apply(state, ops), pack) if ops else start
+        start, end = self._round_spaces(game_id)
         heard = {e for ents in self.overhearers(game_id).values() for e in ents}
         for p in self._active_players(game_id):
             mine = set(self.controlled(game_id, p.id))
@@ -1567,6 +1557,34 @@ class Engine:
                 out.setdefault(p.id, []).append("perception_changed")
             if mine & heard:
                 out.setdefault(p.id, []).append("overheard")
+        return out
+
+    def _round_spaces(self, game_id: str) -> tuple[Space, Space]:
+        """本轮开始时的空间，和按进行中的行动推到本轮结束位置的空间。"""
+        state = self._state(game_id)
+        pack = self.rulepack(game_id)
+        m = self._map(game_id)
+        ops: list[PatchOp] = []
+        for eid, loc in sorted(self.positions_at_end(game_id).items()):
+            ops.append(
+                PatchOp(op="replace", path=f"/entities/{eid}/pos", value=loc.pos.model_dump())
+            )
+            ops.append(PatchOp(op="replace", path=f"/entities/{eid}/inside", value=loc.inside))
+        start = self._space_for(m, state, pack)
+        end = self._space_for(m, self._world.apply(state, ops), pack) if ops else start
+        return start, end
+
+    def perceived_at_end(self, game_id: str) -> dict[str, dict[str, list[str]]]:
+        """给 KP：本轮结束时每个玩家角色感知得到的别人（按进行中的行动推到的位置，算上遮挡和隐匿；
+        同一个玩家的角色不列），new 是本轮新进入感知的。KP 据此写谁见到了谁，不用自己从坐标推。"""
+        start, end = self._round_spaces(game_id)
+        out: dict[str, dict[str, list[str]]] = {}
+        for p in self._active_players(game_id):
+            mine = set(self.controlled(game_id, p.id))
+            for e in sorted(mine):
+                sees = sorted(set(end.perceived_by(e)) - mine)
+                new = sorted(set(sees) - set(start.perceived_by(e)))
+                out[e] = {"sees": sees, "new": new}
         return out
 
     def positions_at_end(self, game_id: str) -> dict[str, Location]:

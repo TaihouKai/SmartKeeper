@@ -1395,3 +1395,18 @@ def test_passing_by_mid_round_counts_as_seen() -> None:
     seen = e.npc_knowledge(g, "npc_1")["seen"]
     assert isinstance(seen, list) and len(seen) == 1
     assert isinstance(seen[0], dict) and seen[0]["here_now"] is False
+
+
+def test_kp_is_told_who_each_character_perceives_at_the_end_of_the_round() -> None:
+    """引擎替 KP 算好本轮结束时谁看得到谁、谁是新看到的：KP 不用自己从坐标推，也就不会漏掉走到跟前的人。"""
+    t = setup_table("single", 2)
+    e, g = t.engine, t.game_id
+    p0, p1 = t.players
+    e0, e1 = t.entities(p0)[0], t.entities(p1)[0]
+    apart(t)
+    walk(t, p0, Point(x=188, y=190, z=0))
+    wait(t, p1, 3600)
+    e.close_round(g)
+    seen = e.perceived_at_end(g)
+    assert seen[e0] == {"sees": [e1], "new": [e1]}
+    assert seen[e1] == {"sees": [e0], "new": [e0]}
