@@ -179,6 +179,9 @@ test("three players create characters and play two rounds without the console", 
     const p0 = pages[0]!;
     const panel = p0.locator(".pl-map-panel");
     await expect(panel).toBeVisible();
+    // 面板里的东西不能把它撑出滚动条（开关里透明的 checkbox 曾经比开关宽）
+    const overflow = () => panel.evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]);
+    expect(await overflow()).toEqual([0, 0]);
     const sw = panel.locator(".sk-toggle-sight input").first();
     // 视觉要有视线：打开开关时向服务器要按楼和楼层算好的看得到的地面
     const view = p0.waitForResponse((r) => r.url().includes("/api/viewshed") && r.ok());
