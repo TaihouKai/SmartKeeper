@@ -13,6 +13,7 @@ from smartkeeper.contracts import (
     QueryResult,
     SweepShape,
     Track,
+    ViewSlab,
 )
 from smartkeeper.spatial import geometry as g
 from smartkeeper.spatial import kinetic
@@ -95,7 +96,7 @@ class ShapelySpatial:
         observer: Point,
         inside: str | None,
         radius: float,
-    ) -> tuple[tuple[tuple[tuple[float, float], ...], ...], ...]:
+    ) -> tuple[ViewSlab, ...]:
         return g.viewshed(m, changes, observer, inside, radius)
 
     def seen_spans(

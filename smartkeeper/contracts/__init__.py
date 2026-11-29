@@ -186,6 +186,7 @@ from smartkeeper.contracts.spatial import (
     SpatialQueryResult,
     SweepShape,
     Track,
+    ViewSlab,
 )
 from smartkeeper.contracts.talk import Talk, TalkMessage, TalkStatus
 
@@ -356,6 +357,7 @@ __all__ = [
     "Track",
     "UseResult",
     "ValidationFailed",
+    "ViewSlab",
     "Visibility",
     "World",
     "WorldInfo",

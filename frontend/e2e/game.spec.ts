@@ -177,8 +177,8 @@ test("three players create characters and play two rounds without the console", 
     const view = p0.waitForResponse((r) => r.url().includes("/api/viewshed") && r.ok());
     await sw.check();
     await expect(sw).toBeChecked();
-    const area = (await (await view).json()) as { polygons: unknown[] };
-    expect(area.polygons.length).toBeGreaterThan(0);
+    const area = (await (await view).json()) as { slabs: { base: number; top: number }[] };
+    expect(area.slabs.length).toBeGreaterThan(1); // 按高度切成好几层
     // 桌面宽度：地图占左边一大块，下面身边的人那一栏只按内容高
     await p0.setViewportSize({ width: 1400, height: 900 });
     await p0.waitForTimeout(2000);

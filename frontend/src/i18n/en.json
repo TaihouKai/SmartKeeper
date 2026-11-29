@@ -1338,8 +1338,8 @@
       "place_do": "Places in the story; names in messages are tappable too",
       "route": "Blue lines",
       "route_do": "Routes: solid is under way, dashed is planned",
-      "sight": "Teal area",
-      "sight_do": "Ground in sight: buildings block it; indoors only that building",
+      "sight": "Teal volume",
+      "sight_do": "Space in sight: hollow where buildings block it, wider higher up; indoors only that floor",
       "sphere": "Purple dome",
       "sphere_do": "Presence range; walls don't block it"
     },

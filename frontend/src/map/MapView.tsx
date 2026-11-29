@@ -23,7 +23,7 @@ export interface MapViewProps {
   routes?: RouteView[];
   /** 感知范围：半透明的圆罩（气息，不受墙挡） */
   spheres?: SphereView[];
-  /** 视觉看得到的地面（按视线算好的）：半透明的一片 */
+  /** 视觉看得到的空间（按视线算好的，一层层）：半透明的立体 */
   sightAreas?: SightArea[];
   /** 叠在地图上的东西（例如操作面板） */
   children?: ReactNode;
@@ -114,10 +114,9 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       m.addSource("areas", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       m.addLayer({ id: "area-fill", type: "fill", source: "areas", paint: { "fill-color": "#7a5c2e", "fill-opacity": 0.12 } });
       m.addLayer({ id: "area-line", type: "line", source: "areas", paint: { "line-color": "#7a5c2e", "line-width": 2, "line-dasharray": [2, 2] } });
-      // 视觉看得到的地面：铺在地上，楼会挡住它（楼后面本来就看不到）
+      // 视觉看得到的地面：最底下一层的边，描在地上
       m.addSource("sight-area", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-      m.addLayer({ id: "sight-fill", type: "fill", source: "sight-area", paint: { "fill-color": COLORS.sight, "fill-opacity": 0.28 } });
-      m.addLayer({ id: "sight-line", type: "line", source: "sight-area", paint: { "line-color": COLORS.sight, "line-width": 1.5, "line-opacity": 0.9 } });
+      m.addLayer({ id: "sight-line", type: "line", source: "sight-area", filter: ["==", ["get", "base"], ["get", "lowest"]], paint: { "line-color": COLORS.sight, "line-width": 1.5, "line-opacity": 0.9 } });
       m.addLayer({
         id: "landmark",
         type: "circle",
@@ -143,6 +142,13 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
           "fill-extrusion-base": ["get", "min_height"],
           "fill-extrusion-opacity": 0.92,
         },
+      });
+      // 视觉看得到的空间：一层层半透明的立体（楼挡住的地方是空的）
+      m.addLayer({
+        id: "sight-volume",
+        type: "fill-extrusion",
+        source: "sight-area",
+        paint: { "fill-extrusion-color": COLORS.sight, "fill-extrusion-base": ["get", "base"], "fill-extrusion-height": ["get", "top"], "fill-extrusion-opacity": 0.22 },
       });
       // 感知范围：一叠半透明的圆盘拼成的圆罩，地面上再描一圈边
       m.addSource("spheres", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -331,7 +337,10 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     if (!m) return;
     const data: GeoJSON.FeatureCollection = {
       type: "FeatureCollection",
-      features: sightAreas.flatMap((a) => a.polygons.map((rings) => ({ type: "Feature" as const, properties: {}, geometry: { type: "Polygon" as const, coordinates: rings } }))),
+      features: sightAreas.flatMap((a) => {
+        const lowest = Math.min(...a.slabs.map((s) => s.base));
+        return a.slabs.flatMap((s) => s.polygons.map((rings) => ({ type: "Feature" as const, properties: { base: s.base, top: s.top, lowest }, geometry: { type: "Polygon" as const, coordinates: rings } })));
+      }),
     };
     const apply = () => (m.getSource("sight-area") as maplibregl.GeoJSONSource | undefined)?.setData(data);
     if (m.isStyleLoaded()) apply();

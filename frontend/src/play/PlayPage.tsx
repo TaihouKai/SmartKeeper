@@ -483,7 +483,7 @@ export function PlayPage() {
       if (sightOf[e.ref]?.key === key) continue;
       void call(api.GET("/api/viewshed", { params: { query: { ref: e.ref } } }))
         .then((r) => {
-          if (alive) setSightOf((x) => ({ ...x, [e.ref]: { key, area: { polygons: r.polygons as [number, number][][][] } } }));
+          if (alive) setSightOf((x) => ({ ...x, [e.ref]: { key, area: { slabs: r.slabs.map((s) => ({ base: s.base, top: s.top, polygons: s.polygons as [number, number][][][] })) } } }));
         })
         .catch(() => undefined); // 算不出来就不画
     }

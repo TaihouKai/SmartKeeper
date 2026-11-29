@@ -1684,7 +1684,7 @@ export interface paths {
         };
         /**
          * Viewshed
-         * @description 我的一个角色此刻视觉看得到的地面（按视线和楼层算好的），地图上画视觉范围用。
+         * @description 我的一个角色此刻视觉看得到的空间（按视线和楼层算好的，按高度切成一层层），地图上画视觉范围用。
          */
         get: operations["viewshed_api_viewshed_get"];
         put?: never;
@@ -4770,15 +4770,24 @@ export interface components {
             type: string;
         };
         /**
-         * ViewshedOut
-         * @description 视觉看得到的地面：几块多边形，每块是外圈和洞，每个点是 [经度, 纬度]。
+         * ViewSlabOut
+         * @description 视觉看得到的空间的一层：离地 base 到 top 米之间；几块多边形，每块是外圈和洞，点是 [经度, 纬度]。
          */
-        ViewshedOut: {
+        ViewSlabOut: {
+            /** Base */
+            base: number;
             /** Polygons */
             polygons: [
                 number,
                 number
             ][][][];
+            /** Top */
+            top: number;
+        };
+        /** ViewshedOut */
+        ViewshedOut: {
+            /** Slabs */
+            slabs: components["schemas"]["ViewSlabOut"][];
         };
         /** WorldInfo */
         WorldInfo: {

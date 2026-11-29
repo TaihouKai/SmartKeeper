@@ -12,6 +12,7 @@ from shapely import (
     STRtree,
     make_valid,
     set_precision,  # pyright: ignore[reportUnknownVariableType]
+    union_all,  # pyright: ignore[reportUnknownVariableType]
 )
 from shapely.geometry import LineString, MultiPoint, Polygon
 from shapely.geometry import Point as P2
@@ -28,6 +29,7 @@ from smartkeeper.contracts import (
     QueryResult,
     SweepShape,
     ValidationFailed,
+    ViewSlab,
 )
 
 EPS = 1e-6
@@ -540,24 +542,91 @@ def flight_blockers(m: MapData, changes: Sequence[MapChange], pts: Sequence[Poin
 
 
 # 视野的射线数：每条射线管 360/VIEW_RAYS 度的一个扇形
-VIEW_RAYS = 720
+VIEW_RAYS = 360
+# 视野按高度切层的分界（米，离地）：楼多的低处切得细，高处粗
+VIEW_LEVELS = (
+    0,
+    3,
+    6,
+    10,
+    15,
+    20,
+    30,
+    45,
+    60,
+    80,
+    110,
+    150,
+    200,
+    280,
+    400,
+    560,
+    800,
+    1100,
+    1600,
+    2300,
+    3200,
+    4500,
+    6400,
+)
 
 type Ring = tuple[tuple[float, float], ...]
 type Area = tuple[tuple[Ring, ...], ...]  # 几块多边形，每块是外圈和洞
 
+# 一个线性条件 c0 + c1 * u >= k（ge）或 < k；u = 1 / t
+type _Cond = tuple[float, float, float, bool]
 
-def _shadow(a: float, b: float, base: float, top: float, z0: float) -> tuple[float, float] | None:
-    """视线从高 z0 的观察者射向射线上 t 米外地面（高 0）的一点；一栋楼占射线的 [a, b] 段、高度区间
-    [base, top]。被这栋楼挡住的 t 是一段 [lo, hi)（和 line_of_sight 同样的规则：楼底闭、楼顶开）。
-    视线高度 z(s) = z0 (1 - s / t) 随 s 递减；目标在楼的轮廓里（a < t <= b）时视线一直降到 0。"""
-    if base <= EPS:
-        lo = a
-    elif z0 > base:
-        lo = max(a, a * z0 / (z0 - base))
-    else:
-        return None  # 视线整段都在楼底下面（例如架空的天桥）
-    hi = math.inf if z0 <= top + EPS else b * z0 / (z0 - top)
-    return (lo, hi) if hi > lo else None
+
+def _solve(lo: float, hi: float, conds: Sequence[_Cond]) -> tuple[float, float] | None:
+    """u 在 [lo, hi] 里满足全部线性条件的那一段；没有是 None。"""
+    for c0, c1, k, ge in conds:
+        if abs(c1) <= EPS:
+            ok = c0 >= k - EPS if ge else c0 < k - EPS
+            if not ok:
+                return None
+            continue
+        root = (k - c0) / c1
+        if ge == (c1 > 0):
+            lo = max(lo, root)
+        else:
+            hi = min(hi, root)
+    return (lo, hi) if hi > lo + EPS else None
+
+
+def _blocked(
+    a: float, b: float, base: float, top: float, z0: float, h: float
+) -> list[tuple[float, float]]:
+    """视线从高 z0 的观察者射向射线上 t 米外、高 h 的一点；一栋楼占射线的 [a, b] 段、高度区间 [base, top]。
+    返回被这栋楼挡住的 t 的区间（和 line_of_sight 同样的规则：楼底闭、楼顶开）。
+
+    视线高度 z(s) = z0 + (h - z0) s / t 随 s 单调，所以在楼那一段上的最高、最低点就是两端：
+    目标在楼外（t > b）时是 s = a、s = b 两处，目标在楼的轮廓里（a < t <= b）时是 s = a 和目标本身。
+    记 u = 1 / t，两端的高度都是 u 的一次式，“最高处 >= 楼底、最低处 < 楼顶”就是 u 的一段区间。"""
+    d = h - z0
+    out: list[tuple[float, float]] = []
+    ua = math.inf if a <= EPS else 1.0 / a
+    ub = 1.0 / b
+    za = (z0, d * a)  # s = a 处的高度 = z0 + d a u
+    zb = (z0, d * b)
+    if d < 0:  # 视线往下：s 越大越低
+        inner: list[_Cond] = [(*za, base, True), (h, 0.0, top, False)]
+        outer: list[_Cond] = [(*za, base, True), (*zb, top, False)]
+    elif d > 0:  # 往上
+        inner = [(h, 0.0, base, True), (*za, top, False)]
+        outer = [(*zb, base, True), (*za, top, False)]
+    else:  # 水平
+        inner = outer = [(z0, 0.0, base, True), (z0, 0.0, top, False)]
+    for lo, hi, conds in ((ub, ua, inner), (0.0, ub, outer)):
+        got = _solve(lo, hi, conds)
+        if got is not None:
+            u1, u2 = got
+            out.append((1.0 / u2 if u2 < math.inf else 0.0, 1.0 / u1 if u1 > EPS else math.inf))
+    return out
+
+
+def _slabs(lo: float, hi: float) -> list[tuple[float, float]]:
+    cuts = [lo, *(x for x in VIEW_LEVELS if lo + EPS < x < hi - EPS), hi]
+    return list(itertools.pairwise(cuts))
 
 
 def viewshed(
@@ -567,64 +636,81 @@ def viewshed(
     inside: str | None,
     radius: float,
     rays: int = VIEW_RAYS,
-) -> Area:
-    """视觉看得到的地面（高 0 处）：和 visible_now 同样的规则。在楼里（不在楼顶）只看得到这栋楼里
-    （同一层，平面上就是这栋楼的轮廓）；否则从观察者向四周射 rays 条射线，每条射线上去掉被楼挡住的段，
-    相邻射线之间拼成扇形。看得到的地面离观察者不超过 radius（球面在地面上截出的圆）。"""
-    if radius <= 0 or observer.z >= radius:
+) -> tuple[ViewSlab, ...]:
+    """视觉看得到的空间：和 visible_now 同样的规则，按高度切成一层层（ViewSlab）。每层取中间的高度，
+    从观察者向四周射 rays 条射线，每条射线上去掉被楼挡住的段，相邻射线之间拼成扇形；
+    离观察者不超过 radius（球在这一高度截出的圆）。在楼里（不在楼顶）只看得到这栋楼里同一层（高差小于
+    SAME_FLOOR）：这一层的楼的轮廓。"""
+    if radius <= 0:
         return ()
-    reach = math.sqrt(radius * radius - observer.z * observer.z)
     eff = effective(changes)
     idx = index(m)
     here = P2(observer.x, observer.y)
-    disk = here.buffer(reach, quad_segs=32)
     if inside is not None:
         f = idx.by_id.get(inside)
         prism = prism_of(f, eff) if f is not None else None
         if f is not None and prism is not None and observer.z < prism[1] - 0.5:
-            return _area(f.geom.intersection(disk))
+            lo = max(prism[0], observer.z - SAME_FLOOR, 0.0)
+            hi = min(prism[1], observer.z + SAME_FLOOR)
+            area = _area(f.geom.intersection(here.buffer(radius, quad_segs=32)))
+            return (ViewSlab(base=lo, top=hi, polygons=area),) if area and hi > lo else ()
+    disk = here.buffer(radius, quad_segs=32)
     near = [(f, pr) for f in idx.candidates(disk) if (pr := prism_of(f, eff)) is not None]
     tree = STRtree([f.geom for f, _ in near]) if near else None
     step = 2 * math.pi / rays
     # 扇形的边：相邻两个扇形共用同一组数，合并时严丝合缝
     edges = [(math.cos((k - 0.5) * step), math.sin((k - 0.5) * step)) for k in range(rays + 1)]
-    wedges: list[Polygon] = []
+    # 每条射线穿过的楼：[a, b] 段和高度区间（各层共用）
+    crossings: list[list[tuple[float, float, float, float]]] = []
     for i in range(rays):
         ang = i * step
-        end = (observer.x + reach * math.cos(ang), observer.y + reach * math.sin(ang))
+        end = (observer.x + radius * math.cos(ang), observer.y + radius * math.sin(ang))
         ray = LineString([(observer.x, observer.y), end])
-        blocked: list[tuple[float, float]] = []
+        hits: list[tuple[float, float, float, float]] = []
         for j in tree.query(ray) if tree is not None else ():
             f, (base, top) = near[int(j)]
             for piece in _pieces(ray.intersection(f.geom)):
                 ts = [ray.project(P2(x, y)) for x, y in piece.coords]
-                sh = _shadow(min(ts), max(ts), base, top, observer.z)
-                if sh is not None:
-                    blocked.append(sh)
-        t = 0.0
-        runs: list[tuple[float, float]] = []
-        for lo, hi in sorted(blocked):
-            if lo > t + EPS:
-                runs.append((t, min(lo, reach)))
-            t = max(t, hi)
-            if t >= reach:
-                break
-        if t < reach - EPS:
-            runs.append((t, reach))
-        (c0, s0), (c1, s1) = edges[i], edges[i + 1]
-        for t0, t1 in runs:
-            if t1 - t0 <= EPS:
-                continue
-            pts = [
-                (observer.x + t0 * c0, observer.y + t0 * s0),
-                (observer.x + t1 * c0, observer.y + t1 * s0),
-                (observer.x + t1 * c1, observer.y + t1 * s1),
-                (observer.x + t0 * c1, observer.y + t0 * s1),
-            ]
-            wedges.append(Polygon(pts if t0 > EPS else [*pts[1:3], (observer.x, observer.y)]))
-    if not wedges:
-        return ()
-    return _area(unary_union(wedges).simplify(0.3))
+                hits.append((min(ts), max(ts), base, top))
+        crossings.append(hits)
+    out: list[ViewSlab] = []
+    for lo, hi in _slabs(max(0.0, observer.z - radius), observer.z + radius):
+        h = (lo + hi) / 2
+        reach = math.sqrt(max(0.0, radius * radius - (h - observer.z) ** 2))
+        if reach <= EPS:
+            continue
+        wedges: list[Polygon] = []
+        for i, hits in enumerate(crossings):
+            blocked = sorted(
+                iv for a, b, base, top in hits for iv in _blocked(a, b, base, top, observer.z, h)
+            )
+            t = 0.0
+            runs: list[tuple[float, float]] = []
+            for b0, b1 in blocked:
+                if b0 > t + EPS:
+                    runs.append((t, min(b0, reach)))
+                t = max(t, b1)
+                if t >= reach:
+                    break
+            if t < reach - EPS:
+                runs.append((t, reach))
+            (c0, s0), (c1, s1) = edges[i], edges[i + 1]
+            for t0, t1 in runs:
+                if t1 - t0 <= EPS:
+                    continue
+                pts = [
+                    (observer.x + t0 * c0, observer.y + t0 * s0),
+                    (observer.x + t1 * c0, observer.y + t1 * s0),
+                    (observer.x + t1 * c1, observer.y + t1 * s1),
+                    (observer.x + t0 * c1, observer.y + t0 * s1),
+                ]
+                wedges.append(Polygon(pts if t0 > EPS else [*pts[1:3], (observer.x, observer.y)]))
+        if wedges:
+            # 带网格精度合并：几百个共顶点的细长三角形直接合并，GEOS 偶尔会算丢一块
+            area = _area(union_all(wedges, grid_size=0.01).simplify(0.3))
+            if area:
+                out.append(ViewSlab(base=lo, top=hi, polygons=area))
+    return tuple(out)
 
 
 def _area(g: BaseGeometry) -> Area:

@@ -115,6 +115,15 @@ class LosResult(Frozen):
     blockers: tuple[str, ...] = ()
 
 
+class ViewSlab(Frozen):
+    """视觉看得到的空间的一层：离地 base 到 top 米之间，看得到的范围是这几块多边形
+    （每块是外圈和洞，平面坐标）。按这一层中间的高度算视线。"""
+
+    base: float
+    top: float
+    polygons: tuple[tuple[tuple[tuple[float, float], ...], ...], ...]
+
+
 class SpatialQuery(Frozen):
     """KP 在检定规划里声明的一次空间查询。
 

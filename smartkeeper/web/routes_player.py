@@ -196,10 +196,16 @@ class RouteOut(BaseModel):
     ceiling: float  # 飞行高度上限（米）；0 是不能飞
 
 
-class ViewshedOut(BaseModel):
-    """视觉看得到的地面：几块多边形，每块是外圈和洞，每个点是 [经度, 纬度]。"""
+class ViewSlabOut(BaseModel):
+    """视觉看得到的空间的一层：离地 base 到 top 米之间；几块多边形，每块是外圈和洞，点是 [经度, 纬度]。"""
 
+    base: float
+    top: float
     polygons: list[list[list[tuple[float, float]]]]
+
+
+class ViewshedOut(BaseModel):
+    slabs: list[ViewSlabOut]
 
 
 class TravelOut(BaseModel):
@@ -710,14 +716,21 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
 
     @r.get("/viewshed")
     def viewshed(p: Annotated[Player, Depends(require_player)], ref: str) -> ViewshedOut:
-        """我的一个角色此刻视觉看得到的地面（按视线和楼层算好的），地图上画视觉范围用。"""
+        """我的一个角色此刻视觉看得到的空间（按视线和楼层算好的，按高度切成一层层），地图上画视觉范围用。"""
         g = p.game_id
         m = e.map_data(g)
-        area = e.viewshed(g, p.id, e.entity_for_ref(p.id, ref))
         o = m.origin
         return ViewshedOut(
-            polygons=[
-                [[to_lonlat(o.lon, o.lat, x, y) for x, y in ring] for ring in poly] for poly in area
+            slabs=[
+                ViewSlabOut(
+                    base=sl.base,
+                    top=sl.top,
+                    polygons=[
+                        [[to_lonlat(o.lon, o.lat, x, y) for x, y in ring] for ring in poly]
+                        for poly in sl.polygons
+                    ],
+                )
+                for sl in e.viewshed(g, p.id, e.entity_for_ref(p.id, ref))
             ]
         )
 

@@ -62,9 +62,10 @@ export type Pick =
   | { kind: "feature"; id: string; name: string; featureKind: FeatureKind; height: number; lon: number; lat: number }
   | { kind: "point"; lon: number; lat: number };
 
-/** 视觉看得到的地面（按视线和楼层算好的）：几块多边形，每块是外圈和洞，点是 [经度, 纬度]。 */
+/** 视觉看得到的空间（按视线和楼层算好的），按高度切成一层层：离地 base 到 top 米之间看得到这几块多边形
+ * （每块是外圈和洞，点是 [经度, 纬度]）。 */
 export interface SightArea {
-  polygons: [number, number][][][];
+  slabs: { base: number; top: number; polygons: [number, number][][][] }[];
 }
 
 /** 一个角色的感知范围：以他为球心、半径 radius 米的球，地图上画成半透明的圆罩。 */

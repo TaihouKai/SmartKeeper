@@ -38,6 +38,7 @@ from smartkeeper.contracts.spatial import (
     QueryResult,
     SweepShape,
     Track,
+    ViewSlab,
 )
 
 type State = dict[str, JsonValue]
@@ -464,8 +465,8 @@ class Spatial(Protocol):
         observer: Point,
         inside: str | None,
         radius: float,
-    ) -> tuple[tuple[tuple[tuple[float, float], ...], ...], ...]:
-        """视觉看得到的地面：几块多边形（外圈和洞，平面坐标），规则和两点之间看不看得见一样。"""
+    ) -> tuple[ViewSlab, ...]:
+        """视觉看得到的空间，按高度切成一层层：规则和两点之间看不看得见一样。"""
         ...
 
     def seen_spans(
