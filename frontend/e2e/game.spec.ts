@@ -173,12 +173,29 @@ test("three players create characters and play two rounds without the console", 
     const panel = p0.locator(".pl-map-panel");
     await expect(panel).toBeVisible();
     const sw = panel.locator(".pl-switch-sight input").first();
+    // 视觉要有视线：打开开关时向服务器要按楼和楼层算好的看得到的地面
+    const view = p0.waitForResponse((r) => r.url().includes("/api/viewshed") && r.ok());
     await sw.check();
     await expect(sw).toBeChecked();
+    const area = (await (await view).json()) as { polygons: unknown[] };
+    expect(area.polygons.length).toBeGreaterThan(0);
     // 桌面宽度：地图占左边一大块，下面身边的人那一栏只按内容高
     await p0.setViewportSize({ width: 1400, height: 900 });
     await p0.waitForTimeout(2000);
     if (SHOTS) await p0.screenshot({ path: `${SHOTS}/play-panel-desk.png` });
+    if (SHOTS) {
+      // 对着自己的角色放大：看清视觉区域被楼挡掉的形状
+      const me = await p0.locator(".sk-marker-own").first().boundingBox();
+      if (me) {
+        await p0.mouse.move(me.x + me.width / 2, me.y + me.height + 4);
+        for (let i = 0; i < 4; i++) {
+          await p0.mouse.wheel(0, -400);
+          await p0.waitForTimeout(400);
+        }
+        await p0.waitForTimeout(1500);
+        await p0.locator(".sk-map").screenshot({ path: `${SHOTS}/play-sight-zoom.png` });
+      }
+    }
     await p0.setViewportSize({ width: 420, height: 860 });
     // 深色模式下开关也要看得出是左右拨的（关着的轨道不能和面板一个颜色）
     await p0.emulateMedia({ colorScheme: "dark" });

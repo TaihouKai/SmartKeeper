@@ -453,6 +453,17 @@ class Spatial(Protocol):
         """一条飞行折线撞到的建筑（空的是没撞到）。"""
         ...
 
+    def viewshed(
+        self,
+        m: MapData,
+        changes: Sequence[MapChange],
+        observer: Point,
+        inside: str | None,
+        radius: float,
+    ) -> tuple[tuple[tuple[tuple[float, float], ...], ...], ...]:
+        """视觉看得到的地面：几块多边形（外圈和洞，平面坐标），规则和两点之间看不看得见一样。"""
+        ...
+
     def seen_spans(
         self,
         m: MapData,

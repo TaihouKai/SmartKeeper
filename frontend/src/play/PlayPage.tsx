@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, call, withGame, type Schemas } from "../api/client";
 import { useI18n } from "../i18n";
 import { IntelFacts } from "./intel";
-import { MapView, featureCenter, heightCode, type DisplayMap, type MarkerView, type Pick, type PlaceView, type RouteView, type SphereView } from "../map";
+import { MapView, featureCenter, heightCode, type DisplayMap, type MarkerView, type Pick, type PlaceView, type RouteView, type SightArea, type SphereView } from "../map";
 import { MapPanel, type Shown } from "./MapPanel";
 import type { PlaceTarget } from "./PlaceText";
 import { ErrorBox, LangSwitch, formatDuration, formatGameTime } from "../ui/components";
@@ -465,17 +465,33 @@ export function PlayPage() {
   // 地图上显示哪些角色的哪种感知范围（操作面板上的开关）
   const [shown, setShown] = useState<Shown>({});
   const toggleSphere = (ref: string, ch: "sight" | "presence") => setShown((x) => ({ ...x, [ref]: { ...x[ref], [ch]: !x[ref]?.[ch] } }));
+  // 气息不受墙挡：以角色为球心的圆罩
   const spheres = useMemo<SphereView[]>(
     () =>
       (scene.data?.entities ?? []).flatMap((e) =>
-        e.pos
-          ? (["sight", "presence"] as const)
-              .filter((ch) => shown[e.ref]?.[ch])
-              .map((ch) => ({ lon: e.pos!.lon, lat: e.pos!.lat, z: e.pos!.z, radius: ch === "sight" ? (e.sight_radius ?? 0) : (e.presence_radius ?? 0), kind: ch }))
-          : [],
+        e.pos && shown[e.ref]?.presence ? [{ lon: e.pos.lon, lat: e.pos.lat, z: e.pos.z, radius: e.presence_radius ?? 0, kind: "presence" as const }] : [],
       ),
     [scene.data, shown],
   );
+  // 视觉要有视线：问服务器按楼和楼层算好的看得到的地面；角色挪了位置再问一次
+  const [sightOf, setSightOf] = useState<Record<string, { key: string; area: SightArea }>>({});
+  useEffect(() => {
+    let alive = true;
+    for (const e of scene.data?.entities ?? []) {
+      if (!e.pos || !shown[e.ref]?.sight || !(e.sight_radius ?? 0)) continue;
+      const key = `${e.pos.lon},${e.pos.lat},${e.pos.z},${e.inside ?? ""},${e.sight_radius},${scene.data?.map_changes.length ?? 0}`;
+      if (sightOf[e.ref]?.key === key) continue;
+      void call(api.GET("/api/viewshed", { params: { query: { ref: e.ref } } }))
+        .then((r) => {
+          if (alive) setSightOf((x) => ({ ...x, [e.ref]: { key, area: { polygons: r.polygons as [number, number][][][] } } }));
+        })
+        .catch(() => undefined); // 算不出来就不画
+    }
+    return () => {
+      alive = false;
+    };
+  }, [scene.data, shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sightAreas = useMemo<SightArea[]>(() => (scene.data?.entities ?? []).filter((e) => shown[e.ref]?.sight && sightOf[e.ref]).map((e) => sightOf[e.ref]!.area), [scene.data, shown, sightOf]);
   const panelEntities = useMemo(() => (scene.data?.entities ?? []).map((e) => ({ ref: e.ref, name: e.name, sight: e.sight_radius ?? 0, presence: e.presence_radius ?? 0 })), [scene.data]);
   const placeViews = useMemo<PlaceView[]>(() => (scene.data?.places ?? []).map((p) => ({ id: p.id, name: p.name, lon: p.pos.lon, lat: p.pos.lat, feature: p.feature, radius: p.radius })), [scene.data]);
   const markers = useMemo<MarkerView[]>(() => {
@@ -609,7 +625,7 @@ export function PlayPage() {
         <section className="pl-left">
           <div className="pl-map">
             {map.data && scene.data ? (
-              <MapView map={map.data} markers={markers} changes={scene.data.map_changes} onPick={onPick} height="100%" pin={picked ? { lon: picked.lon, lat: picked.lat } : null} places={placeViews} focus={focus} routes={routes} spheres={spheres}>
+              <MapView map={map.data} markers={markers} changes={scene.data.map_changes} onPick={onPick} height="100%" pin={picked ? { lon: picked.lon, lat: picked.lat } : null} places={placeViews} focus={focus} routes={routes} spheres={spheres} sightAreas={sightAreas}>
                 <MapPanel entities={panelEntities} shown={shown} onToggle={toggleSphere} />
               </MapView>
             ) : (

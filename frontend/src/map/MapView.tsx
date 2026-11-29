@@ -3,7 +3,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useI18n } from "../i18n";
 import { applyChanges, circle, sphereSlices } from "./layers";
-import type { DisplayMap, FeatureKind, MapChangeView, MarkerView, Pick, PlaceView, RouteView, SphereView } from "./types";
+import type { DisplayMap, FeatureKind, MapChangeView, MarkerView, Pick, PlaceView, RouteView, SightArea, SphereView } from "./types";
 import "./map.css";
 
 export interface MapViewProps {
@@ -21,8 +21,10 @@ export interface MapViewProps {
   focus?: { lon: number; lat: number; key: number } | null;
   /** 路线：正在走的和计划要走的 */
   routes?: RouteView[];
-  /** 感知范围：半透明的圆罩 */
+  /** 感知范围：半透明的圆罩（气息，不受墙挡） */
   spheres?: SphereView[];
+  /** 视觉看得到的地面（按视线算好的）：半透明的一片 */
+  sightAreas?: SightArea[];
   /** 叠在地图上的东西（例如操作面板） */
   children?: ReactNode;
 }
@@ -46,7 +48,7 @@ const BLANK_STYLE: maplibregl.StyleSpecification = {
   layers: [{ id: "bg", type: "background", paint: { "background-color": COLORS.background } }],
 };
 
-export function MapView({ map, markers, changes, onPick, selected, height = "60vh", pin = null, places = [], focus = null, routes = [], spheres = [], children }: MapViewProps) {
+export function MapView({ map, markers, changes, onPick, selected, height = "60vh", pin = null, places = [], focus = null, routes = [], spheres = [], sightAreas = [], children }: MapViewProps) {
   const { t } = useI18n();
   const container = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -112,6 +114,10 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       m.addSource("areas", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       m.addLayer({ id: "area-fill", type: "fill", source: "areas", paint: { "fill-color": "#7a5c2e", "fill-opacity": 0.12 } });
       m.addLayer({ id: "area-line", type: "line", source: "areas", paint: { "line-color": "#7a5c2e", "line-width": 2, "line-dasharray": [2, 2] } });
+      // 视觉看得到的地面：铺在地上，楼会挡住它（楼后面本来就看不到）
+      m.addSource("sight-area", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      m.addLayer({ id: "sight-fill", type: "fill", source: "sight-area", paint: { "fill-color": COLORS.sight, "fill-opacity": 0.28 } });
+      m.addLayer({ id: "sight-line", type: "line", source: "sight-area", paint: { "line-color": COLORS.sight, "line-width": 1.5, "line-opacity": 0.9 } });
       m.addLayer({
         id: "landmark",
         type: "circle",
@@ -318,6 +324,19 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     if (m.isStyleLoaded()) apply();
     else m.once("load", apply);
   }, [spheres, map]);
+
+  // 视觉看得到的地面
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m) return;
+    const data: GeoJSON.FeatureCollection = {
+      type: "FeatureCollection",
+      features: sightAreas.flatMap((a) => a.polygons.map((rings) => ({ type: "Feature" as const, properties: {}, geometry: { type: "Polygon" as const, coordinates: rings } }))),
+    };
+    const apply = () => (m.getSource("sight-area") as maplibregl.GeoJSONSource | undefined)?.setData(data);
+    if (m.isStyleLoaded()) apply();
+    else m.once("load", apply);
+  }, [sightAreas, map]);
 
   // 路线的必经点和终点：HTML 小标记（不会被楼挡住）
   const stopRefs = useRef<maplibregl.Marker[]>([]);

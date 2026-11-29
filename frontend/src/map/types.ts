@@ -62,6 +62,11 @@ export type Pick =
   | { kind: "feature"; id: string; name: string; featureKind: FeatureKind; height: number; lon: number; lat: number }
   | { kind: "point"; lon: number; lat: number };
 
+/** 视觉看得到的地面（按视线和楼层算好的）：几块多边形，每块是外圈和洞，点是 [经度, 纬度]。 */
+export interface SightArea {
+  polygons: [number, number][][][];
+}
+
 /** 一个角色的感知范围：以他为球心、半径 radius 米的球，地图上画成半透明的圆罩。 */
 export interface SphereView {
   lon: number;

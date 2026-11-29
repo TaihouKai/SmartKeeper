@@ -179,6 +179,10 @@ def _obj(v: JsonValue) -> dict[str, JsonValue]:
     return cast(dict[str, JsonValue], v) if isinstance(v, dict) else {}
 
 
+# 地图上的一片区域：几块多边形，每块是外圈和洞（平面坐标）
+type Area = tuple[tuple[tuple[tuple[float, float], ...], ...], ...]
+
+
 class Engine:
     def __init__(
         self,
@@ -213,6 +217,8 @@ class Engine:
             tuple[str, int, int, int, frozenset[tuple[tuple[str, str], float]]], list[Span]
         ] = {}
         self._view_cache: dict[tuple[str, int], State] = {}
+        # 视野（看得到的地面）：(地图, 地图变化, 位置, 所在建筑, 视觉半径) -> 几块多边形
+        self._viewshed_cache: dict[tuple[str, str, str, str | None, float], Area] = {}
 
     # ================= 读取：局、玩家、规则包 =================
 
@@ -6026,6 +6032,31 @@ class Engine:
         return self._space_for(
             self._map(game_id), self._player_state(game_id, player_id), self.rulepack(game_id)
         )
+
+    def viewshed(self, game_id: str, player_id: str, entity_id: str) -> Area:
+        """我的一个角色此刻（我的时间点）视觉看得到的地面：按视线和楼层算好的几块多边形（平面坐标）。
+        地图上画视觉范围用；看不见东西（视觉半径 0）是空的。"""
+        if entity_id not in self.controlled(game_id, player_id):
+            raise ValidationFailed("compose.not_yours", entity=entity_id)
+        space = self._player_space(game_id, player_id)
+        b = space.bodies.get(entity_id)
+        if b is None or b.sight_radius <= 0:
+            return ()
+        m = space.map
+        key = (
+            m.id,
+            json.dumps([c.model_dump(mode="json") for c in space.changes], sort_keys=True),
+            b.pos.model_dump_json(),
+            b.inside,
+            b.sight_radius,
+        )
+        hit = self._viewshed_cache.get(key)
+        if hit is None:
+            hit = self._spatial.viewshed(m, space.changes, b.pos, b.inside, b.sight_radius)
+            if len(self._viewshed_cache) > 256:
+                self._viewshed_cache.clear()
+            self._viewshed_cache[key] = hit
+        return hit
 
     def scene(self, game_id: str, player_id: str) -> Scene:
         """我的各实体在我的时间点的位置、各自的在场列表，以及我已知的地图变化。感知不到的实体不出现。"""

@@ -88,6 +88,16 @@ class ShapelySpatial:
     ) -> list[str]:
         return g.flight_blockers(m, changes, pts)
 
+    def viewshed(
+        self,
+        m: MapData,
+        changes: Sequence[MapChange],
+        observer: Point,
+        inside: str | None,
+        radius: float,
+    ) -> tuple[tuple[tuple[tuple[float, float], ...], ...], ...]:
+        return g.viewshed(m, changes, observer, inside, radius)
+
     def seen_spans(
         self,
         m: MapData,

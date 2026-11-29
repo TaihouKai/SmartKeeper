@@ -8,7 +8,11 @@ import threading
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from shapely import STRtree
+from shapely import (
+    STRtree,
+    make_valid,
+    set_precision,  # pyright: ignore[reportUnknownVariableType]
+)
 from shapely.geometry import LineString, MultiPoint, Polygon
 from shapely.geometry import Point as P2
 from shapely.geometry.base import BaseGeometry
@@ -533,3 +537,103 @@ def flight_blockers(m: MapData, changes: Sequence[MapChange], pts: Sequence[Poin
     for a, b in itertools.pairwise(pts):
         hit |= set(line_of_sight(m, changes, a, b).blockers)
     return sorted(hit)
+
+
+# 视野的射线数：每条射线管 360/VIEW_RAYS 度的一个扇形
+VIEW_RAYS = 720
+
+type Ring = tuple[tuple[float, float], ...]
+type Area = tuple[tuple[Ring, ...], ...]  # 几块多边形，每块是外圈和洞
+
+
+def _shadow(a: float, b: float, base: float, top: float, z0: float) -> tuple[float, float] | None:
+    """视线从高 z0 的观察者射向射线上 t 米外地面（高 0）的一点；一栋楼占射线的 [a, b] 段、高度区间
+    [base, top]。被这栋楼挡住的 t 是一段 [lo, hi)（和 line_of_sight 同样的规则：楼底闭、楼顶开）。
+    视线高度 z(s) = z0 (1 - s / t) 随 s 递减；目标在楼的轮廓里（a < t <= b）时视线一直降到 0。"""
+    if base <= EPS:
+        lo = a
+    elif z0 > base:
+        lo = max(a, a * z0 / (z0 - base))
+    else:
+        return None  # 视线整段都在楼底下面（例如架空的天桥）
+    hi = math.inf if z0 <= top + EPS else b * z0 / (z0 - top)
+    return (lo, hi) if hi > lo else None
+
+
+def viewshed(
+    m: MapData,
+    changes: Sequence[MapChange],
+    observer: Point,
+    inside: str | None,
+    radius: float,
+    rays: int = VIEW_RAYS,
+) -> Area:
+    """视觉看得到的地面（高 0 处）：和 visible_now 同样的规则。在楼里（不在楼顶）只看得到这栋楼里
+    （同一层，平面上就是这栋楼的轮廓）；否则从观察者向四周射 rays 条射线，每条射线上去掉被楼挡住的段，
+    相邻射线之间拼成扇形。看得到的地面离观察者不超过 radius（球面在地面上截出的圆）。"""
+    if radius <= 0 or observer.z >= radius:
+        return ()
+    reach = math.sqrt(radius * radius - observer.z * observer.z)
+    eff = effective(changes)
+    idx = index(m)
+    here = P2(observer.x, observer.y)
+    disk = here.buffer(reach, quad_segs=32)
+    if inside is not None:
+        f = idx.by_id.get(inside)
+        prism = prism_of(f, eff) if f is not None else None
+        if f is not None and prism is not None and observer.z < prism[1] - 0.5:
+            return _area(f.geom.intersection(disk))
+    near = [(f, pr) for f in idx.candidates(disk) if (pr := prism_of(f, eff)) is not None]
+    tree = STRtree([f.geom for f, _ in near]) if near else None
+    step = 2 * math.pi / rays
+    # 扇形的边：相邻两个扇形共用同一组数，合并时严丝合缝
+    edges = [(math.cos((k - 0.5) * step), math.sin((k - 0.5) * step)) for k in range(rays + 1)]
+    wedges: list[Polygon] = []
+    for i in range(rays):
+        ang = i * step
+        end = (observer.x + reach * math.cos(ang), observer.y + reach * math.sin(ang))
+        ray = LineString([(observer.x, observer.y), end])
+        blocked: list[tuple[float, float]] = []
+        for j in tree.query(ray) if tree is not None else ():
+            f, (base, top) = near[int(j)]
+            for piece in _pieces(ray.intersection(f.geom)):
+                ts = [ray.project(P2(x, y)) for x, y in piece.coords]
+                sh = _shadow(min(ts), max(ts), base, top, observer.z)
+                if sh is not None:
+                    blocked.append(sh)
+        t = 0.0
+        runs: list[tuple[float, float]] = []
+        for lo, hi in sorted(blocked):
+            if lo > t + EPS:
+                runs.append((t, min(lo, reach)))
+            t = max(t, hi)
+            if t >= reach:
+                break
+        if t < reach - EPS:
+            runs.append((t, reach))
+        (c0, s0), (c1, s1) = edges[i], edges[i + 1]
+        for t0, t1 in runs:
+            if t1 - t0 <= EPS:
+                continue
+            pts = [
+                (observer.x + t0 * c0, observer.y + t0 * s0),
+                (observer.x + t1 * c0, observer.y + t1 * s0),
+                (observer.x + t1 * c1, observer.y + t1 * s1),
+                (observer.x + t0 * c1, observer.y + t0 * s1),
+            ]
+            wedges.append(Polygon(pts if t0 > EPS else [*pts[1:3], (observer.x, observer.y)]))
+    if not wedges:
+        return ()
+    return _area(unary_union(wedges).simplify(0.3))
+
+
+def _area(g: BaseGeometry) -> Area:
+    """几块多边形：坐标对齐到 5 厘米的网格（对齐之后仍是合法的多边形，不会自相交）。"""
+    g = set_precision(make_valid(g), 0.05)
+    out: list[tuple[Ring, ...]] = []
+    for poly in getattr(g, "geoms", [g]):
+        if not isinstance(poly, Polygon) or poly.is_empty:
+            continue
+        rings = [poly.exterior, *poly.interiors]
+        out.append(tuple(tuple((float(x), float(y)) for x, y in r.coords) for r in rings))
+    return tuple(out)

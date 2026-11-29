@@ -1251,11 +1251,13 @@ T: dict[str, tuple[str, str]] = {
         "路线：实线在走，虚线是计划",
         "Routes: solid is under way, dashed is planned",
     ),
-    "map.help.sphere": ("圆罩", "Domes"),
-    "map.help.sphere_do": (
-        "感知范围：视觉要有视线，楼里只看得到同一层；气息不受墙挡",
-        "Perception range: sight needs a clear line and only the same floor indoors; presence goes through walls",
+    "map.help.sight": ("青色区域", "Teal area"),
+    "map.help.sight_do": (
+        "视觉看得到的地面：算了楼的遮挡；在楼里只看得到这栋楼",
+        "Ground in sight: buildings block it; indoors only that building",
     ),
+    "map.help.sphere": ("紫色圆罩", "Purple dome"),
+    "map.help.sphere_do": ("气息感知的范围，不受墙挡", "Presence range; walls don't block it"),
     "play.presence": ("此刻能感知到的：", "Currently perceived:"),
     "play.nobody": ("（附近没有人）", "(nobody nearby)"),
     "play.seen": ("见过的人", "People you've seen"),

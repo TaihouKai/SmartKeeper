@@ -1675,6 +1675,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/viewshed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Viewshed
+         * @description 我的一个角色此刻视觉看得到的地面（按视线和楼层算好的），地图上画视觉范围用。
+         */
+        get: operations["viewshed_api_viewshed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4748,6 +4768,17 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * ViewshedOut
+         * @description 视觉看得到的地面：几块多边形，每块是外圈和洞，每个点是 [经度, 纬度]。
+         */
+        ViewshedOut: {
+            /** Polygons */
+            polygons: [
+                number,
+                number
+            ][][][];
         };
         /** WorldInfo */
         WorldInfo: {
@@ -8057,6 +8088,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TravelOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    viewshed_api_viewshed_get: {
+        parameters: {
+            query: {
+                ref: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewshedOut"];
                 };
             };
             /** @description Validation Error */

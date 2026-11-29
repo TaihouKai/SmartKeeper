@@ -6,7 +6,7 @@ export type PanelEntity = { ref: string; name: string; sight: number; presence: 
 export type Shown = Record<string, { sight?: boolean; presence?: boolean }>;
 type Channel = "sight" | "presence";
 
-const HELP = ["person", "pin", "landmark", "place", "route", "sphere"] as const;
+const HELP = ["person", "pin", "landmark", "place", "route", "sight", "sphere"] as const;
 
 /** 叠在地图左下角的操作面板：每个自己的角色两个开关（视觉、气息的感知范围），一个“?”按钮看操作说明。 */
 export function MapPanel({ entities, shown, onToggle }: { entities: PanelEntity[]; shown: Shown; onToggle: (ref: string, ch: Channel) => void }) {

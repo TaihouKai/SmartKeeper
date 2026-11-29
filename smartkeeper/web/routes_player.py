@@ -36,7 +36,7 @@ from smartkeeper.contracts import (
 )
 from smartkeeper.engine import split_front_matter
 from smartkeeper.kp import OutputError
-from smartkeeper.mapdata import display_geojson, to_meters
+from smartkeeper.mapdata import display_geojson, to_lonlat, to_meters
 from smartkeeper.rules import render as render_rules
 from smartkeeper.web import sheetform
 from smartkeeper.web.auth import RateLimiter
@@ -194,6 +194,12 @@ class RouteOut(BaseModel):
     seconds: int
     fly: bool
     ceiling: float  # 飞行高度上限（米）；0 是不能飞
+
+
+class ViewshedOut(BaseModel):
+    """视觉看得到的地面：几块多边形，每块是外圈和洞，每个点是 [经度, 纬度]。"""
+
+    polygons: list[list[list[tuple[float, float]]]]
 
 
 class TravelOut(BaseModel):
@@ -700,6 +706,19 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
             seconds=secs,
             fly=fly,
             ceiling=e.fly_ceiling(g, eid),
+        )
+
+    @r.get("/viewshed")
+    def viewshed(p: Annotated[Player, Depends(require_player)], ref: str) -> ViewshedOut:
+        """我的一个角色此刻视觉看得到的地面（按视线和楼层算好的），地图上画视觉范围用。"""
+        g = p.game_id
+        m = e.map_data(g)
+        area = e.viewshed(g, p.id, e.entity_for_ref(p.id, ref))
+        o = m.origin
+        return ViewshedOut(
+            polygons=[
+                [[to_lonlat(o.lon, o.lat, x, y) for x, y in ring] for ring in poly] for poly in area
+            ]
         )
 
     @r.get("/travel")
