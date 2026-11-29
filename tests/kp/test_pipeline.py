@@ -432,3 +432,66 @@ def test_reminder_never_blocks_the_round() -> None:
     g.play_round()
     assert g.engine.round(g.game_id, 1).status == "published"
     assert len(g.llm.by_purpose("adjudicate")) == 2  # 只提醒一次，改完还没写也收下
+
+
+def test_a_check_the_skill_already_rolls_is_not_rolled_again() -> None:
+    """KP 规划时声明了一个带检定的技能，又为同一个人声明同一项检定（“占卜要感知检定”）：
+    只掷技能自己的那一次；同一个人别的检定、别人的同一项检定照掷。"""
+    import json as _json
+
+    from smartkeeper.contracts import KP as KP_AUDIENCE
+    from smartkeeper.contracts import GroupPreset
+    from tests.fixtures import load_pack
+
+    pack = load_pack("single")
+    tpl = pack.templates[0]
+    g0 = tpl.groups[0]
+    divine = GroupPreset.model_validate(
+        {"name": "divine", "fields": {"level": 1}, "config": 'target = "none"\ncheck = "spot"'}
+    )
+    g0 = g0.model_copy(update={"presets": (*g0.presets, divine)})
+    pack = pack.model_copy(
+        update={
+            "templates": (
+                tpl.model_copy(update={"groups": (g0, *tpl.groups[1:])}),
+                *pack.templates[1:],
+            )
+        }
+    )
+    g = new_game(2, pack=pack)
+    a, b = g.ents(g.players[0])[0], g.ents(g.players[1])[0]
+    g.llm.on(
+        "plan",
+        lambda c: _json.dumps(
+            {
+                "checks": [
+                    {
+                        "entity": a,
+                        "check": "spot",
+                        "against": None,
+                        "reason": "divination needs spot",
+                    },
+                    {"entity": b, "check": "spot", "against": None, "reason": "b looks"},
+                ],
+                "uses": [
+                    {
+                        "source": a,
+                        "entry": "divine",
+                        "target": None,
+                        "params": {},
+                        "reason": "divine",
+                    }
+                ],
+                "queries": [],
+            }
+        ),
+    )
+    g.play_round()
+    evs = g.engine.view_for(g.game_id, KP_AUDIENCE)
+    rolls = [
+        (ev.payload.get("entity"), ev.payload.get("check")) for ev in evs if ev.type == "dice_roll"
+    ]
+    assert (a, "spot") not in rolls  # 技能自己掷过了
+    assert (b, "spot") in rolls  # 别人的照掷
+    used = [ev for ev in evs if ev.type == "entry_used" and ev.payload.get("entry") == "divine"]
+    assert len(used) == 1 and used[0].payload["check"]["check"] == "spot"  # type: ignore[index]
