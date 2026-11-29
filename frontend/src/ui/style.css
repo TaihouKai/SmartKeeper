@@ -417,14 +417,16 @@ tr.inactive { opacity: 0.5; }
 .pl-mp-table th { font-weight: 500; font-size: 12px; color: var(--muted); padding: 0 6px; }
 .pl-mp-table td { padding: 2px 6px; text-align: center; }
 .pl-mp-table td.pl-mp-name { text-align: left; padding-left: 0; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pl-switch { position: relative; display: inline-block; width: 30px; height: 16px; cursor: pointer; vertical-align: middle; }
+.pl-switch { position: relative; display: inline-block; width: 34px; height: 18px; cursor: pointer; vertical-align: middle; }
 .pl-switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: inherit; }
-.pl-switch-track { position: absolute; inset: 0; border-radius: 8px; background: var(--line); transition: background 0.15s; pointer-events: none; }
-.pl-switch-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
-.pl-switch input:checked + .pl-switch-track::after { transform: translateX(14px); }
-.pl-switch-sight input:checked + .pl-switch-track { background: #12a39a; }
-.pl-switch-presence input:checked + .pl-switch-track { background: #9b4dca; }
-.pl-switch input:disabled + .pl-switch-track { opacity: 0.35; }
+/* 关着的轨道用前景色调出来的灰，再描一圈边：深色模式下也看得出是个左右拨的开关，不只是一颗圆点 */
+.pl-switch-track { position: absolute; inset: 0; box-sizing: border-box; border-radius: 9px; background: color-mix(in srgb, var(--fg) 22%, var(--card)); border: 1px solid color-mix(in srgb, var(--fg) 45%, transparent); transition: background 0.15s, border-color 0.15s; pointer-events: none; }
+.pl-switch-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); transition: transform 0.15s; }
+.pl-switch input:checked + .pl-switch-track::after { transform: translateX(16px); }
+.pl-switch-sight input:checked + .pl-switch-track { background: #12a39a; border-color: #12a39a; }
+.pl-switch-presence input:checked + .pl-switch-track { background: #9b4dca; border-color: #9b4dca; }
+.pl-switch input:disabled + .pl-switch-track { opacity: 0.4; border-style: dashed; }
+.pl-switch input:disabled + .pl-switch-track::after { background: color-mix(in srgb, var(--fg) 50%, var(--card)); box-shadow: none; }
 .pl-switch input:disabled { cursor: not-allowed; }
 .pl-switch input:focus-visible + .pl-switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pl-mp-help-list { margin: 6px 0 0; padding-top: 6px; border-top: 1px solid var(--line); display: grid; gap: 4px; }

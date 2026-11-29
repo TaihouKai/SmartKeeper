@@ -180,6 +180,11 @@ test("three players create characters and play two rounds without the console", 
     await p0.waitForTimeout(2000);
     if (SHOTS) await p0.screenshot({ path: `${SHOTS}/play-panel-desk.png` });
     await p0.setViewportSize({ width: 420, height: 860 });
+    // 深色模式下开关也要看得出是左右拨的（关着的轨道不能和面板一个颜色）
+    await p0.emulateMedia({ colorScheme: "dark" });
+    if (SHOTS) await panel.screenshot({ path: `${SHOTS}/play-panel-dark.png` });
+    await p0.emulateMedia({ colorScheme: "light" });
+    if (SHOTS) await panel.screenshot({ path: `${SHOTS}/play-panel-light.png` });
     await panel.getByRole("button", { name: "?" }).click();
     await expect(panel.locator(".pl-mp-help-list")).toBeVisible();
     await p0.waitForTimeout(1500);
