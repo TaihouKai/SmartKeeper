@@ -533,6 +533,45 @@ class Engine:
             )
             return LoadResult(game=self.game(game_id), seats=tuple(seats_out), chat=chat)
 
+    def change_rulepack_version(self, game_id: str, version: int) -> Game:
+        """管理员把这一局改用同一套规则书的另一个版本（例如读档以后用新规则接着玩）。
+        角色卡按新版整理：删掉新版里没有的字段，补上新加字段的初值（和开场时一样），记进事件日志。
+        KP 正在裁定时不行。"""
+        with self._lock:
+            g = self.game(game_id)
+            if g.current_round and self.round(game_id).status == "adjudicating":
+                raise IllegalState("game.round_in_progress")
+            if version == g.rulepack_version:
+                return g
+            pack = self._packs.get_version(g.rulepack_id, version).pack  # 那一版要存在
+            state = self._state(game_id)
+            ops = self._sheet_upgrade_ops(pack, state)
+            self._repo.update_game(game_id, rulepack_version=version)
+            try:
+                if ops:
+                    self._validated(game_id, state, ops)
+            except ValidationFailed:
+                self._repo.update_game(game_id, rulepack_version=g.rulepack_version)
+                raise
+            evs = [
+                NewEvent(
+                    type="admin_override",
+                    actor=ADMIN,
+                    visibility=Visibility.kp_only(),
+                    payload={
+                        "ops": [o.model_dump(mode="json", by_alias=True) for o in ops],
+                        "note": f"rulepack v{g.rulepack_version} -> v{version}",
+                        "rulepack_version": [g.rulepack_version, version],
+                    },
+                )
+            ]
+            if ops:
+                evs.append(self._patch_event(ops, cause="rulepack_upgrade", actor=ADMIN))
+            self._events.append(game_id, g.current_round, evs)
+            self._view_cache.clear()
+            self._span_cache.clear()
+            return self.game(game_id)
+
     def update_settings(self, game_id: str, settings: GameSettings) -> Game:
         self._repo.update_game(game_id, settings=settings)
         return self.game(game_id)
@@ -1370,6 +1409,11 @@ class Engine:
                 raise ValidationFailed("action.unresolved_reference", refs=list(intent.unresolved))
             if not intent.items:
                 raise ValidationFailed("action.empty")
+            n = len(intent.items)
+            if any(
+                j < 0 or j >= n or j == k for k, it in enumerate(intent.items) for j in it.after
+            ):
+                raise ValidationFailed("action.bad_order")
             idle = set(self.free_entities(g.id, player_id))
             if not idle:
                 raise IllegalState("action.busy")
@@ -1558,7 +1602,7 @@ class Engine:
         for eid, act in sorted(self.activities(game_id).items()):
             t = act.start
             for st in act.steps:
-                t += st.move + st.act
+                t += st.wait + st.move + st.act
                 # 这一步在本轮里做完：结束时刻在本轮之内（本轮才开始的零耗时动作也算）
                 in_round = now < t <= end or (t == now and act.start == now)
                 if not st.entry or not in_round or st.item in done:
@@ -3092,6 +3136,9 @@ class Engine:
             extra_vars = {"boost": boost, "turning_on": 1.0 if turning_on else 0.0}
             heard = self._reach_checks(game_id, state, pack, source, target, cfg, roll, parsed.name)
             space = self._space_for(self._map(game_id), state, pack)
+            sight = (
+                space if instant else self._after_own_toggles(game_id, r.no, source, state, space)
+            )
             # 范围技能（设置了 shape）：形状里的每个人各算一次（各自应对）；消耗、冷却、对自己的那几步只算在第一个上
             victims = self._victims(space, source, target, cfg) if cfg.shape else [target]
             pacts = self.alliances(game_id)
@@ -3152,8 +3199,9 @@ class Engine:
                     a, b = space.bodies.get(source), space.bodies.get(victim)
                     if victim != source and a is not None and b is not None:
                         distance = self._spatial.distance(a.pos, b.pos)
-                        # 对象没发现使用者（看不见、被隐匿）：躲不开，也不能应对
-                        unseen = source not in space.perceived_by(victim)
+                        # 对象没发现使用者（看不见、被隐匿）：躲不开，也不能应对。
+                        # 使用者本轮先用过的开关（例如先现身再出手）算进去
+                        unseen = source not in sight.perceived_by(victim)
                 # 一次使用只掷一次（范围技能对每个人用同一个点数，距离和难度各算各的）
                 strike = duel.strike(me, cfg, fields, them, distance, unseen, rolls)
                 rolls = strike.rolls
@@ -4227,6 +4275,43 @@ class Engine:
                     PatchOp(op="replace", path=f"/entities/{eid}/sheet/fields/{res}", value=value)
                 )
         return ops
+
+    def _after_own_toggles(
+        self, game_id: str, round_no: int, source: str, state: State, space: Space
+    ) -> Space:
+        """本轮这次结算里 source 已经用过的开关（现身、隐身之类）生效以后的样子：判断别人看不看得见他用。
+        开关的效果发布时才写进世界状态，同一轮里先现身再出手，出手那一刻已经现身了。"""
+        flips = [
+            e
+            for e in self.current_attempt(game_id, round_no)
+            if e.type == "entry_used"
+            and e.payload.get("source") == source
+            and e.payload.get("toggle") is not None
+        ]
+        if not flips:
+            return space
+        pack = self.rulepack(game_id)
+        now = int(cast(int, state["game_seconds"]))
+        ap = StepApplier(self._world, self._rules, self._dice.faces, pack, now)
+        after = state
+        scratch: list[PatchOp] = []
+        for e in flips:
+            p = e.payload
+            # 和发布时一样：执行算好的每一步，再记下开关的开/关（开着时的修正跟着生效）
+            after = ap.apply_actions(
+                after,
+                p.get("actions"),
+                source,
+                str(p.get("entry")),
+                "toggle",
+                str(p.get("group") or ""),
+                str(p.get("owner_entry") or ""),
+            )
+            tog = _obj(p.get("toggle"))
+            after = self._flip_toggle(
+                after, source, str(tog.get("key")), bool(tog.get("on")), scratch
+            )
+        return self._space_for(self._map(game_id), after, pack)
 
     def _entity(self, state: State, entity_id: str) -> dict[str, JsonValue]:
         ent = _obj(state.get("entities")).get(entity_id)

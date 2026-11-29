@@ -320,7 +320,10 @@ class KP:
         def convert(out: IntentOut) -> Intent:
             unresolved = list(out.unresolved)
             items: list[ActionItem] = []
-            for it in out.items:
+            base = list(fixed.items) if fixed else []
+            # 解析出的第几条（从 1 数）在合起来的行动里是第几条（从 0 数）；对应不上执行者被丢掉的没有
+            slot: dict[str, int] = {f"F{n}": n - 1 for n in range(1, len(base) + 1)}
+            for i, it in enumerate(out.items, start=1):
                 actor = refs.get(it.actor)
                 if actor is None or actor not in own:
                     if len(own) == 1:
@@ -368,6 +371,14 @@ class KP:
                         when=it.when,
                     )
                 )
+                slot[str(i)] = len(base) + len(items) - 1
+            merged = [*base, *items]
+            # 先后：后做的那条记下要等哪几条（编号对不上的不算，绕成圈的由引擎排的时候丢掉）
+            for first, then in out.sequence:
+                a, b = slot.get(str(first).strip()), slot.get(str(then).strip())
+                if a is None or b is None or a == b or a in merged[b].after:
+                    continue
+                merged[b] = merged[b].model_copy(update={"after": (*merged[b].after, a)})
             claims = tuple(
                 ClaimRef(
                     text=c.text,
@@ -377,7 +388,7 @@ class KP:
                 for c in out.claims
             )
             return Intent(
-                items=(*(fixed.items if fixed else ()), *items),
+                items=tuple(merged),
                 claims=claims,
                 unresolved=tuple(dict.fromkeys(unresolved)),
                 conflict=out.conflict.strip(),

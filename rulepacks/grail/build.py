@@ -37,8 +37,12 @@ LEVELS = '["失败", "成功", "困难成功", "极难成功"]'
 BACKGROUNDS = ["普通人", "魔术师", "人造人", "魔术使", "代行者", "其他"]
 
 # 三档：>10 成功、>15 困难成功、>20 极难成功（难度加在需要的点数上；打使魔再难 5）；
-# 英灵和召唤的军势对人类至少困难成功
-_R = '(roll - difficulty - (5 if opponent.template == "familiar" else 0))'
+# 人类（御主）和英灵、召唤的军势对抗时再难 5；英灵和召唤的军势对人类至少困难成功
+_SUPER = '(opponent.template == "servant" or opponent.template == "squad")'
+_R = (
+    '(roll - difficulty - (5 if opponent.template == "familiar" else 0)'
+    f' - (5 if self.template == "master" and {_SUPER} else 0))'
+)
 TIERS = (
     "level = max(\n"
     f"    0 if {_R} <= 10 else 1 if {_R} <= 15 else 2 if {_R} <= 20 else 3,\n"

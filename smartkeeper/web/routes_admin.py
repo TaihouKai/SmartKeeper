@@ -210,6 +210,8 @@ class ModelPrice(BaseModel):
 class PatchGameIn(BaseModel):
     settings: GameSettings | None = None
     action: Literal["start", "end"] | None = None
+    # 改用同一套规则书的另一个版本（角色卡按新版整理）
+    rulepack_version: int | None = None
 
 
 class InviteIn(BaseModel):
@@ -582,6 +584,8 @@ def build_admin_router(s: Services, auth: Auth) -> APIRouter:
         if body.settings is not None:
             s.llm.check_choice(body.settings.llm_profile)
             e.update_settings(game_id, body.settings)
+        if body.rulepack_version is not None:
+            e.change_rulepack_version(game_id, body.rulepack_version)
         if body.action == "start":
             g = e.game(game_id)
             if g.status != "characters":

@@ -29,6 +29,7 @@ type DiceRow = {
   result?: string;
   success?: boolean | null;
   hit?: boolean | null;
+  against?: string; // 对方应对的结果等级
 };
 
 function num(x: number | undefined): string {
@@ -47,6 +48,7 @@ export function diceLine(r: DiceRow, t: (k: string, p?: Record<string, string>) 
   let tail = r.result ? t("dice.result", { result: r.result }) : r.success === true ? t("dice.success") : r.success === false ? t("dice.failure") : "";
   if (r.hit === true) tail += t("dice.hit");
   else if (r.hit === false) tail += t("dice.miss");
+  if (r.against) tail += t("dice.against", { result: r.against });
   const key = r.kind === "defense" ? "dice.defense" : r.kind === "save" ? "dice.save" : "dice.check";
   return t(key, { ...p, tail });
 }

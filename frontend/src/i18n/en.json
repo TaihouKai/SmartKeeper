@@ -231,6 +231,7 @@
   },
   "codes": {
     "action": {
+      "bad_order": "The order between actions points to a missing step or to itself",
       "busy": "Your action isn't finished yet",
       "invalid": "Invalid action",
       "parse_expired": "That parse expired; parse again",
@@ -602,6 +603,7 @@
     "title": "Map component demo (fake data)"
   },
   "dice": {
+    "against": " (their response: {result})",
     "check": "{who} · {what}: rolled {dice}, total {total}{tail}",
     "damage": "{who} · {what} damage: rolled {dice}, total {total}",
     "defense": "{who} defends ({what}): rolled {dice}, total {total}{tail}",
@@ -1105,6 +1107,10 @@
     "restart_yes": "Yes, restart",
     "revoke": "Revoke",
     "round_stopped": "The KP kept failing on this round and stopped after automatic retries (see the log). After fixing, restarting the service resumes it, or press Rerun.",
+    "rule_version": "Rule book version",
+    "rule_version_hint": "Sheets are tidied for that version (removed fields dropped, new ones filled). Loading a save brings back the save's version; switch again afterwards.",
+    "rule_version_now": " (current)",
+    "rule_version_use": "Switch to this version",
     "rulepack": "Rule pack version",
     "scenario": "Scenario",
     "settings": "Settings",
@@ -1481,6 +1487,7 @@
     "use": "{who}: {skill}",
     "use_on": "{who}: {skill} → {target}",
     "via_pending": "Via: {via} (pick the destination on the map; they are used with “Use as destination”)",
+    "waits_for": "Starts after “{what}” is done",
     "when": {
       "before": "before setting off",
       "during": "while on the way"

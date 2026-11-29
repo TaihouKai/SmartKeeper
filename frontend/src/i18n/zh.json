@@ -231,6 +231,7 @@
   },
   "codes": {
     "action": {
+      "bad_order": "行动的先后写错了（指向不存在的条目或自己）",
       "busy": "你的行动还没做完，不能改变",
       "invalid": "行动声明不合法",
       "parse_expired": "解析结果过期了，请重新解析",
@@ -602,6 +603,7 @@
     "title": "地图组件演示（假数据）"
   },
   "dice": {
+    "against": "（对方应对：{result}）",
     "check": "{who}·{what}：掷出 {dice}，共 {total}{tail}",
     "damage": "{who}·{what}的伤害：掷出 {dice}，共 {total}",
     "defense": "{who}应对（{what}）：掷出 {dice}，共 {total}{tail}",
@@ -1105,6 +1107,10 @@
     "restart_yes": "确定，重新开始",
     "revoke": "作废",
     "round_stopped": "这一轮 KP 出错，自动重试几次后停下了（详细原因看日志）。修好代码后重启服务会自动接着跑，或者点下面的“重跑”。",
+    "rule_version": "规则书版本",
+    "rule_version_hint": "角色卡会按新版整理（删掉新版没有的字段，补上新字段的初值）；读档会回到存档时的版本，读完再改。",
+    "rule_version_now": "（当前）",
+    "rule_version_use": "改用这一版",
     "rulepack": "规则包版本",
     "scenario": "剧本",
     "settings": "设置",
@@ -1481,6 +1487,7 @@
     "use": "{who}：{skill}",
     "use_on": "{who}：{skill} → {target}",
     "via_pending": "途经：{via}（在地图上点目的地，“设为目的地”时一起用上）",
+    "waits_for": "等「{what}」做完再开始",
     "when": {
       "before": "出发前做",
       "during": "边走边做"

@@ -2358,6 +2358,11 @@ export interface components {
             act_seconds: number;
             /** Actor Label */
             actor_label: string;
+            /**
+             * After
+             * @default []
+             */
+            after: number[];
             destination?: components["schemas"]["LonLatPoint"] | null;
             /** Destination Label */
             destination_label?: string | null;
@@ -3754,6 +3759,8 @@ export interface components {
         PatchGameIn: {
             /** Action */
             action?: ("start" | "end") | null;
+            /** Rulepack Version */
+            rulepack_version?: number | null;
             settings?: components["schemas"]["GameSettings"] | null;
         };
         /**

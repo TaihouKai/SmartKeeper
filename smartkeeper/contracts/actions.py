@@ -38,6 +38,8 @@ class ActionItem(Frozen):
     # 相对这个角色这次的移动什么时候做：after 按列出的顺序（默认）；before 出发之前做（排到最前面）；
     # during 边走边做（路上聊天、边走边看）：和这个角色的移动同时进行，只有比路程长的部分另外花时间
     when: Literal["after", "before", "during"] = "after"
+    # 等这几条（同一份行动里条目的下标，从 0 数，可以是别的角色的）做完再开始，例如“我先传话，她听完再出手”
+    after: tuple[int, ...] = ()
 
 
 class ComposedAction(Frozen):
@@ -67,6 +69,7 @@ class Step(Frozen):
     # path 里每个拐点在移动时间里的位置（0～1，和 path 一样长）：走路、飞行混在一起时速度不同；
     # 空的是一路同一个速度，按长度均分
     path_t: tuple[float, ...] = ()
+    wait: int = 0  # 开始之前在原地等几秒（等别的角色先做完某件事）
     move: int = 0
     act: int = 0
     fly: bool = False  # 飞过去（直线）还是走过去（先竖直再水平）

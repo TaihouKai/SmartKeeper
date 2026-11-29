@@ -2,7 +2,8 @@
 
 技能的检定和效果骰、KP 要的检定、挨打时的应对和豁免都算。发布时从这次裁定用到的事件里取：
 重跑之前掷的作废；技能使用要在裁定的 uses 里列了（真的发生了）才算。记成 rolls_shown 事件，只给那个玩家看。
-引擎替他暗掷的（发现隐匿的人、途中补掷的侦查）不给：会暴露附近藏着人。对方掷了多少也不给。
+引擎替他暗掷的（发现隐匿的人、途中补掷的侦查）不给：会暴露附近藏着人。对方掷了多少也不给，
+只给对方应对的结果等级（他看得到对方躲开、挡住了；不然“极难成功却没命中”看不懂）。
 """
 
 from __future__ import annotations
@@ -93,6 +94,9 @@ def own_rolls(
                     if isinstance(target, str) and target != source:
                         hit = answer.get("hit", p.get("hit"))
                         item["hit"] = hit if isinstance(hit, bool) else None
+                        against = _obj(answer.get("defense")).get("level_name")
+                        if against:
+                            item["against"] = str(against)
                     out.append(item)
                 out += _effects(mine[source], entry, answer.get("actions") or p.get("actions"))
             if isinstance(target, str) and target in mine and target != source:

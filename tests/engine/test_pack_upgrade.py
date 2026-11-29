@@ -77,3 +77,49 @@ def test_an_opening_that_leaves_a_player_character_without_a_position_is_refused
         t.engine.start_game(t.game_id, opening)
     assert err.value.code == "opening.missing_position"
     assert t.engine.game(t.game_id).status == "characters"
+
+
+def test_a_running_game_can_switch_to_a_newer_rulebook() -> None:
+    """读档以后用新规则接着玩：进行中的局改用同一套规则书的新版本，卡按新版整理，记进事件日志。"""
+    import pytest
+
+    from smartkeeper.contracts import KP, IllegalState, NotFound
+
+    base = load_pack("single")
+    tpl = base.templates[0]
+    legacy = FieldDef(name="legacy", kind="number", required=False)
+    fresh = FieldDef(name="fresh", kind="number", cls="runtime", initial="3")
+    old = base.model_copy(
+        update={
+            "templates": (
+                tpl.model_copy(update={"fields": (*tpl.fields, legacy)}),
+                *base.templates[1:],
+            )
+        }
+    )
+    t = setup_table("single", 1, pack=old)
+    e, g = t.engine, t.game_id
+    ent = t.entities(t.players[0])[0]
+    e.admin_patch(g, [PatchOp(op="add", path=f"/entities/{ent}/sheet/fields/legacy", value=7)])
+    new = base.model_copy(
+        update={
+            "templates": (
+                tpl.model_copy(update={"fields": (*tpl.fields, fresh)}),
+                *base.templates[1:],
+            )
+        }
+    )
+    v = t.packs.save_version(t.pack_id, new)
+    with pytest.raises(NotFound):
+        e.change_rulepack_version(g, 99)
+    out = e.change_rulepack_version(g, v.version)
+    assert out.rulepack_version == v.version
+    fields = e.world_state(g)["entities"][ent]["sheet"]["fields"]  # type: ignore[index]
+    assert "legacy" not in fields and fields["fresh"] == 3  # type: ignore[operator,index]
+    note = [x for x in e.view_for(g, KP) if x.type == "admin_override"][-1]
+    assert note.payload["rulepack_version"] == [1, v.version]
+    # KP 正在裁定时不行
+    t.declare_all()
+    e.close_round(g)
+    with pytest.raises(IllegalState):
+        e.change_rulepack_version(g, 1)

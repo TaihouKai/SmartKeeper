@@ -76,6 +76,8 @@ class ClaimOut(_Out):
 
 class IntentOut(_Out):
     items: list[ItemOut]
+    # 先后：[先做的, 后做的]，后做的等先做的做完再开始。编号："F1" 起是界面上点好的，"1" 起是 items 里的
+    sequence: list[tuple[str, str]] = []
     claims: list[ClaimOut] = []
     unresolved: list[str] = []
     conflict: str = ""  # 补充文字和界面上点的行动矛盾时写原因

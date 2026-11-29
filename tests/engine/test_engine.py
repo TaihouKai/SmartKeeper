@@ -448,6 +448,50 @@ def test_hidden_rolls_are_not_shown_to_the_player() -> None:
     assert [x["total"] for x in shown] == [5]
 
 
+def test_an_attacker_sees_how_well_the_target_responded_but_not_the_numbers() -> None:
+    """攻击被躲开时，攻击者看得到对方应对的结果等级（不然“极难成功却没命中”看不懂），看不到对方掷了多少。"""
+    from smartkeeper.contracts import Event, Visibility
+    from smartkeeper.engine import dicelog
+
+    def ev(seq: int, type_: str, payload: dict[str, object]) -> Event:
+        return Event.model_validate(
+            {
+                "id": seq,
+                "game_id": "g",
+                "round_no": 1,
+                "seq": seq,
+                "type": type_,
+                "actor": "engine",
+                "visibility": Visibility.kp_only(),
+                "payload": payload,
+                "created_at": "2026-01-01T00:00:00Z",
+            }
+        )
+
+    check = {
+        "roll": {"expr": "1d20 + agi", "rolls": [17], "total": 21},
+        "level": 3,
+        "level_name": "极难成功",
+    }
+    dodge = {
+        "roll": {"expr": "1d20 + agi", "rolls": [19], "total": 21},
+        "level": 3,
+        "level_name": "极难成功",
+        "check": "agility",
+    }
+    attempt = [
+        ev(
+            1,
+            "entry_used",
+            {"source": "a", "target": "b", "entry": "sword", "check": check, "hit": None},
+        ),
+        ev(2, "reaction_resolved", {"use_seq": 1, "check": check, "defense": dodge, "hit": False}),
+    ]
+    shown = dicelog.own_rolls(attempt, {1}, {"a": "Ally"}, str)
+    assert shown[0]["hit"] is False and shown[0]["against"] == "极难成功"
+    assert 19 not in shown[0]["rolls"]  # type: ignore[operator]
+
+
 def test_roll_only_while_adjudicating(small: Table) -> None:
     with pytest.raises(IllegalState):
         small.engine.roll(small.game_id, "1d6", "x")

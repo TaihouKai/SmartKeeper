@@ -204,6 +204,7 @@ class EchoItem(BaseModel):
     act_seconds: int
     entry: str | None = None  # 用的是哪个技能（没用技能是 None）
     when: Literal["after", "before", "during"] = "after"  # 出发前做 / 边走边做 / 按顺序
+    after: list[int] = []  # 等这几条（items 里的下标）做完再开始
 
 
 class ActionEcho(BaseModel):
@@ -268,6 +269,7 @@ def echo(
                 act_seconds=it.act_seconds,
                 entry=it.entry,
                 when=it.when,
+                after=list(it.after),
             )
         )
     return ActionEcho(

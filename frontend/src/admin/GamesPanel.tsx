@@ -192,6 +192,47 @@ function Settings({ game, onSaved }: { game: Schemas["Game"]; onSaved: () => voi
   );
 }
 
+/** 这一局用的规则书版本：可以改用同一套规则书的别的版本（例如读档以后用新规则接着玩）。 */
+function RuleVersion({ game, busy, onChanged }: { game: Schemas["Game"]; busy: boolean; onChanged: () => void }) {
+  const { t } = useI18n();
+  const packs = usePoll(() => call(api.GET("/api/admin/rulepacks")), 600_000);
+  const pack = (packs.data ?? []).find((p) => p.pack_id === game.rulepack_id);
+  const [v, setV] = useState(game.rulepack_version);
+  const act = useAction();
+  useEffect(() => {
+    setV(game.rulepack_version);
+  }, [game.rulepack_version]);
+  if (!pack) return null;
+  return (
+    <div className="sk-row pl-rule-version">
+      <label className="sk-inline">
+        {t("games.rule_version")}{" "}
+        <select value={v} onChange={(e) => setV(Number(e.target.value))}>
+          {pack.versions.map((x) => (
+            <option key={x} value={x}>
+              {pack.name} v{x}
+              {x === game.rulepack_version ? t("games.rule_version_now") : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        disabled={v === game.rulepack_version || busy || act.busy}
+        onClick={() =>
+          void act.run(async () => {
+            await call(api.PATCH("/api/admin/games/{game_id}", { params: { path: { game_id: game.id } }, body: { rulepack_version: v } }));
+            onChanged();
+          })
+        }
+      >
+        {t("games.rule_version_use")}
+      </button>
+      <span className="sk-hint">{t("games.rule_version_hint")}</span>
+      <ErrorBox error={act.error} />
+    </div>
+  );
+}
+
 /** “局管理”和“回合”面板。 */
 export function GamesPanel({ selected, onSelect }: { selected: string | null; onSelect: (id: string) => void }) {
   const { t } = useI18n();
@@ -256,6 +297,7 @@ export function GamesPanel({ selected, onSelect }: { selected: string | null; on
           <div className="sk-card">
             <h3>{t("games.lifecycle")}</h3>
             <p>{t(`games.status.${d.game.status}`)} · {d.round ? t("status.round", { round: String(d.round.no) }) + " · " + t(`status.phase.${d.round.status}`) : ""}</p>
+            <RuleVersion game={d.game} busy={d.round?.status === "adjudicating"} onChanged={refresh} />
             {d.game.status === "characters" && (
               <button className="sk-primary" disabled={d.opening?.state === "running"} onClick={() => void act.run(async () => { await call(api.PATCH("/api/admin/games/{game_id}", { params: { path: { game_id: gid } }, body: { action: "start" } })); refresh(); })}>{t("games.start")}</button>
             )}

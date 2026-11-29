@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 from smartkeeper.contracts import (  # noqa: E402
     ENGINE,
     ActionItem,
+    DiceResult,
     Event,
     IntelIn,
     Intent,
@@ -361,6 +362,8 @@ def main() -> int:
         t,
         [
             PatchOp(op="replace", path=f"/entities/{s1}/sheet/fields/klass", value="Assassin"),
+            # 换了职阶生命上限可能变低：生命调到哪个职阶都在范围里的值（前面打成多少取决于掷骰）
+            PatchOp(op="replace", path=f"/entities/{s1}/sheet/fields/hp", value=20),
             PatchOp(
                 op="add",
                 path=f"/entities/{s1}/sheet/preset_fields",
@@ -469,6 +472,34 @@ def main() -> int:
     ok(s0 in space.perceived_by(m0), "自己的御主察觉得到")
     ok(s0 not in space.perceived_by(m1), "别的御主察觉不到")
     patch(t, [PatchOp(op="replace", path=f"/entities/{s0}/sheet/fields/spirit_form", value=False)])
+
+    print("\n14. 人类和英灵对抗难度 +5；英灵对人类至少困难成功")
+    rules, pack = e._rules, e.rulepack(g)  # pyright: ignore[reportPrivateUsage]
+    sheets = {x.template: x.sheet for x in pack.samples}
+
+    def lv(me: str, total: float, them: str | None) -> int:
+        opp = None
+        if them is not None:
+            opp = ("b", them, sheets[them], DiceResult(expr="1d20", rolls=(10,), total=10))
+        res = rules.resolve_check(
+            pack,
+            entity="a",
+            template=me,
+            sheet=sheets[me],
+            check="agility",
+            roll=DiceResult(expr="1d20 + agi", rolls=(19,), total=total),
+            opponent=opp,
+        )
+        return res.level
+
+    # 敏捷 2 的人掷出 19：对人是极难成功，对英灵只算 16（困难成功），英灵的极难成功躲不开
+    ok(lv("master", 21, "master") == 3, "人对人：21 是极难成功")
+    ok(lv("master", 21, "servant") == 2, "人对英灵：21 只算困难成功")
+    ok(lv("master", 21, "squad") == 2, "人对召唤的军势：同样难 5")
+    ok(lv("master", 26, "servant") == 3, "敏捷 6 掷出 20：对英灵还能到极难")
+    ok(lv("master", 21, "familiar") == 2, "打使魔本来就难 5，不叠加")
+    ok(lv("servant", 12, "master") == 2, "英灵对人类至少困难成功")
+    ok(lv("servant", 21, "servant") == 3, "英灵对英灵不受影响")
 
     print(
         "\n结果：",

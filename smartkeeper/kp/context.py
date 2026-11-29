@@ -530,8 +530,8 @@ class Contexts:
             return self.e.ref_for_entity(player_id, eid) or eid
 
         out: list[JsonValue] = []
-        for it in fixed.items:
-            row: dict[str, JsonValue] = {"actor": ref(it.actor)}
+        for n, it in enumerate(fixed.items, start=1):
+            row: dict[str, JsonValue] = {"id": f"F{n}", "actor": ref(it.actor)}
             if it.verb and it.verb != it.entry:
                 row["verb"] = it.verb
             if it.detail:
@@ -641,8 +641,9 @@ class Contexts:
                     targets.update(st.targets)
                     if st.to is not None and st.to.inside:
                         features.add(st.to.inside)
+                    waited = f"先等 {st.wait} 秒 + " if st.wait else ""
                     lines.append(
-                        f"  - 行动条目 {st.item}（移动 {st.move} 秒 + 动作 {st.act} 秒）: "
+                        f"  - 行动条目 {st.item}（{waited}移动 {st.move} 秒 + 动作 {st.act} 秒）: "
                         + player_text(dumps(item), who)
                     )
             for text in sorted(x for x in texts if x):

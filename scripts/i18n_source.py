@@ -1322,6 +1322,7 @@ T: dict[str, tuple[str, str]] = {
     "dice.failure": ("，失败", ", failure"),
     "dice.hit": ("，命中", ", hit"),
     "dice.miss": ("，未命中", ", miss"),
+    "dice.against": ("（对方应对：{result}）", " (their response: {result})"),
     "dice.sep": ("、", ", "),
     "intel.gained": ("关于 @{who}：{facts}", "About @{who}: {facts}"),
     "intel.list_sep": ("；", "; "),
@@ -1457,6 +1458,7 @@ T: dict[str, tuple[str, str]] = {
     "kp.estimate": ("预计耗时 {total}", "Estimated time {total}"),
     "plan.when.before": ("出发前做", "before setting off"),
     "plan.when.during": ("边走边做", "while on the way"),
+    "plan.waits_for": ("等「{what}」做完再开始", "Starts after “{what}” is done"),
     "kp.item_time": ("移动 {move} + 动作 {act}", "travel {move} + action {act}"),
     "kp.confirm_hint": ("确认之后耗时不能再改。", "Once confirmed, the time can't be changed."),
     "kp.insert_mention": ("插入 @……", "Insert @…"),
@@ -1619,6 +1621,10 @@ T: dict[str, tuple[str, str]] = {
         "The last opening attempt failed (reason below); you can press start again.",
     ),
     "codes.game.opening_running": ("开场正在进行，请稍候", "The opening is already being written"),
+    "codes.action.bad_order": (
+        "行动的先后写错了（指向不存在的条目或自己）",
+        "The order between actions points to a missing step or to itself",
+    ),
     "codes.game.round_in_progress": (
         "KP 正在裁定这一轮，请等裁定完",
         "The keeper is resolving this round; wait until it's done",
@@ -1668,6 +1674,13 @@ T: dict[str, tuple[str, str]] = {
     ),
     "games.delete_yes": ("确定，删除", "Yes, delete"),
     "games.cancel": ("取消", "Cancel"),
+    "games.rule_version": ("规则书版本", "Rule book version"),
+    "games.rule_version_now": ("（当前）", " (current)"),
+    "games.rule_version_use": ("改用这一版", "Switch to this version"),
+    "games.rule_version_hint": (
+        "角色卡会按新版整理（删掉新版没有的字段，补上新字段的初值）；读档会回到存档时的版本，读完再改。",
+        "Sheets are tidied for that version (removed fields dropped, new ones filled). Loading a save brings back the save's version; switch again afterwards.",
+    ),
     "games.from_save": ("从存档开始（可选）", "Start from a save (optional)"),
     "games.from_save_hint": (
         "规则版本和地图用存档时的（v{v}、{map}），上面选的不算",

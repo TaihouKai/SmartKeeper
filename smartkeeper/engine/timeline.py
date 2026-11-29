@@ -340,6 +340,58 @@ def _moves(space: Space, items: Sequence[ActionItem]) -> list[_Move]:
     ]
 
 
+def schedule(
+    items: Sequence[ActionItem], order: Sequence[int], moves: Sequence[int], acts: Mapping[int, int]
+) -> tuple[list[int], dict[int, int]]:
+    """排先后：同一个角色按 order 依次做；写了 after 的等那几条做完再开始（可以是别的角色的）。
+    返回实际的执行顺序和每一条开始前要在原地等几秒。after 指向自己、越界或者绕成圈的不算。"""
+    n = len(items)
+    pos = {k: i for i, k in enumerate(order)}
+    prev: dict[int, int] = {}
+    last: dict[str, int] = {}
+    for k in order:
+        if items[k].actor in last:
+            prev[k] = last[items[k].actor]
+        last[items[k].actor] = k
+    deps: dict[int, list[int]] = {k: [prev[k]] if k in prev else [] for k in order}
+    for k in order:
+        for j in items[k].after:
+            if 0 <= j < n and j != k and not _reaches(deps, j, k):
+                deps[k].append(j)
+    # 拓扑排序：能开始的里面按原来的顺序先排
+    done: list[int] = []
+    left = sorted(order, key=lambda k: pos[k])
+    while left:
+        k = next((x for x in left if all(d in done for d in deps[x])), left[0])
+        done.append(k)
+        left.remove(k)
+    ready: dict[str, int] = {}
+    end: dict[int, int] = {}
+    waits: dict[int, int] = {}
+    for k in done:
+        actor = items[k].actor
+        start = max([ready.get(actor, 0), *(end[d] for d in deps[k] if d in end)])
+        waits[k] = start - ready.get(actor, 0)
+        end[k] = start + moves[k] + acts[k]
+        ready[actor] = end[k]
+    return done, waits
+
+
+def _reaches(deps: Mapping[int, list[int]], a: int, b: int) -> bool:
+    """a 是不是（直接或间接）要等 b：再让 b 等 a 就绕成圈了。"""
+    seen: set[int] = set()
+    stack = [a]
+    while stack:
+        x = stack.pop()
+        if x == b:
+            return True
+        if x in seen:
+            continue
+        seen.add(x)
+        stack += deps.get(x, [])
+    return False
+
+
 def plan_items(space: Space, items: Sequence[ActionItem]) -> list[ActionItem]:
     """给每个带目的地的条目算出移动耗时（一起走的取组里最慢的）。"""
     return [
@@ -356,6 +408,7 @@ def build_activities(
     order = arrange(items)
     moved = _moves(space, items)
     acts = _effective_act(items, order, [m for _, m, _, _, _ in moved])
+    order, waits = schedule(items, order, [m for _, m, _, _, _ in moved], acts)
     for k in order:
         it = items[k]
         start, move, fly, path, fracs = moved[k]
@@ -369,6 +422,7 @@ def build_activities(
                 to=it.destination,
                 path=path if it.destination is not None else (),
                 path_t=fracs if it.destination is not None else (),
+                wait=waits[k],
                 move=move,
                 act=acts[k],
                 fly=fly,
@@ -378,7 +432,10 @@ def build_activities(
         )
     return {
         eid: Activity(
-            player=player, start=now, end=now + sum(s.move + s.act for s in ss), steps=tuple(ss)
+            player=player,
+            start=now,
+            end=now + sum(s.wait + s.move + s.act for s in ss),
+            steps=tuple(ss),
         )
         for eid, ss in steps.items()
     }
@@ -389,9 +446,10 @@ def total_seconds(space: Space, items: Sequence[ActionItem]) -> int:
     order = arrange(items)
     moved = _moves(space, items)
     acts = _effective_act(items, order, [m for _, m, _, _, _ in moved])
+    order, waits = schedule(items, order, [m for _, m, _, _, _ in moved], acts)
     per: dict[str, int] = {}
     for k in order:
-        per[items[k].actor] = per.get(items[k].actor, 0) + moved[k][1] + acts[k]
+        per[items[k].actor] = per.get(items[k].actor, 0) + waits[k] + moved[k][1] + acts[k]
     return max(per.values(), default=0)
 
 
@@ -427,6 +485,7 @@ def waypoints(act: Activity, here: Location | None) -> list[Waypoint]:
     if loc is not None:
         out.append((clock, loc, True))
     for s in act.steps:
+        clock += s.wait  # 在原地等（位置不变，下一段从这里接着算）
         if s.to is not None and s.start is not None:
             pts = polyline(s)
             lens = [0.0]
@@ -512,6 +571,7 @@ def travel_left(act: Activity, t: int) -> tuple[float, int] | None:
     meters = 0.0
     seconds = 0
     for s in act.steps:
+        clock += s.wait
         if s.to is not None and s.start is not None and s.move > 0:
             done = min(1.0, max(0.0, (t - clock) / s.move))
             if done < 1.0:
