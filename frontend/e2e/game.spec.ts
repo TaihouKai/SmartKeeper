@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -10,11 +10,21 @@ async function shot(page: Page, name: string) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
 }
 
+let adminCtx: Promise<BrowserContext> | null = null;
+
+/** 管理员的会话：整个文件只登录一次（管理员登录每分钟限 5 次，每次都登录会撞上限）。 */
+function admin(browser: Browser): Promise<BrowserContext> {
+  adminCtx ??= (async () => {
+    const ctx = await browser.newContext();
+    expect((await ctx.request.post(`${SERVER}/api/admin/login`, { data: { password: PASSWORD } })).ok()).toBeTruthy();
+    return ctx;
+  })();
+  return adminCtx;
+}
+
 /** 管理员只做准备工作（导入规则包、建局、发邀请、开局），之后不再介入。 */
 async function setup(browser: Browser, players: number): Promise<{ gameId: string; invites: string[] }> {
-  const ctx = await browser.newContext();
-  const req = ctx.request;
-  expect((await req.post(`${SERVER}/api/admin/login`, { data: { password: PASSWORD } })).ok()).toBeTruthy();
+  const req = (await admin(browser)).request;
   const text = readFileSync(fileURLToPath(new URL("../../tests/fixtures/rulepack_single.json", import.meta.url)), "utf-8");
   const v = await (await req.post(`${SERVER}/api/admin/rulepacks/import`, { data: { text } })).json();
   const g = await (
@@ -34,8 +44,7 @@ async function setup(browser: Browser, players: number): Promise<{ gameId: strin
 }
 
 async function startGame(browser: Browser, gameId: string) {
-  const ctx = await browser.newContext();
-  await ctx.request.post(`${SERVER}/api/admin/login`, { data: { password: PASSWORD } });
+  const ctx = await admin(browser);
   const r = await ctx.request.patch(`${SERVER}/api/admin/games/${gameId}`, { data: { action: "start" } });
   expect(r.ok(), await r.text()).toBeTruthy();
 }
@@ -43,9 +52,7 @@ async function startGame(browser: Browser, gameId: string) {
 /** 管理员手动修改：把各玩家的第一个实体放到指定坐标（米）。 */
 /** 把玩家的第一个角色挪到 [x, y]，或者 [x, y, 高度, 所在建筑]（例如楼顶）。 */
 async function placePlayers(browser: Browser, gameId: string, where: Record<string, [number, number] | [number, number, number, string]>) {
-  const ctx = await browser.newContext();
-  const req = ctx.request;
-  await req.post(`${SERVER}/api/admin/login`, { data: { password: PASSWORD } });
+  const req = (await admin(browser)).request;
   const detail = await (await req.get(`${SERVER}/api/admin/games/${gameId}`)).json();
   const state = await (await req.get(`${SERVER}/api/admin/games/${gameId}/state`)).json();
   const ops: unknown[] = [];
@@ -58,7 +65,6 @@ async function placePlayers(browser: Browser, gameId: string, where: Record<stri
   }
   const r = await req.patch(`${SERVER}/api/admin/games/${gameId}/state`, { data: { ops, note: "e2e" } });
   expect(r.ok(), await r.text()).toBeTruthy();
-  await ctx.close();
 }
 
 async function createCharacter(page: Page, i: number) {
@@ -243,6 +249,8 @@ test("three players create characters and play two rounds without the console", 
   }
   // 身边是玩家 2 和卖花老人（NPC），代号看不出谁是谁：都提一次。对着 NPC 的提议一直挂着，没人回应
   const near = a.locator(".pl-people li", { has: a.getByRole("button", { name: "Talk", exact: true }) });
+  // 刷新以后场景是异步加载的：先等身边的人出现再数，不然可能数到 0、一个提议也没发
+  await expect(near.first()).toBeVisible({ timeout: 15_000 });
   for (let i = 0; i < (await near.count()); i++) {
     await near.nth(i).getByRole("button", { name: "Propose alliance" }).click();
     await a.waitForTimeout(300);
