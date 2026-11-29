@@ -6,10 +6,10 @@ export type PanelEntity = { ref: string; name: string; sight: number; presence: 
 export type Shown = Record<string, { sight?: boolean; presence?: boolean }>;
 type Channel = "sight" | "presence";
 
-const HELP = ["person", "pin", "landmark", "place", "route", "sight", "sphere"] as const;
+const HELP = ["person", "pin", "snap", "landmark", "place", "route", "sight", "sphere"] as const;
 
-/** 叠在地图左下角的操作面板：每个自己的角色两个开关（视觉、气息的感知范围），一个“?”按钮看操作说明。 */
-export function MapPanel({ entities, shown, onToggle }: { entities: PanelEntity[]; shown: Shown; onToggle: (ref: string, ch: Channel) => void }) {
+/** 叠在地图左下角的操作面板：每个自己的角色两个开关（视觉、气息的感知范围），一个“吸附到路”开关，一个“?”按钮看操作说明。 */
+export function MapPanel({ entities, shown, onToggle, snap, onSnap }: { entities: PanelEntity[]; shown: Shown; onToggle: (ref: string, ch: Channel) => void; snap: boolean; onSnap: () => void }) {
   const { t } = useI18n();
   const [help, setHelp] = useState(false);
   const [open, setOpen] = useState(true);
@@ -43,9 +43,9 @@ export function MapPanel({ entities, shown, onToggle }: { entities: PanelEntity[
                   const on = Boolean(shown[e.ref]?.[ch]) && r > 0;
                   return (
                     <td key={ch}>
-                      <label className={`pl-switch pl-switch-${ch}`} title={r > 0 ? t("map.panel.range", { m: String(Math.round(r)) }) : t("map.panel.none")}>
+                      <label className={`sk-toggle sk-toggle-${ch}`} title={r > 0 ? t("map.panel.range", { m: String(Math.round(r)) }) : t("map.panel.none")}>
                         <input type="checkbox" role="switch" checked={on} disabled={r <= 0} onChange={() => onToggle(e.ref, ch)} />
-                        <span className="pl-switch-track" />
+                        <span className="sk-toggle-track" />
                       </label>
                     </td>
                   );
@@ -54,6 +54,15 @@ export function MapPanel({ entities, shown, onToggle }: { entities: PanelEntity[
             ))}
           </tbody>
         </table>
+      )}
+      {open && (
+        <label className="pl-mp-snap" title={t("map.panel.snap_hint")}>
+          <span>{t("map.panel.snap")}</span>
+          <span className="sk-toggle sk-toggle-snap">
+            <input type="checkbox" role="switch" checked={snap} onChange={onSnap} />
+            <span className="sk-toggle-track" />
+          </span>
+        </label>
       )}
       {help && (
         <dl className="pl-mp-help-list">

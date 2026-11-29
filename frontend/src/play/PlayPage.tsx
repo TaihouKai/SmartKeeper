@@ -465,6 +465,23 @@ export function PlayPage() {
   // 地图上显示哪些角色的哪种感知范围（操作面板上的开关）
   const [shown, setShown] = useState<Shown>({});
   const toggleSphere = (ref: string, ch: "sight" | "presence") => setShown((x) => ({ ...x, [ref]: { ...x[ref], [ch]: !x[ref]?.[ch] } }));
+  // 点地图吸附到路：每个浏览器记住自己的选择（存不了就每次默认关）
+  const [snap, setSnap] = useState(() => {
+    try {
+      return localStorage.getItem("sk.map.snap") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleSnap = () =>
+    setSnap((v) => {
+      try {
+        localStorage.setItem("sk.map.snap", v ? "0" : "1");
+      } catch {
+        // 存不了：这次照样切换
+      }
+      return !v;
+    });
   // 气息不受墙挡：以角色为球心的圆罩
   const spheres = useMemo<SphereView[]>(
     () =>
@@ -575,7 +592,11 @@ export function PlayPage() {
   // 设为目的地：给选中的角色加一条移动（可以勾选和谁一起走）
   const spotOf = (p: Picked, z: number) => {
     const f = p.feature;
-    return f ? { feature: f.id, z: f.kind === "building" ? z : null } : { point: { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, z } };
+    // 楼（进楼、上楼顶）和地标（一个点）按地物去；路、公园、水面这种一长条、一大片的，去点的那一点
+    // （按地物去的话会去它的“代表点”，例如路的一头，和点的地方差得很远）
+    if (f && f.kind === "building") return { feature: f.id, z };
+    if (f && f.kind === "landmark") return { feature: f.id, z: null };
+    return { point: { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, z } };
   };
   // 设为目的地：之前点过“经过这里”的必经点一起用上
   const useDestination = (label: string, z: number, altitude?: number) => {
@@ -625,8 +646,8 @@ export function PlayPage() {
         <section className="pl-left">
           <div className="pl-map">
             {map.data && scene.data ? (
-              <MapView map={map.data} markers={markers} changes={scene.data.map_changes} onPick={onPick} height="100%" pin={picked ? { lon: picked.lon, lat: picked.lat } : null} places={placeViews} focus={focus} routes={routes} spheres={spheres} sightAreas={sightAreas}>
-                <MapPanel entities={panelEntities} shown={shown} onToggle={toggleSphere} />
+              <MapView map={map.data} markers={markers} changes={scene.data.map_changes} onPick={onPick} height="100%" pin={picked ? { lon: picked.lon, lat: picked.lat } : null} places={placeViews} focus={focus} routes={routes} spheres={spheres} sightAreas={sightAreas} snap={snap}>
+                <MapPanel entities={panelEntities} shown={shown} onToggle={toggleSphere} snap={snap} onSnap={toggleSnap} />
               </MapView>
             ) : (
               <p className="sk-hint">{t("common.loading")}</p>

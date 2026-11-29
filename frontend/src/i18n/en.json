@@ -1340,6 +1340,8 @@
       "route_do": "Routes: solid is under way, dashed is planned",
       "sight": "Teal volume",
       "sight_do": "Space in sight: hollow where buildings block it, wider higher up; indoors only that floor",
+      "snap": "Grey ghost pin",
+      "snap_do": "Where a tap will land; a building lights up instead",
       "sphere": "Purple dome",
       "sphere_do": "Presence range; walls don't block it"
     },
@@ -1358,7 +1360,9 @@
       "presence": "Presence",
       "range": "{m} m radius",
       "sight": "Sight",
-      "title": "Perception"
+      "snap": "Snap taps to roads",
+      "snap_hint": "When on, a tap near a road lands on the nearest spot of that road",
+      "title": "Map"
     },
     "route_end": "Destination",
     "route_via": "Via point {n}"

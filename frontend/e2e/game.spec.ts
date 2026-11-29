@@ -179,7 +179,7 @@ test("three players create characters and play two rounds without the console", 
     const p0 = pages[0]!;
     const panel = p0.locator(".pl-map-panel");
     await expect(panel).toBeVisible();
-    const sw = panel.locator(".pl-switch-sight input").first();
+    const sw = panel.locator(".sk-toggle-sight input").first();
     // 视觉要有视线：打开开关时向服务器要按楼和楼层算好的看得到的地面
     const view = p0.waitForResponse((r) => r.url().includes("/api/viewshed") && r.ok());
     await sw.check();
@@ -242,6 +242,71 @@ test("three players create characters and play two rounds without the console", 
     await a.locator(".pl-plan-item").first().getByRole("button", { name: "Remove" }).click();
     await expect(a.locator(".pl-plan-item")).toHaveCount(0);
   }
+  // 吸附到路：打开后鼠标停在路旁边，先显示虚化的图钉（落在路上）；点下去图钉就在那里，
+  // 设为目的地发的是这一点，不是整条路（整条路会被换成路的一头，和点的地方差很远）
+  {
+    await a.locator(".pl-mp-snap input").check();
+    await a.locator(".maplibregl-canvas").scrollIntoViewIfNeeded();
+    // 拉近到街道的尺度（路在画面上只有几像素宽，正是容易点歪的时候）
+    await a.locator(".sk-map-canvas").evaluate((el) => {
+      const m = (el as HTMLElement & { skMap?: { getCenter: () => unknown; jumpTo: (o: unknown) => void } }).skMap!;
+      m.jumpTo({ center: m.getCenter(), zoom: 18, pitch: 50 });
+    });
+    await a.waitForTimeout(1500);
+    const box = (await a.locator(".maplibregl-canvas").boundingBox())!;
+    // 画面中间一带找一处路，鼠标放到它旁边 12 像素
+    const spot = await a.locator(".sk-map-canvas").evaluate((el) => {
+      type M = { querySourceFeatures: (id: string, o: unknown) => { geometry: { type: string; coordinates: number[][] } }[]; project: (ll: number[]) => { x: number; y: number }; getCanvas: () => HTMLCanvasElement };
+      const m = (el as HTMLElement & { skMap?: M }).skMap!;
+      const c = m.getCanvas();
+      const w = c.clientWidth;
+      const h = c.clientHeight;
+      for (const f of m.querySourceFeatures("features", { filter: ["==", ["get", "kind"], "road"] })) {
+        if (f.geometry.type !== "LineString") continue;
+        const cs = f.geometry.coordinates;
+        for (let i = 1; i < cs.length; i++) {
+          const a = m.project(cs[i - 1]!);
+          const b = m.project(cs[i]!);
+          const len = Math.hypot(b.x - a.x, b.y - a.y);
+          // 两头都在画面附近（伸到相机背后的段换成屏幕坐标是乱的），沿着这段找一个落在画面中间一带的点
+          const near = (q: { x: number; y: number }) => q.x > -w && q.x < 2 * w && q.y > -h && q.y < 2 * h;
+          if (len < 20 || !near(a) || !near(b)) continue;
+          for (let k = 1; k < 10; k++) {
+            const x = a.x + ((b.x - a.x) * k) / 10;
+            const y = a.y + ((b.y - a.y) * k) / 10;
+            const sx = x - ((b.y - a.y) / len) * 12;
+            const sy = y + ((b.x - a.x) / len) * 12;
+            // 鼠标那一点上面不能盖着名牌、地点名字（那里点了是选人、选地点）
+            const r = c.getBoundingClientRect();
+            const clear = document.elementFromPoint(r.left + sx, r.top + sy) === c;
+            if (clear && x > w * 0.3 && x < w * 0.7 && y > h * 0.35 && y < h * 0.75) return { x: sx, y: sy };
+          }
+        }
+      }
+      return null;
+    });
+    expect(spot).not.toBeNull();
+    await a.mouse.move(box.x + spot!.x, box.y + spot!.y);
+    const ghost = a.locator(".sk-pin-ghost");
+    await expect(ghost).toBeVisible();
+    const g = (await ghost.boundingBox())!;
+    if (SHOTS) await a.locator(".sk-map").screenshot({ path: `${SHOTS}/play-snap-ghost.png` });
+    await a.mouse.click(box.x + spot!.x, box.y + spot!.y);
+    const pin = a.locator(".sk-pin:not(.sk-pin-ghost)");
+    await expect(pin).toBeVisible();
+    const p = (await pin.boundingBox())!;
+    expect(Math.abs(p.x - g.x) + Math.abs(p.y - g.y)).toBeLessThan(2); // 看到的就是点下去的
+    await expect(a.locator(".pl-pick-head")).toContainText("Road");
+    const route = a.waitForRequest((r) => r.url().endsWith("/api/route"));
+    await a.getByRole("button", { name: "Use as destination" }).click();
+    const sent = JSON.stringify((await route).postDataJSON());
+    expect(sent).toContain('"point"');
+    expect(sent).not.toContain('"feature"');
+    if (SHOTS) await a.locator(".sk-map").screenshot({ path: `${SHOTS}/play-snap-route.png` });
+    await a.locator(".pl-plan-item").first().getByRole("button", { name: "Remove" }).click();
+    await expect(a.locator(".pl-plan-item")).toHaveCount(0);
+    await a.locator(".pl-mp-snap input").uncheck();
+  }
   // 结盟：玩家 1 和玩家 2 站到一起（远离 NPC），1 提议，2 同意，双方都显示盟友
   await placePlayers(browser, gameId, { Player1: [20, -34], Player2: [22, -34], Player3: [-90, -90] });
   for (const p of [pages[0]!, pages[1]!]) {
@@ -274,12 +339,12 @@ test("three players create characters and play two rounds without the console", 
   await a.setViewportSize({ width: 1400, height: 900 });
   await a.reload();
   const roofView = a.waitForResponse((r) => r.url().includes("/api/viewshed") && r.ok(), { timeout: 60_000 });
-  await a.locator(".pl-map-panel .pl-switch-sight input").first().check();
+  await a.locator(".pl-map-panel .sk-toggle-sight input").first().check();
   const rv = (await (await roofView).json()) as { slabs: { base: number; top: number }[] };
   expect(rv.slabs.some((x) => x.top <= 229.71)).toBeTruthy(); // 楼顶以下的层
   expect(rv.slabs.some((x) => x.base >= 229.71)).toBeTruthy(); // 楼顶以上的层
   // 反复开关：每次地图上都要跟着变（以前图层还在后台处理时更新会丢，第二次以后就开不了）
-  const sw = a.locator(".pl-map-panel .pl-switch-sight input").first();
+  const sw = a.locator(".pl-map-panel .sk-toggle-sight input").first();
   const drawn = () =>
     a.locator(".sk-map-canvas").evaluate(
       (el) => (el as HTMLElement & { skMap?: { querySourceFeatures: (id: string) => unknown[] } }).skMap?.querySourceFeatures("sight-area").length ?? -1,

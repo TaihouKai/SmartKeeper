@@ -1223,7 +1223,12 @@ T: dict[str, tuple[str, str]] = {
     "play.tab.kp": ("KP", "Keeper"),
     "play.tab.chat": ("闲聊", "Chat"),
     "play.tab.sheet": ("角色卡", "Sheet"),
-    "map.panel.title": ("感知范围", "Perception"),
+    "map.panel.title": ("地图", "Map"),
+    "map.panel.snap": ("点地图吸附到路", "Snap taps to roads"),
+    "map.panel.snap_hint": (
+        "开着时，点在路附近就算点在路上最近的地方，不会点歪",
+        "When on, a tap near a road lands on the nearest spot of that road",
+    ),
     "map.panel.help": ("地图怎么用", "How to use the map"),
     "map.panel.sight": ("视觉", "Sight"),
     "map.panel.presence": ("气息", "Presence"),
@@ -1235,6 +1240,11 @@ T: dict[str, tuple[str, str]] = {
     "map.help.pin_do": (
         "插图钉：是哪里、走过去多久、设为目的地",
         "Drop a pin: what it is, how long to get there, go there",
+    ),
+    "map.help.snap": ("灰色虚影", "Grey ghost pin"),
+    "map.help.snap_do": (
+        "点下去会落在这里；建筑会先高亮",
+        "Where a tap will land; a building lights up instead",
     ),
     "map.help.landmark": ("棕色圆点", "Brown dots"),
     "map.help.landmark_do": (

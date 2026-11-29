@@ -51,6 +51,16 @@
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
   margin-bottom: 6px;
 }
+/* 点之前预先显示点下去会落在哪里：虚化的图钉，不挡鼠标 */
+.sk-pin-ghost {
+  opacity: 0.45;
+  background: #8a8a8a;
+  box-shadow: none;
+  pointer-events: none;
+}
+.sk-map-tip {
+  pointer-events: none;
+}
 .sk-map-tip .maplibregl-popup-content {
   padding: 3px 8px;
   font: 12px/1.3 system-ui, sans-serif;

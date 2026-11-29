@@ -3,6 +3,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useI18n } from "../i18n";
 import { applyChanges, circle, sphereSlices } from "./layers";
+import { nearestRoad, roadSegments } from "./snap";
 import type { DisplayMap, FeatureKind, MapChangeView, MarkerView, Pick, PlaceView, RouteView, SightArea, SphereView } from "./types";
 import "./map.css";
 
@@ -25,9 +26,13 @@ export interface MapViewProps {
   spheres?: SphereView[];
   /** 视觉看得到的空间（按视线算好的，一层层）：半透明的立体 */
   sightAreas?: SightArea[];
+  /** 吸附到路：点在路附近（屏幕上 SNAP_PX 像素以内）就算点在路上离得最近的那一点 */
+  snap?: boolean;
   /** 叠在地图上的东西（例如操作面板） */
   children?: ReactNode;
 }
+
+const SNAP_PX = 28;
 
 const COLORS = {
   background: "#ebe7df",
@@ -55,7 +60,7 @@ function liftOffset(m: maplibregl.Map, lon: number, lat: number, z: number): [nu
   return [up.x - ground.x, up.y - ground.y];
 }
 
-export function MapView({ map, markers, changes, onPick, selected, height = "60vh", pin = null, places = [], focus = null, routes = [], spheres = [], sightAreas = [], children }: MapViewProps) {
+export function MapView({ map, markers, changes, onPick, selected, height = "60vh", pin = null, places = [], focus = null, routes = [], spheres = [], sightAreas = [], snap = false, children }: MapViewProps) {
   const { t } = useI18n();
   const container = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -71,6 +76,11 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
   const markerRefs = useRef<maplibregl.Marker[]>([]);
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
+  const snapRef = useRef(snap);
+  snapRef.current = snap;
+  const roads = useMemo(() => roadSegments(map), [map]);
+  const roadsRef = useRef(roads);
+  roadsRef.current = roads;
   // 地物 id -> 起了名字的地点的名字（鼠标提示用；地图只建一次，所以经 ref 读最新的）
   const placeNames = useRef(new Map<string, string>());
   placeNames.current = new Map(places.filter((p) => p.feature).map((p) => [p.feature!, p.name]));
@@ -152,6 +162,8 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
             "case",
             ["boolean", ["feature-state", "selected"], false],
             "#e0a800",
+            ["boolean", ["feature-state", "hover"], false],
+            "#e3d3a6",
             ["get", "destroyed"],
             COLORS.buildingDestroyed,
             COLORS.building,
@@ -215,41 +227,73 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       pendingRef.current = [];
       queued.forEach((fn) => fn());
     });
-    m.on("click", (ev) => {
-      const hits = m.queryRenderedFeatures(ev.point, { layers: ["landmark", "building", "park", "water", "road"] });
-      const top = hits[0];
-      const cb = pickRef.current;
-      if (!cb) return;
-      if (top && top.properties) {
-        const p = top.properties as Record<string, unknown>;
-        cb({
-          kind: "feature",
-          id: String(p.id),
-          name: typeof p.name === "string" ? p.name : "",
-          featureKind: String(p.kind) as FeatureKind,
-          height: Number(p.height),
-          lon: ev.lngLat.lng,
-          lat: ev.lngLat.lat,
-        });
-      } else {
-        cb({ kind: "point", lon: ev.lngLat.lng, lat: ev.lngLat.lat });
+    // 点这里会选中什么：吸附开着且附近有路时是路上最近的一点，否则是点到的地物或空地。
+    // 点之前鼠标停在哪里就预先显示同一个结果（虚化的图钉；点到建筑时建筑高亮），点下去和看到的一样
+    const resolve = (pt: maplibregl.Point, at: maplibregl.LngLat): Extract<Pick, { kind: "feature" | "point" }> => {
+      if (snapRef.current) {
+        const d = SNAP_PX * 2;
+        const corners = ([
+          [-d, -d],
+          [d, -d],
+          [-d, d],
+          [d, d],
+        ] as const).map(([dx, dy]) => m.unproject([pt.x + dx, pt.y + dy]));
+        const box: [number, number, number, number] = [Math.min(...corners.map((c) => c.lng)), Math.min(...corners.map((c) => c.lat)), Math.max(...corners.map((c) => c.lng)), Math.max(...corners.map((c) => c.lat))];
+        const hit = nearestRoad(roadsRef.current, (ll) => m.project(ll), pt, SNAP_PX, box);
+        if (hit) {
+          const ll = m.unproject([hit.x, hit.y]);
+          return { kind: "feature", id: hit.seg.id, name: hit.seg.name, featureKind: "road", height: 0, lon: ll.lng, lat: ll.lat };
+        }
       }
+      const p = m.queryRenderedFeatures(pt, { layers: ["landmark", "building", "park", "water", "road"] })[0]?.properties as Record<string, unknown> | undefined;
+      if (p) return { kind: "feature", id: String(p.id), name: typeof p.name === "string" ? p.name : "", featureKind: String(p.kind) as FeatureKind, height: Number(p.height), lon: at.lng, lat: at.lat };
+      return { kind: "point", lon: at.lng, lat: at.lat };
+    };
+    m.on("click", (ev) => {
+      pickRef.current?.(resolve(ev.point, ev.lngLat));
     });
-    // 鼠标移到有名字的地点、建筑上：显示名字
-    const tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8, className: "sk-map-tip" });
-    for (const layer of ["landmark", "building"]) {
-      m.on("mousemove", layer, (ev) => {
-        const props = ev.features?.[0]?.properties;
-        const name = placeNames.current.get(String(props?.id)) ?? props?.name;
-        m.getCanvas().style.cursor = "pointer";
-        if (typeof name === "string" && name) tip.setLngLat(ev.lngLat).setText(name).addTo(m);
+    // 鼠标停着的时候：点下去会落在哪里（虚化的图钉；会选中建筑时是建筑高亮），选中的东西有名字就在旁边写出来
+    const ghostEl = document.createElement("div");
+    ghostEl.className = "sk-pin sk-pin-ghost";
+    const ghost = new maplibregl.Marker({ element: ghostEl, anchor: "bottom" }).setLngLat([0, 0]);
+    // 名字写在鼠标的右上方，不挡住虚化的图钉（图钉在鼠标处或下方不远的路上）
+    const tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, anchor: "bottom-left", offset: [14, -14], className: "sk-map-tip" });
+    let hovered: string | null = null;
+    const hover = (id: string | null) => {
+      if (id === hovered) return;
+      if (hovered !== null && m.getSource("features")) m.setFeatureState({ source: "features", id: hovered }, { hover: false });
+      hovered = id;
+      if (id !== null && m.getSource("features")) m.setFeatureState({ source: "features", id }, { hover: true });
+    };
+    const hideGhost = () => {
+      ghost.remove();
+      tip.remove();
+      hover(null);
+      m.getCanvas().style.cursor = "";
+    };
+    let frame = 0;
+    m.on("mousemove", (ev) => {
+      cancelAnimationFrame(frame);
+      // 鼠标在人物名牌、地点名字上（点了是选那个人、那个地点）或者正在拖动地图：不显示
+      if (ev.originalEvent.target !== m.getCanvas() || m.isMoving() || !readyRef.current) return hideGhost();
+      const { point, lngLat } = ev;
+      frame = requestAnimationFrame(() => {
+        const r = resolve(point, lngLat);
+        const building = r.kind === "feature" && r.featureKind === "building";
+        if (building) ghost.remove();
+        else ghost.setLngLat([r.lon, r.lat]).addTo(m);
+        hover(building ? r.id : null);
+        const name = r.kind === "feature" ? (placeNames.current.get(r.id) ?? r.name) : "";
+        if (name) tip.setLngLat(lngLat).setText(name).addTo(m);
         else tip.remove();
+        m.getCanvas().style.cursor = r.kind === "feature" ? "pointer" : "";
       });
-      m.on("mouseleave", layer, () => {
-        m.getCanvas().style.cursor = "";
-        tip.remove();
-      });
-    }
+    });
+    m.getCanvas().addEventListener("mouseleave", () => {
+      cancelAnimationFrame(frame);
+      hideGhost();
+    });
+    m.on("movestart", hideGhost);
     mapRef.current = m;
     // 端到端测试、调试时从画布元素上拿到地图（例如把相机对准某处截图）
     (container.current as HTMLDivElement & { skMap?: maplibregl.Map }).skMap = m;
