@@ -1536,6 +1536,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rides/alight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Alight */
+        post: operations["alight_api_rides_alight_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rides/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer Ride */
+        post: operations["answer_ride_api_rides_answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rides/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Board
+         * @description 驾驶者带人上车：自己的角色当场上来，盟友的角色等他那边点同意。
+         */
+        post: operations["board_api_rides_board_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/route": {
         parameters: {
             query?: never;
@@ -1753,6 +1807,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vehicles/drive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Drive */
+        post: operations["drive_api_vehicles_drive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vehicles/park": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Park */
+        post: operations["park_api_vehicles_park_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/viewshed": {
         parameters: {
             query?: never;
@@ -1841,6 +1929,11 @@ export interface components {
             /** Enabled */
             enabled: boolean;
         };
+        /** AlightIn */
+        AlightIn: {
+            /** Passenger */
+            passenger: string;
+        };
         /** AllianceIn */
         AllianceIn: {
             /** Ref */
@@ -1881,6 +1974,13 @@ export interface components {
         AnswerIn: {
             /** Accept */
             accept: boolean;
+        };
+        /** BoardIn */
+        BoardIn: {
+            /** Driver */
+            driver: string;
+            /** Passenger */
+            passenger: string;
         };
         /** BookOut */
         BookOut: {
@@ -2359,6 +2459,13 @@ export interface components {
             sheets?: components["schemas"]["JsonValue"];
             /** Updated At */
             updated_at?: string | null;
+        };
+        /** DriveIn */
+        DriveIn: {
+            /** Entity */
+            entity: string;
+            /** Vehicle */
+            vehicle: string;
         };
         /** EchoItem */
         EchoItem: {
@@ -3597,6 +3704,16 @@ export interface components {
         /** OwnOut */
         OwnOut: {
             /**
+             * Boardable
+             * @default []
+             */
+            boardable: string[];
+            /**
+             * Drivable
+             * @default []
+             */
+            drivable: string[];
+            /**
              * Fly Ceiling
              * @default 0
              */
@@ -3620,6 +3737,10 @@ export interface components {
             presence_radius: number;
             /** Ref */
             ref: string;
+            /** Ride Offer */
+            ride_offer?: string | null;
+            /** Riding */
+            riding?: string | null;
             /**
              * Route
              * @default []
@@ -3630,6 +3751,7 @@ export interface components {
              * @default 0
              */
             sight_radius: number;
+            vehicle?: components["schemas"]["RideView"] | null;
         };
         /** PackIn */
         PackIn: {
@@ -3767,6 +3889,11 @@ export interface components {
             script: string;
             /** Spends */
             spends?: string | null;
+        };
+        /** ParkIn */
+        ParkIn: {
+            /** Entity */
+            entity: string;
         };
         /** PatchGameIn */
         PatchGameIn: {
@@ -4078,6 +4205,37 @@ export interface components {
              */
             params: components["schemas"]["ReactionParam"][];
         };
+        /** RideAnswerIn */
+        RideAnswerIn: {
+            /** Accept */
+            accept: boolean;
+            /** Passenger */
+            passenger: string;
+        };
+        /**
+         * RideView
+         * @description 一个角色此刻在开的交通工具：哪一辆（自带的坐骑是 None）、哪一种、几个座、谁坐着、请了谁还没回。
+         */
+        RideView: {
+            /** Id */
+            id: string | null;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /**
+             * Passengers
+             * @default []
+             */
+            passengers: string[];
+            /**
+             * Pending
+             * @default []
+             */
+            pending: string[];
+            /** Seats */
+            seats: number;
+        };
         /** Round */
         Round: {
             /** Draft */
@@ -4197,6 +4355,11 @@ export interface components {
             tables: components["schemas"]["Table"][];
             /** Templates */
             templates: components["schemas"]["EntityTemplate"][];
+            /**
+             * Vehicles
+             * @default []
+             */
+            vehicles: components["schemas"]["VehicleDef"][];
             world: components["schemas"]["WorldInfo"];
         };
         /**
@@ -4398,6 +4561,11 @@ export interface components {
             places: components["schemas"]["PlaceOut"][];
             /** Seen */
             seen: components["schemas"]["SeenOut"][];
+            /**
+             * Vehicles
+             * @default []
+             */
+            vehicles: components["schemas"]["VehicleOut"][];
         };
         /**
          * ScriptStep
@@ -4959,6 +5127,71 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * VehicleDef
+         * @description 一种交通工具（规则包写，例如汽车、直升机；跑团副本里可以是马、船）。公式都在驾驶者身上算（self 是驾驶者）。
+         *
+         *     intrinsic 不空的是角色自带的坐骑：公式在这个角色身上成立（例如 self.riding）时他就骑在上面，不用另外找一辆；
+         *     别的种类要先找到一辆（物品栏里得到），坐进驾驶座才算在开。
+         */
+        VehicleDef: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Drive
+             * @default
+             */
+            drive: string;
+            /**
+             * Fly Altitude
+             * @default 0
+             */
+            fly_altitude: string;
+            /**
+             * Fly Speed
+             * @default
+             */
+            fly_speed: string;
+            /**
+             * Intrinsic
+             * @default
+             */
+            intrinsic: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /**
+             * Seats
+             * @default 0
+             */
+            seats: string;
+            /** Speed */
+            speed: string;
+        };
+        /**
+         * VehicleOut
+         * @description 自己的一辆车：停在哪、谁在开。
+         */
+        VehicleOut: {
+            /** Driver */
+            driver: string | null;
+            /** Id */
+            id: string;
+            /** Inside */
+            inside: string | null;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            pos: components["schemas"]["LonLatPoint"];
         };
         /**
          * ViewSlabOut
@@ -8083,6 +8316,105 @@ export interface operations {
             };
         };
     };
+    alight_api_rides_alight_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlightIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_ride_api_rides_answer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RideAnswerIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    board_api_rides_board_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoardIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     route_preview_api_route_post: {
         parameters: {
             query?: never;
@@ -8409,6 +8741,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TravelOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    drive_api_vehicles_drive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    park_api_vehicles_park_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
                 };
             };
             /** @description Validation Error */

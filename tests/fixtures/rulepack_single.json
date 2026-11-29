@@ -268,6 +268,19 @@
           "damage_bonus": 2
         }
       }
+    ],
+    "vehicles": [
+      {
+        "kind": "car",
+        "label": "Car",
+        "description": "",
+        "speed": "1000",
+        "fly_altitude": "0",
+        "fly_speed": "",
+        "seats": "1",
+        "drive": "",
+        "intrinsic": ""
+      }
     ]
   }
 }

@@ -111,6 +111,14 @@
 }
 
 /* 只感到气息、没看见的人：半透明、虚线的标记 */
+/* 自己停着的车：方角、灰底，和人的名牌区分开 */
+.sk-marker.sk-marker-vehicle {
+  border-radius: 3px;
+  background: #e9ecef;
+  color: #333;
+  border: 1px dashed #1f5fbf;
+  cursor: default;
+}
 .sk-marker.sk-marker-sensed {
   opacity: 0.7;
   border-style: dashed;

@@ -19,6 +19,7 @@ from smartkeeper.contracts import (
     Rules,
     State,
     ValidationFailed,
+    Vehicle,
 )
 from smartkeeper.world.patch import PatchError, apply_patch
 
@@ -35,6 +36,12 @@ TOP_LEVEL = (
     "kp_notes",
     "clock",  # 游戏开始那一刻是一天里的第几秒（剧本的起始时刻）；公式里的 time / day 由它算
     "places",  # 起了名字的地点：id -> NamedPlace
+)
+# 后来加的、可以没有的（老的局和存档里没有，缺了按空的算）
+OPTIONAL = (
+    "vehicles",  # 交通工具：id -> Vehicle
+    "rides",  # 谁坐在谁开的交通工具上：乘客实体 id -> 驾驶者实体 id
+    "ride_offers",  # 等盟友同意的上车邀请：乘客实体 id -> 驾驶者实体 id
 )
 
 
@@ -80,7 +87,36 @@ class WorldService:
             "kp_notes": "",
             "clock": 0,
             "places": {},
+            "vehicles": {},
+            "rides": {},
+            "ride_offers": {},
         }
+
+    @staticmethod
+    def _validate_vehicles(state: State, entities: dict[str, JsonValue]) -> list[Problem]:
+        problems: list[Problem] = []
+        vehicles = _obj(state.get("vehicles", {}))
+        if vehicles is None:
+            return [Problem(code="state.type", path="/vehicles")]
+        for vid, raw in sorted(vehicles.items()):
+            try:
+                v = Vehicle.model_validate(raw)
+            except PydanticError:
+                problems.append(Problem(code="state.bad_vehicle", path=f"/vehicles/{vid}"))
+                continue
+            if v.driver is not None and v.driver not in entities:
+                problems.append(
+                    Problem(code="state.unknown_entity", path=f"/vehicles/{vid}/driver")
+                )
+        for key in ("rides", "ride_offers"):
+            table = _obj(state.get(key, {}))
+            if table is None:
+                problems.append(Problem(code="state.type", path=f"/{key}"))
+                continue
+            for p, d in sorted(table.items()):
+                if p not in entities or not isinstance(d, str) or d not in entities or d == p:
+                    problems.append(Problem(code="state.bad_ride", path=f"/{key}/{p}"))
+        return problems
 
     def apply(self, state: State, ops: Sequence[PatchOp]) -> State:
         try:
@@ -95,7 +131,7 @@ class WorldService:
     def validate(self, state: State, pack: RulePack) -> list[Problem]:
         problems: list[Problem] = []
         for key in state:
-            if key not in TOP_LEVEL:
+            if key not in TOP_LEVEL and key not in OPTIONAL:
                 problems.append(Problem(code="state.unknown_key", path=f"/{key}"))
         for key in TOP_LEVEL:
             if key not in state:
@@ -128,6 +164,7 @@ class WorldService:
                     NamedPlace.model_validate(raw)
                 except PydanticError:
                     problems.append(Problem(code="state.bad_place", path=f"/places/{pid}"))
+        problems += self._validate_vehicles(state, entities)
         places = _obj(state["placements"])
         if places is None:
             problems.append(Problem(code="state.type", path="/placements"))

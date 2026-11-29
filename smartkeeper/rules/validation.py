@@ -803,6 +803,16 @@ def validate_pack(pack: RulePack) -> list[Problem]:
         )
     for i, tpl in enumerate(pack.templates):
         problems += _check_template(pack, tpl, f"templates[{i}]")
+    # 交通工具：种类不重复；公式在驾驶者身上算（名字是任一模板里的字段、推导值）
+    for name in sorted(_dupes(v.kind for v in pack.vehicles)):
+        problems.append(Problem(code="pack.duplicate_name", path="vehicles", params={"name": name}))
+    for i, v in enumerate(pack.vehicles):
+        for key in ("speed", "fly_altitude", "fly_speed", "seats", "drive", "intrinsic"):
+            text = str(getattr(v, key))
+            if text.strip():
+                problems += check_formula(
+                    pack, None, text, f"vehicles[{i}].{key}", extra=all_field_names(pack)
+                )
     if not pack.player_entities:
         problems.append(Problem(code="pack.no_player_entities", path="player_entities"))
     for i, pe in enumerate(pack.player_entities):

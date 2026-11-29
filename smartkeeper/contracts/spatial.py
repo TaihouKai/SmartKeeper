@@ -280,12 +280,52 @@ class OwnEntity(Frozen):
     sight_radius: float = 0
     presence_radius: float = 0
     fly_ceiling: float = 0  # 此刻能飞到离地多高（米）；不能飞是 0。界面上显示“升空 / 降落”用
+    vehicle: RideView | None = None  # 此刻在开什么（骑着坐骑也算）
+    riding: str | None = None  # 坐在谁开的交通工具上（驾驶者的引用）
+    ride_offer: str | None = None  # 谁请他上车、等他点同意（驾驶者的引用）
+    boardable: tuple[str, ...] = ()  # 在开的时候：身边能带上车的人（自己的角色、盟友）
+    drivable: tuple[str, ...] = ()  # 身边能开的、自己的车（车的 id）
+
+
+class Vehicle(Frozen):
+    """一辆具体的交通工具（世界状态 /vehicles/<id>）：哪一种、谁的（玩家）、停在哪、谁在开（没人开是 None）。
+    只有主人看得见它停在哪；别人眼里路边的车就是路边的车。"""
+
+    kind: str
+    label: str = ""  # 例如“红色的旧摩托”
+    owner: str  # 玩家 id
+    pos: Point
+    inside: str | None = None
+    driver: str | None = None
+
+
+class RideView(Frozen):
+    """一个角色此刻在开的交通工具：哪一辆（自带的坐骑是 None）、哪一种、几个座、谁坐着、请了谁还没回。"""
+
+    id: str | None
+    kind: str
+    label: str
+    seats: int
+    passengers: tuple[str, ...] = ()
+    pending: tuple[str, ...] = ()
+
+
+class VehicleSeen(Frozen):
+    """自己的一辆车（只有主人看得见）：停在哪、谁在开（驾驶者的引用，没人开是 None）。"""
+
+    id: str
+    kind: str
+    label: str
+    pos: Point
+    inside: str | None = None
+    driver: str | None = None
 
 
 class Scene(Frozen):
     entities: tuple[OwnEntity, ...]
     map_changes: tuple[MapChange, ...]
     seen: tuple[SeenEntry, ...]  # “见过的人”：感知过的全部实体，不在场时也能 @
+    vehicles: tuple[VehicleSeen, ...] = ()  # 自己的车
 
 
 class Handle(Frozen):
@@ -296,3 +336,6 @@ class Handle(Frozen):
     note: str = ""
     auto: bool = True  # 代号由系统生成，尚未被玩家改名
     named: bool = False  # 已由“外观代号”调用命名
+
+
+OwnEntity.model_rebuild()

@@ -376,6 +376,39 @@ test("three players create characters and play two rounds without the console", 
     }
   if (SHOTS) await a.locator(".sk-map").screenshot({ path: `${SHOTS}/play-tags.png` });
   await shot(a, "play-alliance");
+  // 交通工具：玩家 1 身边放一辆他自己的车（只有他看得见）→ 开这辆 → 带盟友玩家 2 上车（2 那边点“上车”）
+  // → 2 下车 → 1 停车，车停在原地、地图上只有 1 看得到
+  {
+    const req = (await admin(browser)).request;
+    const detail = await (await req.get(`${SERVER}/api/admin/games/${gameId}`)).json();
+    const p1 = (detail.players as { id: string; display_name: string }[]).find((p) => p.display_name === "Player1")!;
+    const car = { c1: { kind: "car", label: "red car", owner: p1.id, pos: { x: 21, y: -34, z: 0 } } };
+    const r = await req.patch(`${SERVER}/api/admin/games/${gameId}/state`, { data: { ops: [{ op: "add", path: "/vehicles", value: car }], note: "e2e" } });
+    expect(r.ok(), await r.text()).toBeTruthy();
+    await a.reload();
+    const ride = a.locator(".pl-ride");
+    await ride.getByRole("button", { name: "Drive red car" }).click();
+    await expect(ride).toContainText("Driving red car (0/1 passengers)");
+    await ride.getByRole("button", { name: /^Take .+ aboard$/ }).click();
+    await expect(ride).toContainText("Waiting for");
+    await b.reload();
+    const theirs = b.locator(".pl-ride");
+    await expect(theirs).toContainText("offers you a ride");
+    if (SHOTS) await theirs.screenshot({ path: `${SHOTS}/play-ride-offer.png` });
+    await theirs.getByRole("button", { name: "Get on" }).click();
+    await expect(theirs).toContainText("Riding with");
+    await expect(b.locator(".sk-marker-vehicle")).toHaveCount(0); // 别人的车看不见
+    await a.reload();
+    await expect(ride).toContainText("Driving red car (1/1 passengers)");
+    await expect(ride.getByRole("button", { name: /^Let .+ off$/ })).toBeVisible();
+    if (SHOTS) await ride.screenshot({ path: `${SHOTS}/play-ride-driving.png` });
+    await theirs.getByRole("button", { name: "Get off" }).click();
+    await expect(theirs).toHaveCount(0);
+    await a.reload();
+    await ride.getByRole("button", { name: "Park" }).click();
+    await expect(ride.getByRole("button", { name: "Drive red car" })).toBeVisible();
+    await expect(a.locator(".sk-marker-vehicle")).toHaveCount(1); // 自己停着的车在地图上
+  }
   await pages[1]!.getByRole("button", { name: "Sheet" }).click();
   await expect(pages[1]!.locator(".pl-sheet-card h3")).toContainText("Hero 1");
   await shot(pages[1]!, "play-sheet");

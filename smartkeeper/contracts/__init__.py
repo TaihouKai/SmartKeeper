@@ -139,6 +139,7 @@ from smartkeeper.contracts.rulepack import (
     SampleSheet,
     ShapeDef,
     Table,
+    VehicleDef,
     WorldInfo,
 )
 from smartkeeper.contracts.sheet import (
@@ -185,12 +186,15 @@ from smartkeeper.contracts.spatial import (
     PlacementSeen,
     PresenceEntry,
     QueryResult,
+    RideView,
     Scene,
     SeenEntry,
     SpatialQuery,
     SpatialQueryResult,
     SweepShape,
     Track,
+    Vehicle,
+    VehicleSeen,
     ViewSlab,
 )
 from smartkeeper.contracts.talk import Talk, TalkMessage, TalkStatus
@@ -325,6 +329,7 @@ __all__ = [
     "ReactionParam",
     "ReactionPrompt",
     "ReactionSkill",
+    "RideView",
     "Round",
     "RoundMachine",
     "RoundStatus",
@@ -367,6 +372,9 @@ __all__ = [
     "Track",
     "UseResult",
     "ValidationFailed",
+    "Vehicle",
+    "VehicleDef",
+    "VehicleSeen",
     "ViewSlab",
     "Visibility",
     "World",

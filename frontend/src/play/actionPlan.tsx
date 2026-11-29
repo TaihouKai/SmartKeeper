@@ -2,7 +2,23 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import type { Schemas } from "../api/client";
 
 /** 自己的一个角色：此刻的位置（米）、所在的楼、能飞到离地多高（不能飞是 0）。 */
-export type OwnChar = { ref: string; name: string; pos?: { x: number; y: number; z: number } | null; inside?: string | null; fly?: number };
+export type OwnChar = {
+  ref: string;
+  name: string;
+  pos?: { x: number; y: number; z: number } | null;
+  inside?: string | null;
+  fly?: number;
+  /** 交通工具：在开的（坐骑也算）、坐在谁的车上、谁请他上车、身边能带上车的人、身边能开的自己的车 */
+  ride?: Ride;
+};
+type Named = { ref: string; label: string };
+export type Ride = {
+  vehicle: { id: string | null; label: string; seats: number; passengers: Named[]; pending: Named[] } | null;
+  riding: Named | null;
+  offer: Named | null;
+  boardable: Named[];
+  drivable: { id: string; label: string }[];
+};
 
 /** 自己角色能用的一个技能或动作（行动栏里的一格）。 */
 export type Skill = Schemas["SkillView"] & { owner: string };

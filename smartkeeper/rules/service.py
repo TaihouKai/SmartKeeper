@@ -396,6 +396,23 @@ class RulesService:
         except f.FormulaError as e:
             raise ValidationFailed(e.code, **e.params) from e
 
+    def formula_value(
+        self,
+        pack: RulePack,
+        template: str,
+        sheet: JsonValue,
+        formula: str,
+        peers: Peers | None = None,
+    ) -> float:
+        """在这个角色身上算一条公式（数值；不能掷骰）。例如交通工具的速度、座位数、驾驶条件。"""
+        ctx = EntityContext(
+            pack, self._tpl(pack, template), Sheet.model_validate(sheet), peers=peers or {}
+        )
+        try:
+            return ctx.eval_num(formula)
+        except f.FormulaError as e:
+            raise ValidationFailed(e.code, **e.params) from e
+
     def derived_tags(
         self,
         pack: RulePack,

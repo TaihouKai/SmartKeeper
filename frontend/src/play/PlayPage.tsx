@@ -442,10 +442,31 @@ export function PlayPage() {
     return [...out.values()];
   }, [scene.data, t]);
   // 本回合行动：自己的角色、能用的技能和动作；行动列表（地图上设目的地、角色卡上点“使用”也往里加）
-  const own = useMemo(
-    () => (scene.data?.entities ?? []).map((e) => ({ ref: e.ref, name: e.name, pos: e.pos ? { x: e.pos.x, y: e.pos.y, z: e.pos.z } : null, inside: e.inside, fly: e.fly_ceiling ?? 0 })),
-    [scene.data],
-  );
+  const own = useMemo(() => {
+    const s = scene.data;
+    const ents = s?.entities ?? [];
+    // 引用 -> 叫法：自己的角色是名字，别人是代号
+    const labels = new Map<string, string>();
+    for (const e of ents) labels.set(e.ref, e.name);
+    for (const e of ents) for (const p of e.presence) if (!labels.has(p.ref)) labels.set(p.ref, p.label);
+    for (const x of s?.seen ?? []) if (!labels.has(x.ref)) labels.set(x.ref, x.label);
+    const named = (ref: string) => ({ ref, label: labels.get(ref) ?? "?" });
+    const cars = new Map((s?.vehicles ?? []).map((v) => [v.id, v.label]));
+    return ents.map((e) => ({
+      ref: e.ref,
+      name: e.name,
+      pos: e.pos ? { x: e.pos.x, y: e.pos.y, z: e.pos.z } : null,
+      inside: e.inside,
+      fly: e.fly_ceiling ?? 0,
+      ride: {
+        vehicle: e.vehicle ? { id: e.vehicle.id ?? null, label: e.vehicle.label, seats: e.vehicle.seats, passengers: (e.vehicle.passengers ?? []).map(named), pending: (e.vehicle.pending ?? []).map(named) } : null,
+        riding: e.riding ? named(e.riding) : null,
+        offer: e.ride_offer ? named(e.ride_offer) : null,
+        boardable: (e.boardable ?? []).map(named),
+        drivable: (e.drivable ?? []).map((id) => ({ id, label: cars.get(id) ?? id })),
+      },
+    }));
+  }, [scene.data]);
   const skillList = useMemo<Skill[]>(() => {
     const names = new Map(own.map((o) => [o.ref, o.name]));
     return (skills.data ?? []).map((s) => ({ ...s, owner: names.get(s.entity_id) ?? "?" }));
@@ -543,6 +564,8 @@ export function PlayPage() {
       else together.set(spot, { ref: e.ref, label: e.name, lon: e.pos.lon, lat: e.pos.lat, z: e.pos.z, own: true });
     }
     for (const m of together.values()) out.set(m.ref, m);
+    // 自己停着的车（只有自己看得见；有人在开的跟着驾驶者，不另画）
+    for (const v of s.vehicles ?? []) if (!v.driver) out.set(`vehicle:${v.id}`, { ref: `vehicle:${v.id}`, label: v.label, lon: v.pos.lon, lat: v.pos.lat, z: v.pos.z, own: true, vehicle: true });
     for (const e of s.entities) {
       for (const p of e.presence) out.set(p.ref, { ref: p.ref, label: p.label, lon: p.pos.lon, lat: p.pos.lat, z: p.pos.z, own: false, sensed: p.sensed });
       for (const x of e.placements ?? []) out.set(x.ref, { ref: x.ref, label: x.label || t("play.placement_unknown"), lon: x.pos.lon, lat: x.pos.lat, z: x.pos.z, own: x.mine });

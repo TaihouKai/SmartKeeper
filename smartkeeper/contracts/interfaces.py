@@ -179,6 +179,17 @@ class Rules(Protocol):
         self, pack: RulePack, template: str, sheet: JsonValue, peers: Peers | None = None
     ) -> list[DerivedValue]: ...
 
+    def formula_value(
+        self,
+        pack: RulePack,
+        template: str,
+        sheet: JsonValue,
+        formula: str,
+        peers: Peers | None = None,
+    ) -> float:
+        """在这个角色身上算一条公式（数值，不掷骰）。"""
+        ...
+
     def derived_tags(
         self,
         pack: RulePack,

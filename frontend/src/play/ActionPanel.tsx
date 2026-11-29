@@ -42,6 +42,76 @@ function FlyRow({ collecting }: { collecting: boolean }) {
   );
 }
 
+/** 交通工具：在开的（坐骑也算）带人上车、让人下车、停车；坐在别人车上的下车；盟友的邀请上不上；开身边自己的车。 */
+function RideRow({ collecting, onChanged }: { collecting: boolean; onChanged: () => void }) {
+  const { t } = useI18n();
+  const { own, actor } = useActionPlan();
+  const act = useAction();
+  const me = own.find((o) => o.ref === actor);
+  const r = me?.ride;
+  if (!me || !r || (!r.vehicle && !r.riding && !r.offer && r.drivable.length === 0)) return null;
+  const run = (fn: () => Promise<unknown>) =>
+    void act.run(async () => {
+      await fn();
+      onChanged();
+    });
+  const v = r.vehicle;
+  const full = v ? v.passengers.length + v.pending.length >= v.seats : true;
+  return (
+    <div className="pl-bar-row pl-ride">
+      <span className="pl-bar-group">{t("ride.title")}</span>
+      {r.riding && (
+        <>
+          <span className="sk-hint">{t("ride.riding", { who: r.riding.label })}</span>
+          <button type="button" className="pl-skill" disabled={!collecting} onClick={() => run(() => call(api.POST("/api/rides/alight", { body: { passenger: me.ref } })))}>
+            {t("ride.get_off")}
+          </button>
+        </>
+      )}
+      {r.offer && (
+        <>
+          <span className="sk-hint">{t("ride.offer", { who: r.offer.label })}</span>
+          <button type="button" className="pl-skill" disabled={!collecting} onClick={() => run(() => call(api.POST("/api/rides/answer", { body: { passenger: me.ref, accept: true } })))}>
+            {t("ride.accept")}
+          </button>
+          <button type="button" className="pl-skill" disabled={!collecting} onClick={() => run(() => call(api.POST("/api/rides/answer", { body: { passenger: me.ref, accept: false } })))}>
+            {t("ride.decline")}
+          </button>
+        </>
+      )}
+      {v && (
+        <>
+          <span className="sk-hint">{t("ride.driving", { what: v.label, n: String(v.passengers.length), seats: String(v.seats) })}</span>
+          {v.passengers.map((p) => (
+            <button key={p.ref} type="button" className="pl-skill" disabled={!collecting} onClick={() => run(() => call(api.POST("/api/rides/alight", { body: { passenger: p.ref } })))}>
+              {t("ride.drop", { who: p.label })}
+            </button>
+          ))}
+          {v.pending.map((p) => (
+            <span key={p.ref} className="sk-hint">{t("ride.waiting", { who: p.label })}</span>
+          ))}
+          {r.boardable.map((p) => (
+            <button key={p.ref} type="button" className="pl-skill" disabled={!collecting || full} title={full ? t("ride.full") : undefined} onClick={() => run(() => call(api.POST("/api/rides/board", { body: { driver: me.ref, passenger: p.ref } })))}>
+              {t("ride.take", { who: p.label })}
+            </button>
+          ))}
+          {v.id && (
+            <button type="button" className="pl-skill" disabled={!collecting} onClick={() => run(() => call(api.POST("/api/vehicles/park", { body: { entity: me.ref } })))}>
+              {t("ride.park")}
+            </button>
+          )}
+        </>
+      )}
+      {!v && !r.riding && r.drivable.map((c) => (
+        <button key={c.id} type="button" className="pl-skill" disabled={!collecting} onClick={() => run(() => call(api.POST("/api/vehicles/drive", { body: { entity: me.ref, vehicle: c.id } })))}>
+          {t("ride.drive", { what: c.label })}
+        </button>
+      ))}
+      <ErrorBox error={act.error} />
+    </div>
+  );
+}
+
 export function ActionPanel({
   collecting,
   targets,
@@ -214,6 +284,7 @@ export function ActionPanel({
           <span className="sk-hint pl-bar-move">{t("plan.move_hint")}</span>
         </div>
         <FlyRow key={actor} collecting={collecting} />
+        <RideRow collecting={collecting} onChanged={onChanged} />
         {groups.map((g) => (
           <div key={g} className="pl-bar-row">
             <span className="pl-bar-group">{g}</span>

@@ -423,6 +423,20 @@
       "choices_mismatch": "要对每次攻击都选一个应对，一次交齐",
       "nothing_pending": "现在没有要你应对的攻击"
     },
+    "ride": {
+      "already_riding": "已经在别人的车上了",
+      "bad_passenger": "带不了这个人",
+      "full": "坐满了（最多带 {seats} 人）",
+      "in_air": "在空中，下不了车",
+      "no_offer": "没有人请你上车",
+      "not_ally": "只能带自己的角色和盟友",
+      "not_driving": "没在开交通工具（坐骑也没骑着）",
+      "not_now": "只能在收集行动的时候上下车",
+      "not_riding": "没坐在谁的车上",
+      "not_yours": "这不是你的角色",
+      "passenger_driving": "他自己正在开交通工具",
+      "too_far": "离得太远了（要在 {reach} 米以内）"
+    },
     "roll": {
       "param_not_a_choice": "{name} 只能填可选值之一（{choices}），填的是 {value}"
     },
@@ -492,7 +506,8 @@
     "space": {
       "above_ceiling": "太高了：这个角色最多飞到离地 {ceiling} 米",
       "air_in_building": "那个高度在楼里面，停不了：选楼顶或者楼外的空中",
-      "needs_flight": "这个角色不会飞，到不了空中"
+      "needs_flight": "这个角色不会飞，到不了空中",
+      "riding": "坐在别人的车上，跟着驾驶者走；要自己走先下车"
     },
     "talk": {
       "busy": "你的行动还在进行，不能发起对话",
@@ -521,6 +536,12 @@
       "param_requires": "这次不能选“{name}”（条件：{formula}）",
       "requires": "{entry} 现在不能用：使用条件 {formula} 不成立",
       "wrong_side": "{entry} 只能对{affects}用"
+    },
+    "vehicle": {
+      "cannot_drive": "不会开 {kind}",
+      "not_found": "找不到这辆车",
+      "taken": "有人正在开这辆车",
+      "unknown_kind": "规则书里没有这种交通工具：{kind}"
     }
   },
   "common": {
@@ -1589,6 +1610,21 @@
     "publish": "发布",
     "queries": "空间查询",
     "rewrite": "重写这份反馈"
+  },
+  "ride": {
+    "accept": "上车",
+    "decline": "不上",
+    "drive": "开 {what}",
+    "driving": "在开 {what}（乘客 {n}/{seats}）",
+    "drop": "让 {who} 下车",
+    "full": "坐满了",
+    "get_off": "下车",
+    "offer": "{who} 请你上车",
+    "park": "停车",
+    "riding": "坐在 {who} 的车上（跟着走，自己不能另外移动）",
+    "take": "让 {who} 上车",
+    "title": "交通工具",
+    "waiting": "等 {who} 回应"
   },
   "rules": {
     "add_budget": "+ 合计上限",

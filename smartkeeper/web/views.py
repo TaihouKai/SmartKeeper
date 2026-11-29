@@ -14,6 +14,7 @@ from smartkeeper.contracts import (
     Location,
     MapData,
     Point,
+    RideView,
     RulePack,
     Talk,
 )
@@ -355,6 +356,22 @@ class OwnOut(BaseModel):
     sight_radius: float = 0
     presence_radius: float = 0
     fly_ceiling: float = 0  # 能飞到离地多高（米）；不能飞是 0
+    vehicle: RideView | None = None  # 此刻在开什么（骑着坐骑也算）
+    riding: str | None = None  # 坐在谁开的交通工具上（驾驶者的引用）
+    ride_offer: str | None = None  # 谁请他上车、等他点同意
+    boardable: list[str] = []  # 在开的时候：身边能带上车的人
+    drivable: list[str] = []  # 身边能开的、自己的车（id）
+
+
+class VehicleOut(BaseModel):
+    """自己的一辆车：停在哪、谁在开。"""
+
+    id: str
+    kind: str
+    label: str
+    pos: LonLatPoint
+    inside: str | None
+    driver: str | None
 
 
 class SeenOut(BaseModel):
@@ -386,6 +403,7 @@ class SceneOut(BaseModel):
     map_changes: list[ChangeOut]
     seen: list[SeenOut]
     places: list[PlaceOut] = []
+    vehicles: list[VehicleOut] = []
 
 
 def scene(engine: Engine, game_id: str, player_id: str) -> SceneOut:
@@ -405,6 +423,11 @@ def scene(engine: Engine, game_id: str, player_id: str) -> SceneOut:
                 sight_radius=e.sight_radius,
                 presence_radius=e.presence_radius,
                 fly_ceiling=e.fly_ceiling,
+                vehicle=e.vehicle,
+                riding=e.riding,
+                ride_offer=e.ride_offer,
+                boardable=list(e.boardable),
+                drivable=list(e.drivable),
                 presence=[
                     PresenceOut(
                         ref=p.ref,
@@ -440,6 +463,17 @@ def scene(engine: Engine, game_id: str, player_id: str) -> SceneOut:
                 radius=p.radius,
             )
             for pid, p in sorted(engine.known_places(game_id, player_id).items())
+        ],
+        vehicles=[
+            VehicleOut(
+                id=v.id,
+                kind=v.kind,
+                label=v.label,
+                pos=lonlat(m, v.pos),
+                inside=v.inside,
+                driver=v.driver,
+            )
+            for v in s.vehicles
         ],
     )
 

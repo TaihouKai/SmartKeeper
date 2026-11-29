@@ -36,6 +36,8 @@ export interface MarkerView {
   own: boolean;
   /** 只感到气息、没看见：画成模糊的标记 */
   sensed?: boolean;
+  /** 自己停着的车：另一种样式，点了不算 @ 谁 */
+  vehicle?: boolean;
 }
 
 /** 起了名字的地点：地图上一直显示名字。 */

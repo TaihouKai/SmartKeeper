@@ -285,6 +285,29 @@ class ReactIn(BaseModel):
     choices: list[ReactionChoice]
 
 
+class BoardIn(BaseModel):
+    driver: str  # 引用
+    passenger: str
+
+
+class RideAnswerIn(BaseModel):
+    passenger: str
+    accept: bool
+
+
+class AlightIn(BaseModel):
+    passenger: str
+
+
+class DriveIn(BaseModel):
+    entity: str
+    vehicle: str  # 车的 id（场景里自己的车）
+
+
+class ParkIn(BaseModel):
+    entity: str
+
+
 class OkOut(BaseModel):
     ok: bool = True
 
@@ -484,6 +507,39 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
             s.model_copy(update={"entity_id": e.ref_for_entity(p.id, s.entity_id) or "?"})
             for s in e.skills(p.game_id, p.id)
         ]
+
+    # ---------------- 交通工具：上车、下车、回应邀请、开车、停车（收集行动时当场生效） ----------------
+
+    @r.post("/rides/board")
+    def board(p: Annotated[Player, Depends(require_player)], body: BoardIn) -> OkOut:
+        """驾驶者带人上车：自己的角色当场上来，盟友的角色等他那边点同意。"""
+        e.board(
+            p.game_id,
+            p.id,
+            e.entity_for_ref(p.id, body.driver),
+            e.entity_for_ref(p.id, body.passenger),
+        )
+        return OkOut()
+
+    @r.post("/rides/answer")
+    def answer_ride(p: Annotated[Player, Depends(require_player)], body: RideAnswerIn) -> OkOut:
+        e.answer_ride(p.game_id, p.id, e.entity_for_ref(p.id, body.passenger), body.accept)
+        return OkOut()
+
+    @r.post("/rides/alight")
+    def alight(p: Annotated[Player, Depends(require_player)], body: AlightIn) -> OkOut:
+        e.alight(p.game_id, p.id, e.entity_for_ref(p.id, body.passenger))
+        return OkOut()
+
+    @r.post("/vehicles/drive")
+    def drive(p: Annotated[Player, Depends(require_player)], body: DriveIn) -> OkOut:
+        e.drive(p.game_id, p.id, e.entity_for_ref(p.id, body.entity), body.vehicle)
+        return OkOut()
+
+    @r.post("/vehicles/park")
+    def park(p: Annotated[Player, Depends(require_player)], body: ParkIn) -> OkOut:
+        e.park(p.game_id, p.id, e.entity_for_ref(p.id, body.entity))
+        return OkOut()
 
     @r.patch("/handles/{ref}")
     def handle(p: Annotated[Player, Depends(require_player)], ref: str, body: HandleIn) -> OkOut:

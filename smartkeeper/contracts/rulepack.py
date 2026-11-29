@@ -258,6 +258,23 @@ class Formula(Frozen):
     label: str = ""
 
 
+class VehicleDef(Frozen):
+    """一种交通工具（规则包写，例如汽车、直升机；跑团副本里可以是马、船）。公式都在驾驶者身上算（self 是驾驶者）。
+
+    intrinsic 不空的是角色自带的坐骑：公式在这个角色身上成立（例如 self.riding）时他就骑在上面，不用另外找一辆；
+    别的种类要先找到一辆（物品栏里得到），坐进驾驶座才算在开。"""
+
+    kind: str  # 种类的标签，例如 car；驾驶条件里常写 "car" in self.can_drive
+    label: str = ""
+    description: str = ""
+    speed: str  # 在地上的速度（米/分钟）
+    fly_altitude: str = "0"  # 能飞到离地多高（米）；0 是不能飞
+    fly_speed: str = ""  # 飞的速度（米/分钟）；空的和 speed 一样
+    seats: str = "0"  # 除了驾驶者还能带几个人
+    drive: str = ""  # 谁会开（条件公式，在想开的人身上算）；空的是谁都会
+    intrinsic: str = ""
+
+
 class CheckDef(Frozen):
     """一个检定：名字和它的代码（一串 名字 = 值，见 rules/checkconfig.py；解析成 CheckSpec）。"""
 
@@ -336,6 +353,7 @@ class RulePack(Frozen):
     templates: tuple[EntityTemplate, ...]
     player_entities: tuple[PlayerEntities, ...]
     formulas: tuple[Formula, ...] = ()
+    vehicles: tuple[VehicleDef, ...] = ()  # 交通工具的种类
     tables: tuple[Table, ...] = ()
     checks: tuple[CheckDef, ...] = ()
     rules_text: str = ""  # 规则说明：无法结构化的规则，由 KP 阅读

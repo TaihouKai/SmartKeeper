@@ -341,12 +341,12 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     markerRefs.current = markers.map((mv) => {
       const el = document.createElement("button");
       el.type = "button";
-      el.className = mv.own ? "sk-marker sk-marker-own" : mv.sensed ? "sk-marker sk-marker-sensed" : "sk-marker";
+      el.className = mv.vehicle ? "sk-marker sk-marker-vehicle" : mv.own ? "sk-marker sk-marker-own" : mv.sensed ? "sk-marker sk-marker-sensed" : "sk-marker";
       el.textContent = mv.label;
       el.title = mv.label;
       el.addEventListener("click", (e) => {
         e.stopPropagation();
-        pickRef.current?.({ kind: "entity", ref: mv.ref, label: mv.label });
+        if (!mv.vehicle) pickRef.current?.({ kind: "entity", ref: mv.ref, label: mv.label });
       });
       return new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([mv.lon, mv.lat]).addTo(m);
     });

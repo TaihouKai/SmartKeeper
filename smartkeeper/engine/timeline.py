@@ -27,6 +27,7 @@ from smartkeeper.contracts import (
     ValidationFailed,
 )
 from smartkeeper.engine.space import Space, point_of
+from smartkeeper.engine.vehicles import mobility
 
 
 def _obj(v: JsonValue) -> dict[str, JsonValue]:
@@ -34,8 +35,11 @@ def _obj(v: JsonValue) -> dict[str, JsonValue]:
 
 
 def fly_ceiling(space: Space, entity_id: str) -> float:
-    """此刻主动飞行能到的最高高度（米，相对地面）：推导值 fly_altitude（enable_fly 的条目、技能脚本把它抬高）。
-    0 是不能飞。"""
+    """此刻主动飞行能到的最高高度（米，相对地面）：在开交通工具时是那辆的飞行高度，
+    否则是推导值 fly_altitude（enable_fly 的条目、技能脚本把它抬高）。0 是不能飞。"""
+    ride = mobility(space, entity_id)
+    if ride is not None:
+        return ride[2]
     try:
         return max(0.0, space.derived(entity_id, "fly_altitude"))
     except ValidationFailed:
@@ -179,11 +183,12 @@ def plan_route(
     """从 start 经过 via 到 to 的路线。能飞（飞行高度上限 > 0）就飞（见 _fly_points），否则走路：
     每一段先在原地上下到下一站的高度，再沿地面路线走（必经点本身是拐点）。"""
     ceiling = fly_ceiling(space, entity_id)
-    walk_speed = space.derived(entity_id, "move_speed")
+    ride = mobility(space, entity_id)  # 在开交通工具：按那辆的速度
+    walk_speed = ride[0] if ride is not None else space.derived(entity_id, "move_speed")
     legs: list[tuple[Point, str]] = []
     if ceiling > 0:
         legs = _fly_points(space, start, to, via, ceiling, altitude)
-        fly_speed = space.derived(entity_id, "fly_speed")
+        fly_speed = ride[1] if ride is not None else space.derived(entity_id, "fly_speed")
     else:
         stops = [start.pos, *(v.pos for v in via), to.pos]
         for a, b in itertools.pairwise(stops):

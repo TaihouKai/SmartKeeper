@@ -90,6 +90,7 @@ from smartkeeper.contracts import (
     ReactionParam,
     ReactionPrompt,
     ReactionSkill,
+    RideView,
     Round,
     RoundMachine,
     RulePack,
@@ -117,12 +118,22 @@ from smartkeeper.contracts import (
     TargetRef,
     UseResult,
     ValidationFailed,
+    VehicleSeen,
     ViewSlab,
     Visibility,
     World,
 )
 from smartkeeper.engine import adjudication as adjv
-from smartkeeper.engine import alliance, dicelog, intel, library, places, scenario, sightings
+from smartkeeper.engine import (
+    alliance,
+    dicelog,
+    intel,
+    library,
+    places,
+    scenario,
+    sightings,
+    vehicles,
+)
 from smartkeeper.engine import entries as entry_refs
 from smartkeeper.engine.applier import StepApplier, status_op
 from smartkeeper.engine.contacts import SIGHT, SearchChance, Span, perceived_spans, search_chances
@@ -1441,6 +1452,15 @@ class Engine:
                     problems += self._check_air(
                         self._space(g.id), item.actor, item.destination, f"items[{i}]"
                     )
+                    if item.actor in vehicles.table(self._state(g.id), "rides"):
+                        # 坐在别人的车上：跟着驾驶者走，自己不能另外去哪（先下车）
+                        problems.append(
+                            Problem(
+                                code="space.riding",
+                                path=f"items[{i}]",
+                                params={"entity": item.actor},
+                            )
+                        )
             for i, item in enumerate(intent.items):
                 if item.actor not in mine:
                     problems.append(
@@ -1507,8 +1527,15 @@ class Engine:
             if a.destination is not None:
                 problems = self._check_location(m, a.actor, a.destination, f"actions[{i}]")
                 space = self._space(game_id)
+                rides = vehicles.table(space.state, "rides")
                 for who in dict.fromkeys((a.actor, *a.companions)):
                     problems += self._check_air(space, who, a.destination, f"actions[{i}]")
+                    if who in rides:
+                        problems.append(
+                            Problem(
+                                code="space.riding", path=f"actions[{i}]", params={"entity": who}
+                            )
+                        )
                 for k, v in enumerate(a.via):
                     problems += self._check_location(m, a.actor, v, f"actions[{i}].via[{k}]")
                 if problems:
@@ -1703,7 +1730,11 @@ class Engine:
             cur, ops, problems, _killers = self._use_ops(game_id, r.no, state, adj, now)
             if problems:
                 raise ValidationFailed("use.instant_failed", problems)
-            self._validated(game_id, state, ops)
+            cur = self._validated(game_id, state, ops)
+            ride_ops = vehicles.sync_ops(self._space_for(self._map(game_id), cur, pack))
+            if ride_ops:
+                cur = self._validated(game_id, cur, ride_ops)
+                ops = [*ops, *ride_ops]
             after = self._entity(cur, entity_id)
             sheet_after = _obj(
                 self._rules.full_sheet(pack, template, after.get("sheet"), peers_of(cur, entity_id))
@@ -1731,6 +1762,160 @@ class Engine:
                 )
             )
             return self._events.append(game_id, r.no, evs)[-1]
+
+    # ================= 交通工具：上车、下车、开车、停车 =================
+
+    def _ride_space(self, game_id: str) -> Space:
+        """上下车、开车停车只在收集行动的时候（当场生效，像开关灵体化一样）。"""
+        g = self.game(game_id)
+        if g.status != "running" or self.round(game_id).status != "collecting":
+            raise IllegalState("ride.not_now")
+        return self._space(game_id)
+
+    def _ride_commit(self, game_id: str, space: Space, ops: list[PatchOp]) -> None:
+        """写下上下车的修改，再让位置前后一致（乘客到驾驶者身边、车跟着驾驶者）。"""
+        state = space.state
+        ops = [*vehicles.ensure_tables(state), *ops]
+        new = self._validated(game_id, state, ops)
+        sync = vehicles.sync_ops(self._space_for(space.map, new, space.pack))
+        if sync:
+            self._validated(game_id, new, sync)
+        r = self.round(game_id)
+        self._events.append(
+            game_id, r.no, [self._patch_event([*ops, *sync], cause="ride", actor=ENGINE)]
+        )
+
+    def board(self, game_id: str, player_id: str, driver: str, passenger: str) -> None:
+        """驾驶者带人上车（坐骑、车……）：自己的角色当场上来；盟友的角色先发邀请，那边点同意才上来。
+        要离得够近、驾驶者此刻在开着什么、还有空位。"""
+        with self._lock:
+            space = self._ride_space(game_id)
+            state = space.state
+            mine = set(self.controlled(game_id, player_id))
+            if driver not in mine:
+                raise Forbidden("ride.not_yours")
+            d = vehicles.driving(space, driver)
+            if d is None:
+                raise IllegalState("ride.not_driving")
+            if passenger == driver or passenger not in space.entities:
+                raise ValidationFailed("ride.bad_passenger")
+            rides = vehicles.table(state, "rides")
+            if passenger in rides or driver in rides:
+                raise IllegalState("ride.already_riding")
+            if vehicles.driving(space, passenger) is not None:
+                raise IllegalState("ride.passenger_driving")
+            if not vehicles.near(space, driver, passenger, vehicles.BOARD_RANGE):
+                raise ValidationFailed("ride.too_far", reach=vehicles.BOARD_RANGE)
+            offers = vehicles.table(state, "ride_offers")
+            taken = len(vehicles.passengers(state, driver)) + sum(
+                1 for p, x in offers.items() if x == driver and p != passenger
+            )
+            room = vehicles.seats(space, driver, d)
+            if taken >= room:
+                raise IllegalState("ride.full", seats=room)
+            if passenger in mine:
+                op = PatchOp(op="add", path=f"/rides/{passenger}", value=driver)
+            else:
+                other = space.owner.get(passenger)
+                if other is None or not self.alliances(game_id).allied(player_id, other):
+                    raise Forbidden("ride.not_ally")
+                op = PatchOp(op="add", path=f"/ride_offers/{passenger}", value=driver)
+            self._ride_commit(game_id, space, [op])
+
+    def answer_ride(self, game_id: str, player_id: str, passenger: str, accept: bool) -> None:
+        """盟友的上车邀请：同意就上车（再核对一遍距离和空位），不同意就作罢。"""
+        with self._lock:
+            space = self._ride_space(game_id)
+            if passenger not in self.controlled(game_id, player_id):
+                raise Forbidden("ride.not_yours")
+            driver = vehicles.table(space.state, "ride_offers").get(passenger)
+            if driver is None:
+                raise NotFound("ride.no_offer")
+            ops = [PatchOp(op="remove", path=f"/ride_offers/{passenger}")]
+            if accept:
+                d = vehicles.driving(space, driver)
+                if d is None:
+                    raise IllegalState("ride.not_driving")
+                if not vehicles.near(space, driver, passenger, vehicles.BOARD_RANGE):
+                    raise ValidationFailed("ride.too_far", reach=vehicles.BOARD_RANGE)
+                if len(vehicles.passengers(space.state, driver)) >= vehicles.seats(
+                    space, driver, d
+                ):
+                    raise IllegalState("ride.full", seats=vehicles.seats(space, driver, d))
+                ops.append(PatchOp(op="add", path=f"/rides/{passenger}", value=driver))
+            self._ride_commit(game_id, space, ops)
+
+    def alight(self, game_id: str, player_id: str, passenger: str) -> None:
+        """下车：乘客自己的玩家、或者驾驶者的玩家都可以让他下来，留在原地。在空中下车的另说（还不行）。"""
+        with self._lock:
+            space = self._ride_space(game_id)
+            driver = vehicles.table(space.state, "rides").get(passenger)
+            if driver is None:
+                raise IllegalState("ride.not_riding")
+            mine = set(self.controlled(game_id, player_id))
+            if passenger not in mine and driver not in mine:
+                raise Forbidden("ride.not_yours")
+            if vehicles.airborne(space, passenger):
+                raise IllegalState("ride.in_air")
+            self._ride_commit(game_id, space, [PatchOp(op="remove", path=f"/rides/{passenger}")])
+
+    def drive(self, game_id: str, player_id: str, entity_id: str, vehicle_id: str) -> None:
+        """坐进自己的一辆车的驾驶座：要在车旁边、会开这一种、车上没人在开、自己没在开别的或坐别人的车。"""
+        with self._lock:
+            space = self._ride_space(game_id)
+            state = space.state
+            if entity_id not in self.controlled(game_id, player_id):
+                raise Forbidden("ride.not_yours")
+            v = vehicles.vehicles_of(state).get(vehicle_id)
+            if v is None or v.owner != player_id:
+                raise NotFound("vehicle.not_found")
+            if v.driver is not None:
+                raise IllegalState("vehicle.taken")
+            if entity_id in vehicles.table(state, "rides"):
+                raise IllegalState("ride.already_riding")
+            if vehicles.driving(space, entity_id) is not None:
+                raise IllegalState("ride.passenger_driving")
+            vdef = vehicles.kind_of(space, v.kind)
+            if vdef is None:
+                raise ValidationFailed("vehicle.unknown_kind", kind=v.kind)
+            if not vehicles.can_drive(space, entity_id, vdef):
+                raise IllegalState("vehicle.cannot_drive", kind=vdef.label or v.kind)
+            ent = _obj(space.entities.get(entity_id))
+            here = point_of(ent.get("pos"))
+            inside = ent.get("inside")
+            if (
+                here is None
+                or inside != v.inside
+                or math.dist((here.x, here.y, here.z), (v.pos.x, v.pos.y, v.pos.z))
+                > vehicles.DRIVE_RANGE
+            ):
+                raise ValidationFailed("ride.too_far", reach=vehicles.DRIVE_RANGE)
+            ops = [
+                PatchOp(op="add", path=f"/vehicles/{vehicle_id}/driver", value=entity_id),
+                PatchOp(op="replace", path=f"/entities/{entity_id}/pos", value=v.pos.model_dump()),
+            ]
+            self._ride_commit(game_id, space, ops)
+
+    def park(self, game_id: str, player_id: str, entity_id: str) -> None:
+        """从驾驶座下来：车停在原地，车上的人也下来。在空中停不了（还不行）。"""
+        with self._lock:
+            space = self._ride_space(game_id)
+            if entity_id not in self.controlled(game_id, player_id):
+                raise Forbidden("ride.not_yours")
+            vid = next(
+                (k for k, v in vehicles.vehicles_of(space.state).items() if v.driver == entity_id),
+                None,
+            )
+            if vid is None:
+                raise IllegalState("ride.not_driving")
+            if vehicles.airborne(space, entity_id):
+                raise IllegalState("ride.in_air")
+            ops = [PatchOp(op="add", path=f"/vehicles/{vid}/driver", value=None)]
+            ops += [
+                PatchOp(op="remove", path=f"/rides/{p}")
+                for p in vehicles.passengers(space.state, entity_id)
+            ]
+            self._ride_commit(game_id, space, ops)
 
     def instant_ok_intent(self, game_id: str, player_id: str, intent: Intent) -> bool:
         """这份行动能不能当场出结果：KP 判断是几秒以内、只涉及自己的小事（intent.instant），
@@ -1933,7 +2118,7 @@ class Engine:
         hit = self._span_cache.get(key)
         if hit is None:
             space = self._space(game_id)
-            acts = self.activities(game_id)
+            acts = self._moving(state, self.activities(game_id))
             moving = {e for e, a in acts.items() if any(s.to is not None for s in a.steps)}
             trs = round_tracks(space, acts, now, end)
             hit = perceived_spans(space, trs, lambda e: self._dead(state, e), moving, found)
@@ -1982,7 +2167,7 @@ class Engine:
         state = self._state(game_id)
         space = self._space(game_id)
         pack = self.rulepack(game_id)
-        acts = self.activities(game_id)
+        acts = self._moving(state, self.activities(game_id))
         moving = {e for e, a in acts.items() if any(s.to is not None for s in a.steps)}
         trs = round_tracks(space, acts, now, end)
         chances: list[SearchChance] = search_chances(
@@ -2057,9 +2242,10 @@ class Engine:
     def positions_at_end(self, game_id: str) -> dict[str, Location]:
         """进行中的行动在本轮结束时刻把各实体带到的位置（KP 没有另行安排时）。"""
         _, end = self.round_window(game_id)
-        ents = _obj(self._state(game_id).get("entities"))
+        state = self._state(game_id)
+        ents = _obj(state.get("entities"))
         out: dict[str, Location] = {}
-        for eid, act in self.activities(game_id).items():
+        for eid, act in self._moving(state, self.activities(game_id)).items():
             ent = _obj(ents.get(eid))
             pos = point_of(ent.get("pos"))
             inside = ent.get("inside")
@@ -2083,7 +2269,7 @@ class Engine:
             pack = self.rulepack(game_id)
             now, end = self.round_window(game_id)
             lines = [f"本轮结束时：{clock_text(state, end)}"]
-            acts = self.activities(game_id)
+            acts = self._moving(state, self.activities(game_id))
 
             def named(p: Point) -> list[MapFeature]:
                 hit = self._spatial.within(m, space.changes, [], p, SCENERY_RADIUS)
@@ -2140,7 +2326,7 @@ class Engine:
         """本轮结束时还在路上的实体：离这次行动最后的目的地还有多少米、还要走多少秒。"""
         _, end = self.round_window(game_id)
         out: dict[str, tuple[float, int]] = {}
-        for eid, act in self.activities(game_id).items():
+        for eid, act in self._moving(self._state(game_id), self.activities(game_id)).items():
             left = travel_left(act, end)
             if left is not None:
                 out[eid] = left
@@ -2170,7 +2356,7 @@ class Engine:
         state = self._state(game_id)
         t = self.player_seconds(game_id, player_id)
         out: dict[str, list[Point]] = {}
-        acts = self.activities(game_id)
+        acts = self._moving(state, self.activities(game_id))
         for eid in self.controlled(game_id, player_id):
             act = acts.get(eid)
             if act is None or not any(s.to is not None for s in act.steps):
@@ -2871,7 +3057,13 @@ class Engine:
         """给 KP：地图上全部设置物，以及按进行中的行动推算本轮会被触发的（KP 另行安排移动时以引擎重算为准）。"""
         state = self._state(game_id)
         now, end = self.round_window(game_id)
-        fired = triggers(self._space(game_id), self.activities(game_id), {}, now, end)
+        fired = triggers(
+            self._space(game_id),
+            self._moving(self._state(game_id), self.activities(game_id)),
+            {},
+            now,
+            end,
+        )
         return {
             "placements": _obj(state.get("placements")),
             "triggered_this_round": cast(JsonValue, fired),
@@ -4312,6 +4504,17 @@ class Engine:
             )
         return self._space_for(self._map(game_id), after, pack)
 
+    @staticmethod
+    def _moving(state: State, acts: Mapping[str, Activity]) -> dict[str, Activity]:
+        """推算位置、轨迹用的行动：乘客自己没有移动，就用驾驶者的（坐在车上跟着走）。
+        只用在位置和轨迹上：行动条目、谁必须有结果这些还是按各人自己的行动。"""
+        out = dict(acts)
+        for p, d in vehicles.table(state, "rides").items():
+            own = acts.get(p)
+            if d in acts and (own is None or not any(st.to is not None for st in own.steps)):
+                out[p] = acts[d]
+        return out
+
     def _entity(self, state: State, entity_id: str) -> dict[str, JsonValue]:
         ent = _obj(state.get("entities")).get(entity_id)
         if not isinstance(ent, dict):
@@ -4665,8 +4868,9 @@ class Engine:
             for op in use_ops
             if op.path.startswith("/entities/") and op.path.endswith("/pos")
         }
-        # 进行中的行动：引擎把实体推到本轮结束时刻的位置；KP 的 movements 可以覆盖
-        for eid, act in sorted(acts.items()):
+        # 进行中的行动：引擎把实体推到本轮结束时刻的位置；KP 的 movements 可以覆盖。乘客跟着驾驶者走
+        move_acts = self._moving(state, acts)
+        for eid, act in sorted(move_acts.items()):
             if eid in kp_moved or eid not in after_entities:
                 continue
             ent = _obj(_obj(cur.get("entities")).get(eid))
@@ -4745,8 +4949,15 @@ class Engine:
         if mv_ops:
             cur = self._world.apply(cur, mv_ops)
             groups.append(("movement", mv_ops))
+        # 交通工具：有人开的车跟着驾驶者，乘客跟着驾驶者（KP 另行挪了驾驶者时也一样），不在开了的乘客下来
+        ride_ops = vehicles.sync_ops(self._space_for(m, cur, pack))
+        if ride_ops:
+            cur = self._world.apply(cur, ride_ops)
+            groups.append(("vehicles", ride_ops))
         # 设置物：本轮被触发的（扣次数、用完移除）、KP 拆除的、新放下的、到期的
-        fired = triggers(start_space, acts, {mv.entity: mv.to for mv in adj.movements}, now, end)
+        fired = triggers(
+            start_space, move_acts, {mv.entity: mv.to for mv in adj.movements}, now, end
+        )
         pl_ops, pl_problems = self._placement_ops(game_id, adj, cur, fired, end, items, controls)
         problems += pl_problems
         if problems:
@@ -6480,6 +6691,7 @@ class Engine:
                     sight_radius=max(0.0, me.sight_radius) if me else 0.0,
                     presence_radius=max(0.0, me.presence_radius) if me else 0.0,
                     fly_ceiling=fly_ceiling(space, e),
+                    **self._ride_view(game_id, space, player_id, e, mine),
                 )
             )
         changes = tuple(
@@ -6493,7 +6705,83 @@ class Engine:
             for h in sorted(self._live_handles(player_id), key=lambda x: (x.label, x.ref))
             if h.entity_id not in mine
         )
-        return Scene(entities=tuple(own), map_changes=changes, seen=seen)
+        cars = tuple(
+            VehicleSeen(
+                id=vid,
+                kind=v.kind,
+                label=v.label or self._kind_label(space, v.kind),
+                pos=v.pos,
+                inside=v.inside,
+                driver=self.ref_for_entity(player_id, v.driver) if v.driver else None,
+            )
+            for vid, v in sorted(vehicles.vehicles_of(state).items())
+            if v.owner == player_id
+        )
+        return Scene(entities=tuple(own), map_changes=changes, seen=seen, vehicles=cars)
+
+    @staticmethod
+    def _kind_label(space: Space, kind: str) -> str:
+        vdef = vehicles.kind_of(space, kind)
+        return (vdef.label or vdef.kind) if vdef is not None else kind
+
+    def _ride_view(
+        self, game_id: str, space: Space, player_id: str, e: str, mine: Sequence[str]
+    ) -> dict[str, Any]:
+        """场景里一个自己的角色和交通工具有关的部分（见 OwnEntity）。"""
+        state = space.state
+
+        def ref(eid: str) -> str:
+            return self.ref_for_entity(player_id, eid) or ""
+
+        rides = vehicles.table(state, "rides")
+        offers = vehicles.table(state, "ride_offers")
+        out: dict[str, Any] = {
+            "riding": ref(rides[e]) if e in rides else None,
+            "ride_offer": ref(offers[e]) if e in offers else None,
+        }
+        d = vehicles.driving(space, e)
+        if d is not None:
+            label = d.vdef.label or d.vdef.kind
+            if d.vid is not None:
+                label = vehicles.vehicles_of(state)[d.vid].label or label
+            out["vehicle"] = RideView(
+                id=d.vid,
+                kind=d.vdef.kind,
+                label=label,
+                seats=vehicles.seats(space, e, d),
+                passengers=tuple(ref(p) for p in vehicles.passengers(state, e)),
+                pending=tuple(ref(p) for p, x in sorted(offers.items()) if x == e),
+            )
+            allies = self.alliances(game_id)
+            seen = set(space.perceived_by(e))
+            cands = [
+                o
+                for o in sorted(space.entities)
+                if o != e
+                and o not in rides
+                and o not in offers
+                and (owner := space.owner.get(o)) is not None
+                and (o in mine or (o in seen and allies.allied(player_id, owner)))
+                and vehicles.driving(space, o) is None
+                and vehicles.near(space, e, o, vehicles.BOARD_RANGE)
+            ]
+            out["boardable"] = tuple(r for o in cands if (r := ref(o)))
+        if e not in rides and d is None:
+            ent = _obj(space.entities.get(e))
+            here = point_of(ent.get("pos"))
+            out["drivable"] = tuple(
+                vid
+                for vid, v in sorted(vehicles.vehicles_of(state).items())
+                if v.owner == player_id
+                and v.driver is None
+                and here is not None
+                and ent.get("inside") == v.inside
+                and math.dist((here.x, here.y, here.z), (v.pos.x, v.pos.y, v.pos.z))
+                <= vehicles.DRIVE_RANGE
+                and (vdef := vehicles.kind_of(space, v.kind)) is not None
+                and vehicles.can_drive(space, e, vdef)
+            )
+        return out
 
     def state_slice(self, game_id: str, player_id: str) -> dict[str, JsonValue]:
         """该玩家各实体感知范围内的状态，给澄清对话用。只含角色此刻能感知或已知的事。"""

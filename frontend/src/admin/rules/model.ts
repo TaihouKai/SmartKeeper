@@ -33,6 +33,7 @@ export function blankPack(t: T): Pack {
     templates: [blankTemplate("character", t)],
     player_entities: [{ template: "character", min: 1, max: 1 }],
     formulas: [],
+    vehicles: [],
     tables: [],
     checks: [],
     rules_text: "",

@@ -116,8 +116,61 @@ def field(name: str, label: str, kind: str, cls: str = "player", **kw: Any) -> d
     return out
 
 
-# 交通工具的种类（驾驶能力的标签）。载具目录和“全部种类”都从这里来，只写这一份
-VEHICLE_KINDS = ["bike", "motor", "car", "plane", "helicopter"]
+# 交通工具（城市里的常识值）：速度米/分钟，飞行高度米，载人数不含驾驶者。会开的条件是种类在 can_drive 里
+def vehicle(
+    kind: str, label: str, desc: str, speed: str, seats: str, fly: str = "0", fly_speed: str = ""
+) -> dict[str, Any]:
+    return {
+        "kind": kind,
+        "label": label,
+        "description": desc,
+        "speed": speed,
+        "fly_altitude": fly,
+        "fly_speed": fly_speed,
+        "seats": seats,
+        "drive": f'"{kind}" in can_drive',
+        "intrinsic": "",
+    }
+
+
+VEHICLES = [
+    vehicle("bike", "自行车", "城市里骑行，约 15 公里/小时，不能带人。", "250", "0"),
+    vehicle("motor", "摩托车", "约 54 公里/小时（市区），后座带 1 人。", "900", "1"),
+    vehicle("car", "汽车", "约 48 公里/小时（市区路况），带 4 人。", "800", "4"),
+    vehicle(
+        "helicopter",
+        "直升机",
+        "能垂直起降；巡航约 240 公里/小时，最高飞 1500 米，带 5 人。在地上只能慢慢挪。",
+        "100",
+        "5",
+        fly="1500",
+        fly_speed="4000",
+    ),
+    vehicle(
+        "plane",
+        "飞机",
+        "小型飞机：巡航约 360 公里/小时，最高飞 3000 米，带 5 人。在地上只能滑行。",
+        "300",
+        "5",
+        fly="3000",
+        fly_speed="6000",
+    ),
+]
+# 英灵自带的坐骑：骑着（riding）就是在开它；速度、飞行高度就是英灵自己的（骑乘技能已经算进去了），
+# 默认带 1 人，在骑乘技能的常驻加成里改 self.mount_seats
+MOUNT = {
+    "kind": "mount",
+    "label": "坐骑",
+    "description": "英灵自己的坐骑（骑乘技能）：速度和飞行高度就是英灵骑着时的；默认带 1 人，骑乘技能里可以改。",
+    "speed": "move_speed",
+    "fly_altitude": "fly_altitude",
+    "fly_speed": "fly_speed",
+    "seats": "mount_seats",
+    "drive": "",
+    "intrinsic": "riding",
+}
+# 驾驶能力的标签：普通交通工具的种类（自带的坐骑不算，不用会开）
+VEHICLE_KINDS = [v["kind"] for v in VEHICLES]
 ALL_VEHICLES = "[" + ", ".join(f'"{k}"' for k in VEHICLE_KINDS) + "]"
 
 
@@ -1215,6 +1268,8 @@ SERVANT = {
         derived("move_speed", "移动速度", "(3 + lookup(class_speed, klass)) * agi * 60", "m/min"),
         # 有骑乘技能的英灵会驾驶一切交通工具（写在这里，不写在骑乘的加成里：改过骑乘加成的卡也算）
         {**derived("can_drive", "会驾驶", "all_vehicles if servant.ride else []"), "kind": "tags"},
+        # 自带坐骑除了自己还能带几个人；骑乘技能的常驻加成里可以改，例如 self.mount_seats = 2
+        derived("mount_seats", "坐骑载人", "1"),
         derived("fly_multiplier", "飞行速度系数", "4"),
         derived("fly_speed", "飞行速度", "fly_multiplier * move_speed", "m/min"),
         derived("hear_multiplier", "听力系数", "3"),
@@ -1842,6 +1897,7 @@ PACK = {
         {"template": "servant", "min": 1, "max": 1},
     ],
     "formulas": [{"name": "all_vehicles", "formula": ALL_VEHICLES, "label": "全部交通工具"}],
+    "vehicles": [*VEHICLES, MOUNT],
     "tables": TABLES,
     # 设置里写了 enable_fly = True 的技能：默认按它的等级查飞行高度表（技能自己写了 fly_altitude 就用技能的）
     "fly_default": "lookup(fly_ceiling, this.level)",
