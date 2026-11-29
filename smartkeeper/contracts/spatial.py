@@ -25,6 +25,9 @@ class MapFeature(Frozen):
     point: tuple[float, float] | None = None
     height: float = 0.0  # 顶高，米；只对建筑有意义
     min_height: float = 0.0  # 底高，米
+    # 这是什么地方（自由文本）：真实地图取自 OSM 标签（例如 "amenity=hospital"），
+    # 自己画的地图由作者写（例如 "德鲁伊圣所"）；不知道是空的
+    type: str = ""
 
 
 class MapOrigin(Frozen):
@@ -124,6 +127,20 @@ class ViewSlab(Frozen):
     polygons: tuple[tuple[tuple[tuple[float, float], ...], ...], ...]
 
 
+class MapRow(Frozen):
+    """看地图查询的一行：一个地物是什么、多大、离参照点多远、在哪个方向（N、NE……；没有参照点是空的）。"""
+
+    id: str
+    kind: FeatureKind
+    name: str = ""
+    place: str = ""  # 剧情里给它起过的名字（同一栋楼有几个时用顿号连起来）
+    type: str = ""
+    area: float = 0.0  # 占地面积（平方米）；道路、地标是 0
+    height: float = 0.0
+    distance: float | None = None  # 平面距离（米）
+    bearing: str = ""
+
+
 class SpatialQuery(Frozen):
     """KP 在检定规划里声明的一次空间查询。
 
@@ -133,10 +150,13 @@ class SpatialQuery(Frozen):
     - kind=line_of_sight：两个实体或点
     - kind=distance：两个实体或点
     - kind=locate：name 或 point
+    - kind=map（看地图）：列出地物给 KP 挑地方。center + radius 限定范围（不给是整张地图）；
+      entity 是问的人（距离、方向从他算；没有就从 center 算）；kinds、name（名字或类型里含其中一个词，
+      空格分开）、named（只要有名字的 / 只要没名字的）筛选；sort 排序；limit 最多列几个
     """
 
     query_id: str
-    kind: Literal["within", "sweep", "line_of_sight", "distance", "locate"]
+    kind: Literal["within", "sweep", "line_of_sight", "distance", "locate", "map"]
     entity: str | None = None
     ability: str | None = None
     toward: TargetRef | None = None
@@ -147,6 +167,10 @@ class SpatialQuery(Frozen):
     b: TargetRef | None = None
     name: str | None = None
     point: Point | None = None
+    kinds: tuple[FeatureKind, ...] = ()
+    named: bool | None = None
+    sort: Literal["distance", "area", "height"] = "distance"
+    limit: int = 20
 
 
 class SpatialQueryResult(Frozen):
@@ -157,6 +181,8 @@ class SpatialQueryResult(Frozen):
     los: LosResult | None = None
     distance: float | None = None
     features: tuple[str, ...] = ()
+    rows: tuple[MapRow, ...] = ()  # kind=map：列出的地物
+    total: int | None = None  # kind=map：符合条件的一共几个（列出的可能只是前 limit 个）
 
 
 class PresenceEntry(Frozen):

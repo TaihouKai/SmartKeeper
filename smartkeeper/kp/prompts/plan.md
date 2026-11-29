@@ -20,6 +20,9 @@
   - {"query_id": "q3", "kind": "line_of_sight", "a": {"kind": "entity", "id": "..."}, "b": {"kind": "entity", "id": "..."}}
   - {"query_id": "q4", "kind": "distance", "a": ..., "b": ...}
   toward / center / a / b 也可以是 {"kind": "feature", "id": "<地物 id>"} 或 {"kind": "point", "point": {"x": 0, "y": 0, "z": 0}}
+  - 看地图：行动要找一个地方、问某处在哪时用（剧本里写好的、已经起过名字的地点直接用，不用查）：{"query_id": "q5", "kind": "map", "entity": "<问的人>", "name": "名字或类型里的词，空格分开", "kinds": ["building", "landmark", "park", "road", "water"], "named": true 或 false, "center": ..., "radius": 米, "sort": "distance" 或 "area" 或 "height", "limit": 个数}，除 query_id、kind 外都可以不给；不给 center 是整张地图。
+    结果一行一个地物：id | 名字（剧情里起的名字）| 种类 类型 | 面积 高度 | 方向 距离（从问的人算）。类型来自地图数据（例如 amenity=hospital），很多地物没有。
+    现实里有的（医院、车站）按名字、类型找；地图上不会有的（虚构的据点、圣所、地脉中心）挑一个位置和大小说得通的，通常 named=false、限定范围。能筛就筛，limit 给够挑就行（一般 10 左右）。
 - 不需要检定的行动就不要声明检定。query_id 在本轮内唯一。
 
 只输出一个 JSON 对象：{"checks": [...], "rolls": [...], "uses": [...], "queries": [...]}

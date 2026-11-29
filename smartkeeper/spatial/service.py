@@ -9,6 +9,7 @@ from smartkeeper.contracts import (
     LosResult,
     MapChange,
     MapData,
+    MapRow,
     Point,
     QueryResult,
     SweepShape,
@@ -51,6 +52,16 @@ class ShapelySpatial:
 
     def locate(self, m: MapData, name: str | None = None, point: Point | None = None) -> list[str]:
         return g.locate(m, name, point)
+
+    def survey(
+        self,
+        m: MapData,
+        changes: Sequence[MapChange],
+        center: Point | None,
+        radius: float | None,
+        origin: Point | None,
+    ) -> list[MapRow]:
+        return g.survey(m, changes, center, radius, origin)
 
     def in_bounds(self, m: MapData, p: Point) -> bool:
         return g.in_bounds(m, p)

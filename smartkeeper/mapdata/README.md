@@ -5,6 +5,8 @@
 - 依赖：`contracts`
 - 地图文件：GeoJSON 地物集合，坐标已投影成以原点为基准的米（x 向东，y 向北）；格式见 `fileformat.py`。运行时只读文件，不联网。
 - 导入：`uv run python -m smartkeeper.mapdata --bbox 南,西,北,东 --id <id> --name <名字>`（从 Overpass 下载，依次试几个公共镜像），或 `--overpass-file` 用已下载的数据。`--defaults` 指定建筑默认高度的 JSON。
+- 类型：每个地物可以有 `type`（这是什么地方，自由文本）。导入时取自 OSM 标签（例如 `amenity=hospital`、`building=retail`，最多两个）；有名字的医院、诊所、警察局、寺社、学校等设施另外取成地标（不是楼的一片院子也取，放在院子里的一点）。自己画的地图在地物的 properties 里写 `type`（例如“德鲁伊圣所”）。KP 用“看地图”查询挑地方时会看到它。
+- 补类型：`uv run python -m smartkeeper.mapdata --enrich maps/<id>.geojson` 给已有的地图补上类型和设施地标，已有地物的形状、高度、id 一概不动（进行中的局还在用它们），写回原处或 `--out`。
 - 高度补全（`heights.py`）：有 `height` 用它；否则 `building:levels × 3 米`；都没有按 `building=*` 取默认值。
 - 投影（`projection.py`）：等距方位投影，往返误差远小于 1 米。
 - 接口：`FileMapStore(dir)` 实现 `contracts.MapStore`；`display_geojson` 把地图转成给前端的经纬度 GeoJSON。

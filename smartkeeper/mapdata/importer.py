@@ -2,6 +2,7 @@
 
     uv run python -m smartkeeper.mapdata --bbox 35.655,139.695,35.665,139.705 --id demo --name Demo
     uv run python -m smartkeeper.mapdata --overpass-file export.json --id demo --name Demo
+    uv run python -m smartkeeper.mapdata --enrich maps/demo.geojson   # 给已有的地图补上类型和设施
 
 运行时只读导出的地图文件，不联网；联网只发生在这个工具里（从 Overpass 下载导出数据）。
 """
@@ -22,10 +23,10 @@ from shapely.validation import make_valid
 
 from smartkeeper.contracts import FeatureKind, MapData, MapFeature, MapOrigin
 from smartkeeper.mapdata.areas import fetch_boundaries, fetch_tiled
-from smartkeeper.mapdata.fileformat import dump_map
+from smartkeeper.mapdata.fileformat import dump_map, parse_map
 from smartkeeper.mapdata.heights import DEFAULT_HEIGHTS, building_height, building_min_height
-from smartkeeper.mapdata.overpass import OVERPASS_URLS, overpass_query
-from smartkeeper.mapdata.projection import to_meters
+from smartkeeper.mapdata.overpass import OVERPASS_URLS, PLACES, overpass_query
+from smartkeeper.mapdata.projection import to_lonlat, to_meters
 
 ROAD_TYPES = {
     "motorway",
@@ -50,7 +51,36 @@ PARK_TAGS = {
     ("landuse", "recreation_ground"),
 }
 WATER_TAGS = {("natural", "water"), ("waterway", "riverbank"), ("landuse", "reservoir")}
-LANDMARK_KEYS = ("tourism", "historic", "amenity", "railway", "public_transport")
+LANDMARK_KEYS = ("tourism", "historic", "amenity", "railway", "public_transport", "healthcare")
+# 地物的类型（这是什么地方）取这些标签，按顺序最多两个；building=yes 这种没信息的不要
+TYPE_KEYS = (
+    "amenity",
+    "healthcare",
+    "shop",
+    "tourism",
+    "leisure",
+    "office",
+    "historic",
+    "religion",
+    "railway",
+    "public_transport",
+    "man_made",
+    "building",
+)
+VAGUE = {"yes", "no"}
+
+
+def feature_type(tags: Mapping[str, str]) -> str:
+    """这是什么地方，例如 "amenity=hospital" 或 "amenity=place_of_worship, religion=shinto"。"""
+    # healthcare 和 amenity 说的多半是同一件事（amenity=doctors、healthcare=doctor）：有 amenity 就不要它
+    keys = [k for k in TYPE_KEYS if not (k == "healthcare" and tags.get("amenity"))]
+    parts = [f"{k}={tags[k]}" for k in keys if tags.get(k) and tags[k] not in VAGUE]
+    return ", ".join(parts[:2])
+
+
+def _place_area(tags: Mapping[str, str]) -> bool:
+    """不是楼的一片地方，但是有名字的设施（医院、学校的院子、神社的境内）：当一个地标。"""
+    return "name" in tags and tags.get("amenity", "") in PLACES.split("|")
 
 
 def fetch_overpass(
@@ -147,6 +177,7 @@ def convert(
                         kind="landmark",
                         name=tags["name"],
                         point=m(el["lon"], el["lat"]),
+                        type=feature_type(tags),
                     )
                 )
             continue
@@ -154,6 +185,22 @@ def convert(
             continue
         kind = _kind(tags)
         geom = cast(list[dict[str, float]], el.get("geometry") or [])
+        if kind is None and _place_area(tags) and len(geom) >= 3:
+            lonlats = [(p["lon"], p["lat"]) for p in geom]
+            if inside(lonlats):
+                spot = (
+                    Polygon(lonlats).representative_point() if len(geom) >= 4 else Point(lonlats[0])
+                )
+                features.append(
+                    MapFeature(
+                        id=f"lm_w{el['id']}",
+                        kind="landmark",
+                        name=tags["name"],
+                        point=m(spot.x, spot.y),
+                        type=feature_type(tags),
+                    )
+                )
+            continue
         if kind is None or len(geom) < 2:
             continue
         if not inside([(p["lon"], p["lat"]) for p in geom]):
@@ -163,9 +210,10 @@ def convert(
             kind
         ] + f"_{el['id']}"
         label = tags.get("name", "")
+        what = feature_type(tags)
         if kind == "road":
             if LineString(pts).length > 0:
-                features.append(MapFeature(id=fid, kind="road", name=label, line=pts))
+                features.append(MapFeature(id=fid, kind="road", name=label, line=pts, type=what))
             continue
         if len(pts) < 4 or pts[0] != pts[-1]:
             continue
@@ -189,10 +237,11 @@ def convert(
                     polygon=(ring,),
                     height=h,
                     min_height=max(mh, 0.0),
+                    type=what,
                 )
             )
         else:
-            features.append(MapFeature(id=fid, kind=kind, name=label, polygon=(ring,)))
+            features.append(MapFeature(id=fid, kind=kind, name=label, polygon=(ring,), type=what))
     return MapData(
         id=map_id,
         name=name,
@@ -202,14 +251,49 @@ def convert(
     )
 
 
+def enrich(m: MapData, data: Mapping[str, Any]) -> MapData:
+    """给已有的地图补上类型和设施地标，已有地物的形状、id、高度一概不动（进行中的局还在用它们）。
+
+    data 是同一片范围的 Overpass 结果：按 id 找到的地物补上 type；地图上还没有的设施地标
+    （有名字的医院、警察局、寺社等）加进来，只加落在地图范围里的。"""
+    fresh = convert(data, map_id=m.id, name=m.name, bbox=_bbox_of(m))
+    # convert 按 data 的范围重新算原点：换回这张地图的原点再比较位置
+    lon0, lat0 = m.origin.lon, m.origin.lat
+    flon0, flat0 = fresh.origin.lon, fresh.origin.lat
+    types = {f.id: f.type for f in fresh.features if f.type}
+    have = {f.id for f in m.features}
+    minx, miny, maxx, maxy = m.bounds
+    out = [f.model_copy(update={"type": types.get(f.id, f.type)}) for f in m.features]
+    for f in fresh.features:
+        if f.kind != "landmark" or f.id in have or f.point is None:
+            continue
+        lon, lat = to_lonlat(flon0, flat0, f.point[0], f.point[1])
+        x, y = to_meters(lon0, lat0, lon, lat)
+        if minx <= x <= maxx and miny <= y <= maxy:
+            out.append(f.model_copy(update={"point": (round(x, 2), round(y, 2))}))
+    return m.model_copy(update={"features": tuple(out)})
+
+
+def _bbox_of(m: MapData) -> tuple[float, float, float, float]:
+    """地图范围的经纬度 (south, west, north, east)。"""
+    minx, miny, maxx, maxy = m.bounds
+    w, s = to_lonlat(m.origin.lon, m.origin.lat, minx, miny)
+    e, n = to_lonlat(m.origin.lon, m.origin.lat, maxx, maxy)
+    return (s, w, n, e)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     ap.add_argument("--bbox", help="south,west,north,east（经纬度）")
     ap.add_argument("--overpass-file", help="已下载的 Overpass JSON（out geom）")
-    ap.add_argument("--id", required=True)
-    ap.add_argument("--name", required=True)
+    ap.add_argument("--id")
+    ap.add_argument("--name")
+    ap.add_argument(
+        "--enrich",
+        help="给这个已有的地图文件补上类型和设施地标（形状和 id 不动），写回原处或 --out",
+    )
     ap.add_argument("--out", help="输出路径，默认 maps/<id>.geojson")
     ap.add_argument("--defaults", help="建筑默认高度的 JSON 配置 {building 类型: 米}")
     ap.add_argument("--save-raw", help="把下载到的 Overpass JSON 另存一份")
@@ -221,6 +305,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--admin-level", type=int, default=7)
     ap.add_argument("--tile", type=float, default=0.02, help="分块下载的块大小（度）")
     args = ap.parse_args(argv)
+    if args.enrich:
+        src = Path(args.enrich)
+        old = parse_map(src.read_text(encoding="utf-8"))
+        if args.overpass_file:
+            raw = json.loads(Path(args.overpass_file).read_text(encoding="utf-8"))
+        else:
+            raw = fetch_overpass(*_bbox_of(old), urls=args.overpass_url or OVERPASS_URLS)
+            if args.save_raw:
+                Path(args.save_raw).write_text(json.dumps(raw), encoding="utf-8")
+        new = enrich(old, raw)
+        dest = Path(args.out or src)
+        dest.write_text(dump_map(new), encoding="utf-8")
+        typed = sum(1 for f in new.features if f.type)
+        added = len(new.features) - len(old.features)
+        print(json.dumps({"out": str(dest), "typed": typed, "added": added}, ensure_ascii=False))
+        return 0
+    if not args.id or not args.name:
+        ap.error("--id and --name are required")
     bbox: tuple[float, float, float, float] | None = None
     if args.bbox:
         parts = [float(x) for x in args.bbox.split(",")]

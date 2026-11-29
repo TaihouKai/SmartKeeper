@@ -7,10 +7,14 @@
                   "attribution": "© OpenStreetMap contributors"},
   "features": [
     {"type": "Feature", "id": "bldg_123",
-     "properties": {"kind": "building", "name": "...", "height": 30, "min_height": 0},
+     "properties": {"kind": "building", "name": "...", "height": 30, "min_height": 0,
+                    "type": "amenity=hospital"},
      "geometry": {"type": "Polygon", "coordinates": [[[x, y], ...], ...]}}
   ]
 }
+
+type（可省略）是这个地方是什么，自由文本：导入的真实地图取自 OSM 标签，自己画的地图（例如跑团副本）
+由作者写（“德鲁伊圣所”“盗贼公会的后门”）。KP 看地图挑地方时会看到它。
 """
 
 from __future__ import annotations
@@ -112,6 +116,7 @@ def _feature(raw: dict[str, Any]) -> MapFeature:
         point=point,
         height=float(props.get("height", 0.0)),
         min_height=float(props.get("min_height", 0.0)),
+        type=str(props.get("type", "")),
     )
 
 
@@ -151,6 +156,8 @@ def dump_map(m: MapData) -> str:
         if f.kind == "building":
             props["height"] = round(f.height, 2)
             props["min_height"] = round(f.min_height, 2)
+        if f.type:
+            props["type"] = f.type
         feats.append({"type": "Feature", "id": f.id, "properties": props, "geometry": geom})
     body = {
         "type": "FeatureCollection",

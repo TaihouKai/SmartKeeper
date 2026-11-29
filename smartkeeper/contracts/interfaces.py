@@ -35,6 +35,7 @@ from smartkeeper.contracts.spatial import (
     LosResult,
     MapChange,
     MapData,
+    MapRow,
     QueryResult,
     SweepShape,
     Track,
@@ -418,6 +419,17 @@ class Spatial(Protocol):
     def locate(
         self, m: MapData, name: str | None = None, point: Point | None = None
     ) -> list[str]: ...
+
+    def survey(
+        self,
+        m: MapData,
+        changes: Sequence[MapChange],
+        center: Point | None,
+        radius: float | None,
+        origin: Point | None,
+    ) -> list[MapRow]:
+        """看地图：范围里（不给是整张地图）每个地物是什么、多大、离 origin 多远、在哪个方向。"""
+        ...
 
     def in_bounds(self, m: MapData, p: Point) -> bool: ...
 

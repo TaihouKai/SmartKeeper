@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
 
@@ -752,7 +752,7 @@ class Contexts:
         if include_results:
             attempt = e.current_attempt(game_id, r.no)
             rolls = [x.payload for x in attempt if x.type == "dice_roll"]
-            queries = [x.payload for x in attempt if x.type == "spatial_query"]
+            queries = [_compact_query(x.payload) for x in attempt if x.type == "spatial_query"]
             parts.append(section("检定结果（引擎掷骰）", dumps(rolls)))
             parts.append(
                 section(
@@ -1065,3 +1065,49 @@ class Contexts:
             ]
         )
         return Prompt(templates.render("summary", language=lang), user)
+
+
+def _bare(v: JsonValue) -> JsonValue:
+    """去掉空值（None、空串、空列表、空对象），给 KP 看的内容省 token。"""
+    if isinstance(v, dict):
+        out = {k: _bare(x) for k, x in v.items()}
+        return {k: x for k, x in out.items() if x not in (None, "", [], {})}
+    if isinstance(v, list):
+        return [_bare(x) for x in v]
+    return v
+
+
+def map_row_text(r: Mapping[str, JsonValue]) -> str:
+    """看地图的一行，写成紧凑的一行字：id | 名字（剧情里起的名字）| 种类 类型 | 面积 高度 | 方向 距离。"""
+    name = str(r.get("name") or "")
+    if r.get("place"):
+        name += f"（{r['place']}）"
+    name = name or "-"
+    what = " ".join(str(x) for x in (r.get("kind"), r.get("type")) if x)
+    size = " ".join(
+        f"{v:.0f}{unit}"
+        for v, unit in ((r.get("area"), "m²"), (r.get("height"), "m高"))
+        if isinstance(v, int | float) and v
+    )
+    d = r.get("distance")
+    where = f"{r.get('bearing') or ''} {d:.0f}m".strip() if isinstance(d, int | float) else ""
+    return " | ".join([str(r.get("id")), name, what, size or "-", where or "-"])
+
+
+def _compact_query(payload: Mapping[str, JsonValue]) -> JsonValue:
+    """空间查询的记录给 KP 看：去掉空值；看地图的结果一行一个地物（不重复写字段名）。"""
+    out = cast(dict[str, JsonValue], _bare(dict(payload)))
+    res = out.get("result")
+    if isinstance(res, dict) and isinstance(res.get("rows"), list):
+        rows = cast(list[JsonValue], res["rows"])
+        # query_id、kind 上面的 query 里有了
+        brief: dict[str, JsonValue] = {
+            k: v for k, v in res.items() if k not in ("query_id", "kind")
+        }
+        brief["rows"] = [
+            map_row_text(cast(dict[str, JsonValue], x)) for x in rows if isinstance(x, dict)
+        ]
+        if res.get("total") != len(rows):
+            brief["more"] = f"共 {res.get('total')} 个，只列了前 {len(rows)} 个"
+        out["result"] = brief
+    return out

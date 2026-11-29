@@ -121,6 +121,83 @@ def test_convert_and_roundtrip(tmp_path: Path) -> None:
     assert abs(coords[0] - 139.7) < 0.001 and abs(coords[1] - 35.66) < 0.001
 
 
+def test_types_are_kept_and_named_facility_areas_become_landmarks() -> None:
+    from smartkeeper.mapdata.importer import feature_type
+
+    assert feature_type({"building": "yes"}) == ""
+    assert feature_type(
+        {"amenity": "place_of_worship", "religion": "shinto", "building": "yes"}
+    ) == ("amenity=place_of_worship, religion=shinto")
+    data = {
+        "elements": [
+            *SAMPLE["elements"],  # type: ignore[misc]
+            way(9, {"amenity": "hospital", "name": "General"}, sq(139.7015, 35.6612, 0.0004)),
+            way(10, {"amenity": "parking"}, sq(139.7015, 35.6612)),  # 没名字、不是要找的设施
+        ]
+    }
+    m = convert(data, map_id="t", name="T", bbox=(35.659, 139.699, 35.662, 139.703))
+    by = {f.id: f for f in m.features}
+    assert by["bldg_2"].type == "building=apartments" and by["bldg_1"].type == ""
+    assert by["lm_7"].type == "tourism=artwork"
+    assert by["lm_w9"].kind == "landmark" and by["lm_w9"].type == "amenity=hospital"
+    assert "lm_w10" not in by
+    assert parse_map(dump_map(m)).features == m.features  # type 写进文件、读得回来
+
+
+def test_enrich_adds_types_and_facilities_without_touching_shapes() -> None:
+    from smartkeeper.mapdata.importer import enrich
+
+    old = convert(
+        {
+            "elements": [
+                {
+                    **e,
+                    "tags": {
+                        k: v
+                        for k, v in e["tags"].items()
+                        if k in ("name", "height", "highway", "leisure", "building", "tourism")
+                    },
+                }
+                for e in SAMPLE["elements"]
+                if e.get("type") == "way"
+            ]
+        },  # type: ignore[union-attr]
+        map_id="t",
+        name="T",
+        bbox=(35.659, 139.699, 35.662, 139.703),
+    )
+    old = old.model_copy(
+        update={"features": tuple(f.model_copy(update={"type": ""}) for f in old.features)}
+    )
+    data = {
+        "elements": [
+            *SAMPLE["elements"],  # type: ignore[misc]
+            {
+                "type": "node",
+                "id": 11,
+                "lat": 35.6601,
+                "lon": 139.7001,
+                "tags": {"name": "Koban", "amenity": "police"},
+            },
+            {
+                "type": "node",
+                "id": 12,
+                "lat": 36.0,
+                "lon": 140.0,
+                "tags": {"name": "Far", "amenity": "police"},
+            },
+        ]
+    }
+    new = enrich(old, data)
+    by = {f.id: f for f in new.features}
+    for f in old.features:  # 形状、高度、id 一概不动
+        assert by[f.id].model_copy(update={"type": ""}) == f
+    assert by["bldg_2"].type == "building=apartments"
+    assert by["lm_11"].type == "amenity=police" and "lm_12" not in by  # 范围外的不加
+    x, _y = by["lm_11"].point  # type: ignore[misc]
+    assert abs(x - old.feature("bldg_1").polygon[0][0][0]) < 15  # type: ignore[union-attr]
+
+
 @pytest.mark.parametrize(
     "mutate",
     [

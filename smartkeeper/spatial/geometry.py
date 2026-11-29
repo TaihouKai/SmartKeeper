@@ -25,6 +25,7 @@ from smartkeeper.contracts import (
     LosResult,
     MapChange,
     MapData,
+    MapRow,
     Point,
     QueryResult,
     SweepShape,
@@ -558,6 +559,62 @@ def locate(m: MapData, name: str | None = None, point: Point | None = None) -> l
         inside = [fid for fid in hit if idx.by_id[fid].geom.covers(p)]
         return sorted(inside or hit)
     return []
+
+
+_BEARINGS = ("E", "NE", "N", "NW", "W", "SW", "S", "SE")
+
+
+def bearing(dx: float, dy: float) -> str:
+    """从参照点看过去的方向（八个方位，y 朝北）。"""
+    k = round(math.degrees(math.atan2(dy, dx)) / 45.0) % 8
+    return _BEARINGS[k]
+
+
+def survey(
+    m: MapData,
+    changes: Sequence[MapChange],
+    center: Point | None,
+    radius: float | None,
+    origin: Point | None,
+) -> list[MapRow]:
+    """看地图：范围里（center + radius；不给是整张地图）的地物各是什么、多大、离 origin 多远、在哪个方向。
+    整栋毁掉的楼不列；部分毁掉的按剩下的高度。"""
+    idx = index(m)
+    eff = effective(changes)
+    src = {f.id: f for f in m.features}
+    c2 = P2(center.x, center.y) if center is not None else None
+    area = c2.buffer(radius) if c2 is not None and radius is not None else None
+    o = P2(origin.x, origin.y) if origin is not None else None
+    rows: list[MapRow] = []
+    for f in idx.candidates(area) if area is not None else idx.feats:
+        if c2 is not None and radius is not None and f.geom.distance(c2) > radius + EPS:
+            continue
+        top = 0.0
+        if f.kind == "building":
+            prism = prism_of(f, eff)
+            if prism is None:
+                continue
+            top = prism[1]
+        dist: float | None = None
+        way = ""
+        if o is not None:
+            dist = float(f.geom.distance(o))
+            if dist > EPS:
+                tip = f.geom.centroid if f.kind != "road" else f.geom.interpolate(f.geom.project(o))
+                way = bearing(tip.x - o.x, tip.y - o.y)
+        rows.append(
+            MapRow(
+                id=f.id,
+                kind=src[f.id].kind,
+                name=f.name,
+                type=src[f.id].type,
+                area=round(float(f.geom.area), 0) if isinstance(f.geom, Polygon) else 0.0,
+                height=round(top, 1),
+                distance=None if dist is None else round(dist, 0),
+                bearing=way,
+            )
+        )
+    return rows
 
 
 def in_bounds(m: MapData, p: Point) -> bool:

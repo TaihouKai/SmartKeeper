@@ -63,6 +63,7 @@ from smartkeeper.contracts import (
     MapChange,
     MapData,
     MapFeature,
+    MapRow,
     MapStore,
     MemoryEntry,
     MemoryStore,
@@ -6431,6 +6432,53 @@ class Engine:
             "known_map_changes": changes,
         }
 
+    def _survey(self, game_id: str, space: Space, q: SpatialQuery) -> SpatialQueryResult:
+        """看地图：按范围、种类、名字或类型里的词、有没有名字筛出地物，按距离（或面积、高度）排，列前 limit 个。
+        有名字的路分成很多段：同名的只留一段（最近的）；没名字的路段不列（列出来也没法指）。
+        剧情里起过名字的地方带上那个名字，“有没有名字”也算它。"""
+        center = self._resolve_point(space, q.center, "center") if q.center is not None else None
+        if center is not None and (q.radius is None or q.radius <= 0):
+            raise ValidationFailed("query.missing", param="radius")
+        origin = center
+        if q.entity is not None:
+            if q.entity not in space.bodies:
+                raise ValidationFailed("query.bad_entity")
+            origin = space.bodies[q.entity].pos
+        named: dict[str, list[str]] = {}
+        for p in places.of(self._state(game_id)).values():
+            if p.feature:
+                named.setdefault(p.feature, []).append(p.name)
+        words = [w.casefold() for w in (q.name or "").split()]
+        far = float("inf")
+        keep: list[MapRow] = []
+        roads: set[str] = set()
+        rows = self._spatial.survey(
+            space.map, space.changes, center, q.radius if center else None, origin
+        )
+        if q.sort == "distance":
+            rows.sort(key=lambda r: (far if r.distance is None else r.distance, r.id))
+        else:
+            rows.sort(key=lambda r: (-(r.area if q.sort == "area" else r.height), r.id))
+        for r in rows:
+            r = r.model_copy(update={"place": "、".join(sorted(named.get(r.id, [])))})
+            if q.kinds and r.kind not in q.kinds:
+                continue
+            if r.kind == "road" and (not r.name or r.name in roads):
+                continue
+            has_name = bool(r.name or r.place)
+            if q.named is not None and has_name != q.named:
+                continue
+            text = f"{r.name} {r.place} {r.type}".casefold()
+            if words and not any(w in text for w in words):
+                continue
+            if r.kind == "road":
+                roads.add(r.name)
+            keep.append(r)
+        limit = max(1, min(q.limit, 60))
+        return SpatialQueryResult(
+            query_id=q.query_id, kind=q.kind, rows=tuple(keep[:limit]), total=len(keep)
+        )
+
     def _resolve_point(self, space: Space, ref: TargetRef | None, what: str) -> Point:
         if ref is None:
             raise ValidationFailed("query.missing", param=what)
@@ -6563,6 +6611,8 @@ class Engine:
                 res = SpatialQueryResult(
                     query_id=query.query_id, kind=query.kind, distance=self._spatial.distance(a, b)
                 )
+            elif query.kind == "map":
+                res = self._survey(game_id, space, query)
             else:
                 res = SpatialQueryResult(
                     query_id=query.query_id,
