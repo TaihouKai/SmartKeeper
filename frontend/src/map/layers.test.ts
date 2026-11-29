@@ -45,10 +45,13 @@ describe("sphereSlices", () => {
   it("stacks discs from the ground to the top of the sphere, widest at the centre", () => {
     const s = sphereSlices({ lon: 139.7, lat: 35.66, z: 0, radius: 100, kind: "sight" }, 10);
     expect(s.length).toBe(10);
+    // 按角度切：越靠近顶越薄
+    expect(s[9]!.properties.top - s[9]!.properties.base).toBeLessThan(s[0]!.properties.top - s[0]!.properties.base);
     expect(s[0]!.properties.base).toBe(0);
     expect(s[s.length - 1]!.properties.top).toBeCloseTo(100);
     const width = (i: number) => Math.abs(s[i]!.geometry.coordinates[0]![0]![0]! - 139.7);
     expect(width(0)).toBeGreaterThan(width(9));
+    expect(width(9)).toBeLessThan(width(0) * 0.2); // 最顶上一层很小，不是大圆盘
   });
   it("draws nothing for a closed channel", () => {
     expect(sphereSlices({ lon: 0, lat: 0, z: 0, radius: 0, kind: "presence" })).toEqual([]);

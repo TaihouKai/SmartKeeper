@@ -221,6 +221,8 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       });
     }
     mapRef.current = m;
+    // 端到端测试、调试时从画布元素上拿到地图（例如把相机对准某处截图）
+    (container.current as HTMLDivElement & { skMap?: maplibregl.Map }).skMap = m;
     return () => {
       markerRefs.current.forEach((mk) => mk.remove());
       markerRefs.current = [];

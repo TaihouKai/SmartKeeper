@@ -91,23 +91,26 @@ export function featureCenter(g: GeoJSON.Geometry): [number, number] | null {
   }
 }
 
-/** 感知范围的球画成一叠圆盘（fill-extrusion）：从地面（或球底）到球顶切成 slices 层，
- * 每层的半径取这一层中间高度处球的截面。球心在地下的部分不画。 */
+/** 感知范围的球画成一叠圆盘（fill-extrusion）：按球面的角度均匀切（每层 90/arc 度），越靠近球顶越薄，
+ * 轮廓贴着球面；每层的半径取这一层中间高度处球的截面。地面以下的部分不画。 */
 export function sphereSlices(
   s: { lon: number; lat: number; z: number; radius: number; kind: string },
-  slices = 12,
+  arc = 36,
 ): GeoJSON.Feature<GeoJSON.Polygon, { base: number; top: number; kind: string }>[] {
   if (s.radius <= 0) return [];
-  const bottom = Math.max(0, s.z - s.radius);
-  const topZ = s.z + s.radius;
-  const step = (topZ - bottom) / slices;
+  const lo = Math.max(0, s.z - s.radius);
+  const hi = s.z + s.radius;
+  const cuts = new Set<number>([lo, hi]);
+  for (let k = -arc + 1; k < arc; k++) {
+    const h = s.z + s.radius * Math.sin((Math.PI / 2) * (k / arc));
+    if (h > lo && h < hi) cuts.add(h);
+  }
+  const sorted = [...cuts].sort((a, b) => a - b);
   const out: GeoJSON.Feature<GeoJSON.Polygon, { base: number; top: number; kind: string }>[] = [];
-  for (let i = 0; i < slices; i++) {
-    const base = bottom + step * i;
-    const top = base + step;
-    const mid = Math.min(Math.max(base + step / 2, s.z - s.radius), s.z + s.radius);
-    // 球心所在的那一层用最大的截面，免得赤道处凹进去
-    const dz = base <= s.z && s.z <= top ? 0 : mid - s.z;
+  for (let i = 0; i + 1 < sorted.length; i++) {
+    const base = sorted[i]!;
+    const top = sorted[i + 1]!;
+    const dz = (base + top) / 2 - s.z;
     const r = Math.sqrt(Math.max(0, s.radius * s.radius - dz * dz));
     if (r <= 0) continue;
     out.push({ type: "Feature", properties: { base, top, kind: s.kind }, geometry: { type: "Polygon", coordinates: [circle(s.lon, s.lat, r)] } });

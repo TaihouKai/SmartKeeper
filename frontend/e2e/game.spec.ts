@@ -41,7 +41,8 @@ async function startGame(browser: Browser, gameId: string) {
 }
 
 /** 管理员手动修改：把各玩家的第一个实体放到指定坐标（米）。 */
-async function placePlayers(browser: Browser, gameId: string, where: Record<string, [number, number]>) {
+/** 把玩家的第一个角色挪到 [x, y]，或者 [x, y, 高度, 所在建筑]（例如楼顶）。 */
+async function placePlayers(browser: Browser, gameId: string, where: Record<string, [number, number] | [number, number, number, string]>) {
   const ctx = await browser.newContext();
   const req = ctx.request;
   await req.post(`${SERVER}/api/admin/login`, { data: { password: PASSWORD } });
@@ -52,8 +53,8 @@ async function placePlayers(browser: Browser, gameId: string, where: Record<stri
     const xy = where[p.display_name];
     const eid = (state.controls[p.id] as string[] | undefined)?.[0];
     if (!xy || !eid) continue;
-    ops.push({ op: "replace", path: `/entities/${eid}/pos`, value: { x: xy[0], y: xy[1], z: 0 } });
-    ops.push({ op: "replace", path: `/entities/${eid}/inside`, value: null });
+    ops.push({ op: "replace", path: `/entities/${eid}/pos`, value: { x: xy[0], y: xy[1], z: xy[2] ?? 0 } });
+    ops.push({ op: "replace", path: `/entities/${eid}/inside`, value: xy[3] ?? null });
   }
   const r = await req.patch(`${SERVER}/api/admin/games/${gameId}/state`, { data: { ops, note: "e2e" } });
   expect(r.ok(), await r.text()).toBeTruthy();
@@ -260,6 +261,33 @@ test("three players create characters and play two rounds without the console", 
   await pages[1]!.getByRole("button", { name: "Sheet" }).click();
   await expect(pages[1]!.locator(".pl-sheet-card h3")).toContainText("Hero 1");
   await shot(pages[1]!, "play-sheet");
+  // 站在楼顶：视觉范围是楼顶各处看得到的空间合起来，楼顶以下也有（不是只剩上半个球）
+  await placePlayers(browser, gameId, { Player1: [147.56, -61.97, 229.71, "bldg_617560918"] });
+  await a.setViewportSize({ width: 1400, height: 900 });
+  await a.reload();
+  const roofView = a.waitForResponse((r) => r.url().includes("/api/viewshed") && r.ok(), { timeout: 60_000 });
+  await a.locator(".pl-map-panel .pl-switch-sight input").first().check();
+  const rv = (await (await roofView).json()) as { slabs: { base: number; top: number }[] };
+  expect(rv.slabs.some((x) => x.top <= 229.71)).toBeTruthy(); // 楼顶以下的层
+  expect(rv.slabs.some((x) => x.base >= 229.71)).toBeTruthy(); // 楼顶以上的层
+  if (SHOTS) {
+    // 相机对准楼顶上的角色，从侧面低角度看：上下两半都要在
+    const me = await a.locator(".sk-marker-own").first().boundingBox();
+    const box = await a.locator(".sk-map-canvas").boundingBox();
+    if (me && box) {
+      for (const [name, pitch, bearing] of [["play-roof-sight", 72, 30], ["play-roof-sight-2", 80, 200]] as const) {
+        await a.locator(".sk-map-canvas").evaluate(
+          (el, arg) => {
+            const m = (el as HTMLElement & { skMap?: { unproject: (p: [number, number]) => unknown; jumpTo: (o: unknown) => void } }).skMap;
+            m?.jumpTo({ center: m.unproject([arg.x, arg.y]), zoom: 15.6, pitch: arg.pitch, bearing: arg.bearing });
+          },
+          { x: me.x + me.width / 2 - box.x, y: me.y + me.height - box.y, pitch, bearing },
+        );
+        await a.waitForTimeout(2500);
+        await a.locator(".sk-map").screenshot({ path: `${SHOTS}/${name}.png` });
+      }
+    }
+  }
 });
 
 test("admin console login and panels render", async ({ page }) => {

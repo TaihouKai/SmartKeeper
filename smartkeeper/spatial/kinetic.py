@@ -28,9 +28,11 @@ from smartkeeper.spatial.geometry import (
     SAME_FLOOR,
     dist3,
     effective,
+    eyes,
     index,
+    line_of_sight,
     prism_of,
-    visible_now,
+    roof_under,
 )
 
 ROOT_EPS = 1e-9
@@ -167,7 +169,10 @@ def _events(
 def _visible(
     m: MapData, changes: Sequence[MapChange], a: Point, ai: str | None, b: Point, bi: str | None
 ) -> bool:
-    return visible_now(m, changes, a, ai, b, bi)
+    """一个位置看另一个位置（站在楼顶的情况在 seen_spans 里按楼顶各点分别算）。"""
+    if ai is not None and ai == bi:
+        return abs(a.z - b.z) < SAME_FLOOR
+    return line_of_sight(m, changes, a, b).visible
 
 
 def _floor_range(dz0: float, wz: float, lo: float, hi: float) -> tuple[float, float] | None:
@@ -192,12 +197,15 @@ def _merge(spans: list[tuple[float, float]]) -> list[tuple[float, float]]:
 def seen_spans(
     m: MapData, changes: Sequence[MapChange], observer: Track, target: Track, radius: float
 ) -> list[tuple[float, float]]:
+    """observer 看得到 target 的时间段（距离不超过 radius、有视线、同一栋楼里要同一层）。
+    observer 站在楼顶上不动的那段时间：楼顶上任何一处能看到就算（和 geometry.sees 一样，按 roof_points）。"""
     spans: list[tuple[float, float]] = []
     cuts = _cuts(observer, target)
     if not cuts:
         return []
     if len(cuts) == 1:
         cuts = [cuts[0], cuts[0]]
+    still = (0.0, 0.0, 0.0)
     for t0, t1 in itertools.pairwise(cuts):
         length = t1 - t0
         # 所在建筑按这一小段中间算（轨迹的 inside 是按段给的，段的分界已经在 cuts 里）
@@ -211,32 +219,61 @@ def seen_spans(
             va = ((a1.x - a0.x) / length, (a1.y - a0.y) / length, (a1.z - a0.z) / length)
             vb = ((b1.x - b0.x) / length, (b1.y - b0.y) / length, (b1.z - b0.z) / length)
         else:
-            va = vb = (0.0, 0.0, 0.0)
-        d0 = (b0.x - a0.x, b0.y - a0.y, b0.z - a0.z)
-        w = (vb[0] - va[0], vb[1] - va[1], vb[2] - va[2])
-        rng = _in_range(d0, w, length, radius + EPS)
-        if rng is None:
-            continue
-        lo, hi = rng
-        if ai is not None and ai == bi:
-            # 同一栋楼里：只看是不是同一层（高差是一次函数，直接解出来）
-            fl = _floor_range(d0[2], w[2], lo, hi)
-            if fl is not None:
-                spans.append((t0 + fl[0], t0 + fl[1]))
-            continue
-        marks = [lo, *_events(m, changes, a0, va, b0, vb, lo, hi), hi]
-        for s0, s1 in itertools.pairwise(marks):
-            mid = (s0 + s1) / 2
-            pa = Point(x=a0.x + va[0] * mid, y=a0.y + va[1] * mid, z=a0.z + va[2] * mid)
-            pb = Point(x=b0.x + vb[0] * mid, y=b0.y + vb[1] * mid, z=b0.z + vb[2] * mid)
-            if _visible(m, changes, pa, ai, pb, bi):
-                spans.append((t0 + s0, t0 + s1))
-        if lo == hi:
-            pa = Point(x=a0.x + va[0] * lo, y=a0.y + va[1] * lo, z=a0.z + va[2] * lo)
-            pb = Point(x=b0.x + vb[0] * lo, y=b0.y + vb[1] * lo, z=b0.z + vb[2] * lo)
-            if _visible(m, changes, pa, ai, pb, bi):
-                spans.append((t0 + lo, t0 + lo))
+            va = vb = still
+        roof = (
+            roof_under(m, changes, a0, ai)
+            if dist3(a0, a1) <= EPS and not (ai is not None and ai == bi)
+            else None
+        )
+        if roof is not None:
+            # 这一段里对方的高度范围决定从楼顶哪些位置看（和 geometry.sees 同一个规则）
+            for e in eyes(m, changes, a0, ai, min(b0.z, b1.z), max(b0.z, b1.z)):
+                spans += _piece(m, changes, e, still, None, b0, vb, bi, t0, length, radius)
+        else:
+            spans += _piece(m, changes, a0, va, ai, b0, vb, bi, t0, length, radius)
     return _merge(spans)
+
+
+def _piece(
+    m: MapData,
+    changes: Sequence[MapChange],
+    a0: Point,
+    va: tuple[float, float, float],
+    ai: str | None,
+    b0: Point,
+    vb: tuple[float, float, float],
+    bi: str | None,
+    t0: float,
+    length: float,
+    radius: float,
+) -> list[tuple[float, float]]:
+    """一小段时间里（两人都匀速直线）看得到的时间段。"""
+    spans: list[tuple[float, float]] = []
+    d0 = (b0.x - a0.x, b0.y - a0.y, b0.z - a0.z)
+    w = (vb[0] - va[0], vb[1] - va[1], vb[2] - va[2])
+    rng = _in_range(d0, w, length, radius + EPS)
+    if rng is None:
+        return spans
+    lo, hi = rng
+    if ai is not None and ai == bi:
+        # 同一栋楼里：只看是不是同一层（高差是一次函数，直接解出来）
+        fl = _floor_range(d0[2], w[2], lo, hi)
+        if fl is not None:
+            spans.append((t0 + fl[0], t0 + fl[1]))
+        return spans
+    marks = [lo, *_events(m, changes, a0, va, b0, vb, lo, hi), hi]
+    for s0, s1 in itertools.pairwise(marks):
+        mid = (s0 + s1) / 2
+        pa = Point(x=a0.x + va[0] * mid, y=a0.y + va[1] * mid, z=a0.z + va[2] * mid)
+        pb = Point(x=b0.x + vb[0] * mid, y=b0.y + vb[1] * mid, z=b0.z + vb[2] * mid)
+        if _visible(m, changes, pa, ai, pb, bi):
+            spans.append((t0 + s0, t0 + s1))
+    if lo == hi:
+        pa = Point(x=a0.x + va[0] * lo, y=a0.y + va[1] * lo, z=a0.z + va[2] * lo)
+        pb = Point(x=b0.x + vb[0] * lo, y=b0.y + vb[1] * lo, z=b0.z + vb[2] * lo)
+        if _visible(m, changes, pa, ai, pb, bi):
+            spans.append((t0 + lo, t0 + lo))
+    return spans
 
 
 def near_spans(a: Track, b: Track, radius: float) -> list[tuple[float, float]]:
