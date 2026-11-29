@@ -128,6 +128,7 @@ from smartkeeper.engine import (
     alliance,
     dicelog,
     intel,
+    inventory,
     library,
     places,
     scenario,
@@ -1957,7 +1958,7 @@ class Engine:
                 raise IllegalState("action.not_instant")
             own = set(self.controlled(game_id, player_id))
             state = self._state(game_id)
-            problems = adjv.check_patch_paths(ops, set(_obj(state.get("entities"))))
+            problems = adjv.check_patch_paths(ops, set(_obj(state.get("entities"))), own)
             for i, op in enumerate(ops):
                 for path in [op.path] + ([op.from_] if op.from_ else []):
                     parts = path.split("/")
@@ -4791,7 +4792,9 @@ class Engine:
             controls=controls,
             entities=entities,
         )
-        problems += adjv.check_patch_paths(adj.state_patch, entities)
+        problems += adjv.check_patch_paths(
+            adj.state_patch, entities, {e for ents in controls.values() for e in ents}
+        )
         groups: list[tuple[str, list[PatchOp]]] = []
         cur = state
         if not problems and adj.state_patch:
@@ -4968,6 +4971,14 @@ class Engine:
         if pl_ops:
             cur = self._world.apply(cur, pl_ops)
             groups.append(("placements", pl_ops))
+        # 物品：每样新物品都要对应玩家本轮的一条行动；找到的交通工具停在角色此刻所在的地方
+        it_ops, it_problems = inventory.item_ops(self._space_for(m, cur, pack), adj, items)
+        problems += it_problems
+        if problems:
+            raise ValidationFailed("adjudication.invalid", problems)
+        if it_ops:
+            cur = self._world.apply(cur, it_ops)
+            groups.append(("items", it_ops))
         must_hear: set[str] = set()
         start_places = placements_of(state.get("placements"))
         for plid, ents in fired.items():

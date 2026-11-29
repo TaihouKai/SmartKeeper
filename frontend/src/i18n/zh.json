@@ -244,6 +244,13 @@
       "intel_unknown_entity": "情报说的实体 {id} 不存在",
       "intel_unknown_field": "对方卡上没有字段 {name}",
       "intel_unknown_player": "情报给了不在这一局的玩家 {player}",
+      "item_bad": "物品要有名字，数量至少 1",
+      "item_loss_reason": "去掉物品要写原因",
+      "item_missing": "{entity} 身上没有（足够的）{name}",
+      "item_needs_outcome": "物品栏变了的玩家必须有结果：{player}",
+      "item_not_yours": "物品只能给玩家自己的角色：{entity}",
+      "item_without_action": "这样物品对不上该玩家本轮的行动（{item}），或者他的结果没有结掉这一条",
+      "patch_items": "玩家角色的物品栏不能用 state_patch 改（用 items / items_lost）：{path}",
       "placement_needs_building": "{entry} 要在建筑里才能放（整栋建筑做成设置物）",
       "reaction_pending": "这次使用还在等对象应对",
       "summon_bad_sheet": "召唤出来的角色卡不合法（{problem}）：召唤脚本要给齐这个模板必填的字段",
@@ -251,7 +258,10 @@
       "tell_unknown_player": "转告给了不在这一局的玩家 {player}",
       "tell_unknown_source": "转告的一方 {id} 既不是玩家也不是实体",
       "unknown_use": "裁定引用了不存在的技能使用 {seq}",
-      "use_bad_field": "作用对象没有运行值 {name}"
+      "use_bad_field": "作用对象没有运行值 {name}",
+      "vehicle_cannot_drive": "开不走：不会开 {kind}，或者正在开别的、坐在别人车上",
+      "vehicle_kind": "规则书里没有能找到的这种交通工具：{kind}",
+      "vehicle_nowhere": "{entity} 不在地图上，车停不下"
     },
     "alliance": {
       "already": "已经结盟了",
@@ -2110,6 +2120,8 @@
   "sheet": {
     "change": "{path}: {old} → {new}",
     "history": "变更历史",
+    "items": "物品",
+    "items_none": "（没有）",
     "no": "否",
     "source": {
       "admin": "管理员修改",

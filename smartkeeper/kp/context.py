@@ -247,6 +247,22 @@ class Contexts:
         )
         return Prompt(self._shared_system(g), user)
 
+    def _vehicle_kinds(self, game_id: str) -> list[str]:
+        """规则包里能找到的交通工具种类（角色自带的坐骑不算）。"""
+        kinds = [
+            {"kind": v.kind, "label": v.label, "description": v.description, "seats": v.seats}
+            for v in self.e.rulepack(game_id).vehicles
+            if not v.intrinsic.strip()
+        ]
+        if not kinds:
+            return []
+        return [
+            section(
+                "交通工具种类（玩家找到交通工具时 items 里 vehicle.kind 从这里选；seats 是不含驾驶者的载人数）",
+                dumps(kinds),
+            )
+        ]
+
     def _effects_section(self, game_id: str, player_id: str) -> list[str]:
         """玩家写的（和改过的）条目，代码实际做什么：引擎写成的句子。"""
         lang = self.language(game_id)
@@ -701,6 +717,7 @@ class Contexts:
                 "结盟（每组里的角色互为友军；技能的 affects、脚本里的 ally、光环都按这个算，由引擎处理）",
                 dumps(e.alliances_for_kp(game_id)),
             ),
+            *self._vehicle_kinds(game_id),
             section("各实体的推导值", dumps(e.derived_all(game_id))),
             section(
                 "地图上的设置物（陷阱、结界等）与本轮按行动推算会被触发的",

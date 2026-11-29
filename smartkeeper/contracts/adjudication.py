@@ -147,6 +147,36 @@ class TellIn(Frozen):
     about: str
 
 
+class VehicleGrant(Frozen):
+    """找到的是交通工具：规则包里的种类；drive 是找到的人直接坐进驾驶座开着。"""
+
+    kind: str
+    drive: bool = False
+
+
+class ItemGrant(Frozen):
+    """玩家的角色得到一样东西。item 是回应他本轮的哪一条行动（行动条目 id）：物品只能通过自己的行动得到。
+    from_entity 是别人给的（从他的物品栏里拿走）；vehicle 是一辆交通工具（停在原地，不进物品栏，name 是它的叫法）。"""
+
+    player: str
+    entity: str
+    name: str
+    description: str = ""
+    qty: int = 1
+    item: str
+    from_entity: str | None = None
+    vehicle: VehicleGrant | None = None
+
+
+class ItemLoss(Frozen):
+    """物品栏里少了一样（用掉、丢了、被拿走）：要写原因。"""
+
+    entity: str
+    name: str
+    qty: int = 1
+    reason: str
+
+
 class Adjudication(Frozen):
     """一回合的裁定。推进多久由引擎决定（最早结束的行动），KP 只裁定这段时间里发生的事。"""
 
@@ -164,6 +194,8 @@ class Adjudication(Frozen):
     public_intel: tuple[PublicIntelIn, ...] = ()  # 所有玩家都知道了的（广播里说出的名字、身份）
     tells: tuple[TellIn, ...] = ()  # 谁把谁在哪告诉了谁（技能的 seen_within 按它判）
     places: tuple[PlaceNameIn, ...] = ()  # 新起名字的地点（所有玩家共用、永久有效）
+    items: tuple[ItemGrant, ...] = ()  # 玩家的角色得到的东西（每样都要对应他本轮的一条行动）
+    items_lost: tuple[ItemLoss, ...] = ()  # 物品栏里少了的
     kp_notes: str | None = None
     game_over: bool = False
 

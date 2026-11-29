@@ -244,6 +244,13 @@
       "intel_unknown_entity": "Intel about unknown entity {id}",
       "intel_unknown_field": "No field {name} on that sheet",
       "intel_unknown_player": "Intel for unknown player {player}",
+      "item_bad": "An item needs a name and a quantity of at least 1",
+      "item_loss_reason": "Removing an item needs a reason",
+      "item_missing": "{entity} doesn't have (enough) {name}",
+      "item_needs_outcome": "A player whose items changed needs an outcome: {player}",
+      "item_not_yours": "Items go only to the player's own character: {entity}",
+      "item_without_action": "The item doesn't match that player's action this round ({item}), or their outcome doesn't resolve it",
+      "patch_items": "Player characters' items can't be patched (use items / items_lost): {path}",
       "placement_needs_building": "{entry} must be set up inside a building (the whole building becomes the placement)",
       "reaction_pending": "This use is still waiting for the target's reaction",
       "summon_bad_sheet": "The summoned sheet is invalid ({problem}): the summon must fill the template's required fields",
@@ -251,7 +258,10 @@
       "tell_unknown_player": "Tell for unknown player {player}",
       "tell_unknown_source": "The teller {id} is neither a player nor an entity",
       "unknown_use": "The ruling refers to an unknown skill use {seq}",
-      "use_bad_field": "The target has no runtime value {name}"
+      "use_bad_field": "The target has no runtime value {name}",
+      "vehicle_cannot_drive": "Can't drive it off: can't drive a {kind}, or already driving or riding",
+      "vehicle_kind": "The rule book has no findable vehicle kind {kind}",
+      "vehicle_nowhere": "{entity} isn't on the map; nowhere to park"
     },
     "alliance": {
       "already": "Already allied",
@@ -2110,6 +2120,8 @@
   "sheet": {
     "change": "{path}: {old} → {new}",
     "history": "History",
+    "items": "Items",
+    "items_none": "(none)",
     "no": "No",
     "source": {
       "admin": "admin edit",

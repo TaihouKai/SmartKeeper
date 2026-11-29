@@ -316,7 +316,7 @@ function SheetDrawer({ onClose, onUse }: { onClose: () => void; onUse: (s: Skill
         const tpl = ((rules.data?.templates ?? []) as unknown as Schemas["EntityTemplate"][]).find((x) => x.name === s.template);
         const fdef = (k: string) => tpl?.fields?.find((f) => f.name === k);
         const ddef = (k: string) => tpl?.derived?.find((d) => d.name === k);
-        const sheet = s.sheet as { name?: string; fields?: Record<string, unknown>; groups?: Record<string, { name: string; description?: string }[]>; statuses?: { tag: string }[] };
+        const sheet = s.sheet as { name?: string; fields?: Record<string, unknown>; groups?: Record<string, { name: string; description?: string }[]>; statuses?: { tag: string }[]; items?: { name: string; description?: string; qty?: number }[] };
         return (
           <section key={s.entity_id} className="pl-sheet-card">
             <h3>{s.label || sheet.name}</h3>
@@ -368,6 +368,21 @@ function SheetDrawer({ onClose, onUse }: { onClose: () => void; onUse: (s: Skill
                 </ul>
               </details>
             ))}
+            <div className="pl-items">
+              <strong>{t("sheet.items")}</strong>
+              {(sheet.items ?? []).length === 0 ? (
+                <span className="sk-hint"> {t("sheet.items_none")}</span>
+              ) : (
+                <ul>
+                  {(sheet.items ?? []).map((it) => (
+                    <li key={it.name}>
+                      <b>{it.name}</b>
+                      {(it.qty ?? 1) > 1 && ` ×${it.qty}`} {it.description && <span className="sk-hint">{it.description}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
             {(sheet.statuses ?? []).length > 0 && (
               <p>
                 <strong>{t("sheet.statuses")}</strong> {(sheet.statuses ?? []).map((x) => x.tag).join(", ")}

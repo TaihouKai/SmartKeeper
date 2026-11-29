@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence, Set
 
 from smartkeeper.contracts import (
     Adjudication,
@@ -13,7 +13,17 @@ from smartkeeper.contracts import (
     PublicIntelIn,
 )
 
-ENGINE_ONLY_PATHS = ("/game_seconds", "/map", "/activities", "/placements")
+# 交通工具和上下车由玩家在界面上操作、引擎跟随，找到的车走 items
+ENGINE_ONLY_PATHS = (
+    "/game_seconds",
+    "/map",
+    "/activities",
+    "/placements",
+    "/vehicles",
+    "/rides",
+    "/ride_offers",
+)
+_ITEMS_PATH = re.compile(r"^/entities/([^/]+)/sheet/items(/|$)")
 _POS_PATH = re.compile(r"^/entities/[^/]+/(pos|inside)(/|$)")
 _ENTITY_PATH = re.compile(r"^/entities/([^/]+)$")
 _ANY_ENTITY_PATH = re.compile(r"^/entities/([^/]+)")
@@ -30,8 +40,11 @@ def touched_entities(ops: Sequence[PatchOp]) -> set[str]:
     return out
 
 
-def check_patch_paths(ops: Sequence[PatchOp], existing: set[str]) -> list[Problem]:
-    """KP 的 state_patch 不能写时间和地图，也不能绕过 movements 改位置。"""
+def check_patch_paths(
+    ops: Sequence[PatchOp], existing: set[str], players_own: Set[str] = frozenset()
+) -> list[Problem]:
+    """KP 的 state_patch 不能写时间和地图，也不能绕过 movements 改位置，
+    也不能直接改玩家角色的物品栏（得到要对应他的行动、失去要写原因，走 items / items_lost）。"""
     problems: list[Problem] = []
     for i, op in enumerate(ops):
         paths = [op.path] + ([op.from_] if op.from_ else [])
@@ -43,6 +56,11 @@ def check_patch_paths(ops: Sequence[PatchOp], existing: set[str]) -> list[Proble
                         path=f"state_patch[{i}]",
                         params={"path": path},
                     )
+                )
+            im = _ITEMS_PATH.match(path)
+            if im and im.group(1) in players_own:
+                problems.append(
+                    Problem(code="adj.patch_items", path=f"state_patch[{i}]", params={"path": path})
                 )
             if _POS_PATH.match(path):
                 problems.append(

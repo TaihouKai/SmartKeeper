@@ -17,6 +17,8 @@ from smartkeeper.contracts.adjudication import (
     DiceResult,
     Encounter,
     IntelIn,
+    ItemGrant,
+    ItemLoss,
     MemoryEntryIn,
     Movement,
     Opening,
@@ -30,6 +32,7 @@ from smartkeeper.contracts.adjudication import (
     ReactionSkill,
     TellIn,
     UseResult,
+    VehicleGrant,
 )
 from smartkeeper.contracts.base import Frozen, JsonDict, JsonValue
 from smartkeeper.contracts.chat import ChatMessage, ChatStore
@@ -274,6 +277,8 @@ __all__ = [
     "IntelValue",
     "Intent",
     "Item",
+    "ItemGrant",
+    "ItemLoss",
     "JsonDict",
     "JsonValue",
     "LLMCallLog",
@@ -374,6 +379,7 @@ __all__ = [
     "ValidationFailed",
     "Vehicle",
     "VehicleDef",
+    "VehicleGrant",
     "VehicleSeen",
     "ViewSlab",
     "Visibility",

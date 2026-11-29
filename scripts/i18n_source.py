@@ -39,7 +39,46 @@ T: dict[str, tuple[str, str]] = {
     "plan.take_off": ("升空", "Take off"),
     "plan.hover": ("原地升空到离地 {m} 米", "Rise to {m} m and hover"),
     "plan.land": ("降落", "Land"),
+    "sheet.items": ("物品", "Items"),
+    "sheet.items_none": ("（没有）", "(none)"),
     "ride.title": ("交通工具", "Vehicle"),
+    "codes.adj.item_not_yours": (
+        "物品只能给玩家自己的角色：{entity}",
+        "Items go only to the player's own character: {entity}",
+    ),
+    "codes.adj.item_bad": (
+        "物品要有名字，数量至少 1",
+        "An item needs a name and a quantity of at least 1",
+    ),
+    "codes.adj.item_without_action": (
+        "这样物品对不上该玩家本轮的行动（{item}），或者他的结果没有结掉这一条",
+        "The item doesn't match that player's action this round ({item}), or their outcome doesn't resolve it",
+    ),
+    "codes.adj.item_missing": (
+        "{entity} 身上没有（足够的）{name}",
+        "{entity} doesn't have (enough) {name}",
+    ),
+    "codes.adj.item_loss_reason": ("去掉物品要写原因", "Removing an item needs a reason"),
+    "codes.adj.item_needs_outcome": (
+        "物品栏变了的玩家必须有结果：{player}",
+        "A player whose items changed needs an outcome: {player}",
+    ),
+    "codes.adj.patch_items": (
+        "玩家角色的物品栏不能用 state_patch 改（用 items / items_lost）：{path}",
+        "Player characters' items can't be patched (use items / items_lost): {path}",
+    ),
+    "codes.adj.vehicle_kind": (
+        "规则书里没有能找到的这种交通工具：{kind}",
+        "The rule book has no findable vehicle kind {kind}",
+    ),
+    "codes.adj.vehicle_nowhere": (
+        "{entity} 不在地图上，车停不下",
+        "{entity} isn't on the map; nowhere to park",
+    ),
+    "codes.adj.vehicle_cannot_drive": (
+        "开不走：不会开 {kind}，或者正在开别的、坐在别人车上",
+        "Can't drive it off: can't drive a {kind}, or already driving or riding",
+    ),
     "ride.riding": (
         "坐在 {who} 的车上（跟着走，自己不能另外移动）",
         "Riding with {who} (goes where they go)",
