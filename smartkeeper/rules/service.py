@@ -290,6 +290,10 @@ class RulesService:
             return [Problem(code="rules.unknown_template", params={"name": template})]
         return validation.validate_sheet(pack, tpl, sheet, peers, creation=creation)
 
+    def tidy_sheet(self, pack: RulePack, template: str, sheet: JsonValue) -> JsonValue:
+        tpl = pack.template(template)
+        return sheets.known_fields_only(tpl, sheet) if tpl is not None else sheet
+
     def init_sheet(
         self, pack: RulePack, template: str, sheet: JsonValue, peers: Peers | None = None
     ) -> JsonValue:

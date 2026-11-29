@@ -152,6 +152,10 @@ class Rules(Protocol):
         creation：玩家建角（提交、预览）时另外检查合计上限（属性点等）；剧本的 NPC、游戏中的状态不查。"""
         ...
 
+    def tidy_sheet(self, pack: RulePack, template: str, sheet: JsonValue) -> JsonValue:
+        """去掉模板里已经没有的字段（规则书改版删掉的），其余原样。"""
+        ...
+
     def init_sheet(
         self, pack: RulePack, template: str, sheet: JsonValue, peers: Peers | None = None
     ) -> JsonValue:

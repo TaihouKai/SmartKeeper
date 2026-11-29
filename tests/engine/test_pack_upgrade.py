@@ -43,3 +43,23 @@ def test_opening_upgrades_sheets_approved_under_an_older_rulebook() -> None:
     fields = t.engine.world_state(t.game_id)["entities"][ent]["sheet"]["fields"]  # type: ignore[index]
     assert "legacy" not in fields  # type: ignore[operator]
     assert fields["fresh"] == 3  # type: ignore[index]
+
+
+def test_a_sheet_saved_under_an_older_rulebook_can_still_be_submitted() -> None:
+    """角色库里、导出的文件里的旧卡还带着规则书删掉的字段：提交时直接丢掉，存下来的是新版。"""
+    from tests.engine.harness import sheets_for
+
+    t = setup_table("single", 1, start=False)
+    pid = t.players[0]
+    old = sheets_for(t.pack, 0)
+    stale = [
+        x.model_copy(
+            update={
+                "sheet": x.sheet.model_copy(update={"fields": {**x.sheet.fields, "can_fly": False}})
+            }
+        )
+        for x in old
+    ]
+    t.engine.submit_character(pid, stale)
+    sub = [e for e in t.engine.view_for(t.game_id, pid) if e.type == "character_submitted"][-1]
+    assert "retired_field" not in str(sub.payload)

@@ -655,8 +655,19 @@ class Engine:
     def library_character(
         self, game_id: str, char_id: str, password: str | None
     ) -> LibraryCharacterFull:
-        """在局里打开一个角色：只能打开这一局规则书下的。"""
-        return self.open_library_character(self.game(game_id).rulepack_id, char_id, password)
+        """在局里打开一个角色：只能打开这一局规则书下的。规则书改版删掉的字段不带出来（再存就是新版）。"""
+        got = self.open_library_character(self.game(game_id).rulepack_id, char_id, password)
+        pack = self.rulepack(game_id)
+        tidy: list[JsonValue] = []
+        for x in got.sheets if isinstance(got.sheets, list) else []:
+            o = _obj(x)
+            tpl = o.get("template")
+            tidy.append(
+                {**o, "sheet": self._rules.tidy_sheet(pack, tpl, o.get("sheet"))}
+                if isinstance(tpl, str)
+                else x
+            )
+        return got.model_copy(update={"sheets": tidy}) if isinstance(got.sheets, list) else got
 
     def save_to_library(
         self,
@@ -769,7 +780,11 @@ class Engine:
                         )
                     )
             filled: list[JsonValue] = []
-            raws = [x.sheet.model_dump(mode="json") for x in sheets]
+            # 旧版规则书下建的卡（角色库、导出的文件、草稿）：规则书删掉的字段直接丢掉，存下来的是新版
+            raws = [
+                self._rules.tidy_sheet(pack, x.template, x.sheet.model_dump(mode="json"))
+                for x in sheets
+            ]
 
             clock = self.sheet_clock(p.game_id)
 
@@ -921,7 +936,7 @@ class Engine:
             if tpl is None or not sheet:
                 continue
             known = {x.name for x in tpl.fields}
-            kept = {k: v for k, v in fields.items() if k in known}
+            kept = _obj(_obj(self._rules.tidy_sheet(pack, tpl.name, sheet)).get("fields"))
             try:
                 filled = _obj(
                     _obj(self._rules.init_sheet(pack, tpl.name, {**sheet, "fields": kept})).get(

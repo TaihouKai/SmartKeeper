@@ -159,7 +159,9 @@ def preview(
 ) -> PreviewOut:
     """按现在的填写算一遍：数值、问题、会自动获得的条目、随填写变的上下限。clock 是公式里的钟点。"""
     try:
-        sheet = rules.init_sheet(pack, body.template, body.sheet, clock)
+        sheet = rules.init_sheet(
+            pack, body.template, rules.tidy_sheet(pack, body.template, body.sheet), clock
+        )
     except ValidationFailed as err:
         # 还没填完、算不出数值时，自动获得的条目照样按已经填了的算出来
         try:

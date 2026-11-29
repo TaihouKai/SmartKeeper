@@ -3,12 +3,22 @@
 from __future__ import annotations
 
 import copy
+from typing import cast
 
 from pydantic import JsonValue
 from pydantic import ValidationError as PydanticError
 
 from smartkeeper.contracts import EntityTemplate, Peers, RulePack, Sheet
 from smartkeeper.rules.evaluator import EntityContext
+
+
+def known_fields_only(tpl: EntityTemplate, raw: JsonValue) -> JsonValue:
+    """去掉模板里已经没有的字段（规则书改版删掉的）。卡是旧版规则书下建的、存的也照样能用。"""
+    if not isinstance(raw, dict) or not isinstance(raw.get("fields"), dict):
+        return raw
+    known = {x.name for x in tpl.fields}
+    fields = cast(dict[str, JsonValue], raw["fields"])
+    return {**raw, "fields": {k: v for k, v in fields.items() if k in known}}
 
 
 def init_sheet(
