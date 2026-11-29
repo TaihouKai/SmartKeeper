@@ -1349,7 +1349,10 @@ def test_restart_goes_back_to_before_the_opening_and_delete_removes_an_ended_gam
     assert not e.handles(t.players[0])
     ents = e.world_state(g)["entities"]
     assert all(ents[x]["pos"] is None for x in t.entities(t.players[0]))  # type: ignore[index]
-    e.start_game(g, Opening(broadcast="Again.", messages={p: "hi" for p in t.players}))
+    spots = {x: Location(pos=Point(x=-50, y=-40, z=0)) for p in t.players for x in t.entities(p)}
+    e.start_game(
+        g, Opening(broadcast="Again.", messages={p: "hi" for p in t.players}, positions=spots)
+    )
     assert e.game(g).status == "running" and e.game(g).current_round == 1
     e.end_game(g)
     e.delete_game(g)

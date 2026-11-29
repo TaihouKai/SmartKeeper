@@ -1011,6 +1011,18 @@ class Engine:
                     )
                 )
             positions = self._initial_positions(game_id, state, meta, opening, named)
+            # 玩家的角色开场时都要有位置（剧本指定的、KP 给的）：缺了就拒绝，KP 带着原因重写
+            unplaced = sorted(
+                str(eid)
+                for p in players
+                for eid in self.controlled(game_id, p.id)
+                if eid not in positions
+                and _obj(_obj(state.get("entities")).get(eid)).get("pos") is None
+            )
+            if unplaced:
+                raise ValidationFailed(
+                    "opening.missing_position", entities=cast(JsonValue, unplaced)
+                )
             for eid, loc in sorted(positions.items()):
                 ops.append(
                     PatchOp(op="replace", path=f"/entities/{eid}/pos", value=loc.pos.model_dump())

@@ -279,3 +279,18 @@ def test_people_in_kp_text_link_to_the_players_handles_and_the_kp_sees_plain_lab
     assert f"那是@{label}。" in g.llm.by_purpose("adjudicate")[-1].prompt
     for c in g.llm.calls:
         assert f"]({ref})" not in c.prompt
+
+
+def test_a_json_object_that_closes_early_is_an_output_error() -> None:
+    """多写了一个 }：对象在 messages 后面就结束了，positions 成了尾巴。不能只取前半截（会悄悄丢掉位置），要让模型重写。"""
+    import pytest
+
+    from smartkeeper.kp import OutputError
+    from smartkeeper.kp.schemas import extract_json
+
+    broken = '{"broadcast":"b","messages":{"p1":"m"}},"places":[],"positions":{"e1":{"place":"x"}}}'
+    with pytest.raises(OutputError):
+        extract_json(broken)
+    # 代码块的结尾、后面跟几句说明照常
+    assert extract_json('```json\n{"a": 1}\n```') == {"a": 1}
+    assert extract_json('{"a": 1}\n以上是输出。') == {"a": 1}

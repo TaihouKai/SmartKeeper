@@ -163,11 +163,26 @@ def extract_json(text: str) -> object:
     decoder = json.JSONDecoder()
     while start >= 0:
         try:
-            obj, _ = decoder.raw_decode(text, start)
-            return obj
+            obj, end = decoder.raw_decode(text, start)
         except json.JSONDecodeError:
             start = text.find("{", start + 1)
+            continue
+        if _json_continues(text[end:]):
+            # 例如多写了一个 }，对象提前结束，后面的字段成了尾巴：只取前半截会悄悄丢掉内容
+            raise OutputError(
+                f"the JSON object closes early at character {end}: more fields follow it "
+                f"({text[end : end + 40]!r}...). Check the braces and output one complete object."
+            )
+        return obj
     raise OutputError("the reply contains no valid JSON object")
+
+
+def _json_continues(rest: str) -> bool:
+    """JSON 对象后面的文字看起来还是 JSON 的一部分（逗号、括号、"键": 开头）。代码块的结尾、几句说明不算。"""
+    rest = rest.strip()
+    if rest.startswith("```"):
+        rest = rest[3:].strip()
+    return bool(rest) and (rest[0] in ',}]"' or '":' in rest[:200])
 
 
 def unescape_newlines(obj: object) -> object:

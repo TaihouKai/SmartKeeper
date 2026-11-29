@@ -63,3 +63,17 @@ def test_a_sheet_saved_under_an_older_rulebook_can_still_be_submitted() -> None:
     t.engine.submit_character(pid, stale)
     sub = [e for e in t.engine.view_for(t.game_id, pid) if e.type == "character_submitted"][-1]
     assert "retired_field" not in str(sub.payload)
+
+
+def test_an_opening_that_leaves_a_player_character_without_a_position_is_refused() -> None:
+    """KP 的开场没给位置（例如输出坏了、positions 丢了）：拒绝，不能开出一局地图上没有人的游戏。"""
+    import pytest
+
+    from smartkeeper.contracts import Opening, ValidationFailed
+
+    t = setup_table("single", 1, start=False)
+    opening = Opening(broadcast="b", messages={t.players[0]: "m"})
+    with pytest.raises(ValidationFailed) as err:
+        t.engine.start_game(t.game_id, opening)
+    assert err.value.code == "opening.missing_position"
+    assert t.engine.game(t.game_id).status == "characters"
