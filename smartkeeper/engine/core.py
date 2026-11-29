@@ -2335,20 +2335,23 @@ class Engine:
     def travel_times(
         self, game_id: str, player_id: str, to: Point
     ) -> dict[str, tuple[int | None, bool]]:
-        """该玩家每个实体从现在的位置到 to（地面高度）要几秒、是不是飞过去。走不了的是 None。"""
+        """该玩家每个实体从现在的位置到 to（地面高度）要几秒、是不是飞过去。走不了的是 None。
+        坐在别人车上的按驾驶者算（跟着他走）。"""
         space = self._space(game_id)
+        rides = vehicles.table(space.state, "rides")
         out: dict[str, tuple[int | None, bool]] = {}
-        for eid in self.controlled(game_id, player_id):
+        for who in self.controlled(game_id, player_id):
+            eid = rides.get(who, who)
             body = space.bodies.get(eid)
             if body is None:
-                out[eid] = (None, False)
+                out[who] = (None, False)
                 continue
             try:
-                out[eid] = travel_seconds(
+                out[who] = travel_seconds(
                     space, eid, Location(pos=body.pos, inside=body.inside), Location(pos=to)
                 )
             except ValidationFailed:
-                out[eid] = (None, False)
+                out[who] = (None, False)
         return out
 
     def routes(self, game_id: str, player_id: str) -> dict[str, list[Point]]:
