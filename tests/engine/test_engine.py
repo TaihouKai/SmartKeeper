@@ -390,6 +390,64 @@ def test_rolls_are_logged(small: Table) -> None:
     assert all(x.visibility.kind == "kp_only" for x in rolls)
 
 
+def test_players_see_their_own_rolls_when_the_round_is_published(small: Table) -> None:
+    """发布时每个玩家收到自己的角色本轮掷的骰（重跑之前的不算），别人的、KP 自己掷的、暗骰都不给。"""
+    t = closed(small)
+    e, g = t.engine, t.game_id
+    p0, p1 = t.players
+    ent = t.entities(p0)[0]
+    check = t.pack.checks[0].name
+    e.begin_plan(g)
+    e.run_check(g, ent, check, against=10)  # 重跑之前的：作废
+    e.begin_plan(g)
+    e.roll(g, "2d6", "kp")  # 不是谁的角色掷的
+    res = e.run_check(g, ent, check, against=10)
+    e.run_check(g, t.entities(p1)[0], check, against=10)
+    adj = t.simple_adjudication()
+    e.apply_adjudication(g, adj)
+    for o in adj.outcomes:
+        e.set_feedback_draft(g, o.player_id, "fb")
+    e.publish_round(g)
+    mine = [x for x in e.view_for(g, p0) if x.type == "rolls_shown"]
+    assert len(mine) == 1
+    rows = mine[0].payload["rolls"]
+    assert isinstance(rows, list) and len(rows) == 1
+    row = rows[0]
+    assert isinstance(row, dict)
+    assert row["kind"] == "check" and row["total"] == res.roll.total
+    assert row["rolls"] == list(res.roll.rolls) and row["success"] == res.success
+    assert mine[0].visibility.players == (p0,)
+    feedback = next(x for x in e.view_for(g, p0) if x.type == "feedback")
+    assert mine[0].seq < feedback.seq  # 先看到骰子，再看到 KP 的描写
+
+
+def test_hidden_rolls_are_not_shown_to_the_player() -> None:
+    """引擎替观察者暗掷的发现骰（会暴露附近藏着人）不给玩家看。"""
+    from smartkeeper.contracts import Event, Visibility
+    from smartkeeper.engine import dicelog
+
+    def ev(seq: int, payload: dict[str, object]) -> Event:
+        return Event.model_validate(
+            {
+                "id": seq,
+                "game_id": "g",
+                "round_no": 1,
+                "seq": seq,
+                "type": "dice_roll",
+                "actor": "engine",
+                "visibility": Visibility.kp_only(),
+                "payload": payload,
+                "created_at": "2026-01-01T00:00:00Z",
+            }
+        )
+
+    base = {"expr": "1d20", "rolls": [5], "total": 5, "check": "search", "entity": "a", "level": 0}
+    attempt = [ev(1, {**base, "reason": "search"}), ev(2, {**base, "reason": "route_search"})]
+    assert dicelog.own_rolls(attempt, set(), {"a": "A"}, str) == []
+    shown = dicelog.own_rolls([ev(3, {**base, "reason": "check"})], set(), {"a": "A"}, str)
+    assert [x["total"] for x in shown] == [5]
+
+
 def test_roll_only_while_adjudicating(small: Table) -> None:
     with pytest.raises(IllegalState):
         small.engine.roll(small.game_id, "1d6", "x")

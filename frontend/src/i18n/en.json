@@ -590,6 +590,20 @@
     "picked_point": "Picked point {lon}, {lat}",
     "title": "Map component demo (fake data)"
   },
+  "dice": {
+    "check": "{who} · {what}: rolled {dice}, total {total}{tail}",
+    "damage": "{who} · {what} damage: rolled {dice}, total {total}",
+    "defense": "{who} defends ({what}): rolled {dice}, total {total}{tail}",
+    "effect": "{who} · {what} effect: rolled {dice}, total {total}",
+    "failure": ", failure",
+    "hit": ", hit",
+    "miss": ", miss",
+    "result": ", {result}",
+    "save": "{who} saves ({what}): rolled {dice}, total {total}{tail}",
+    "sep": ", ",
+    "success": ", success",
+    "unnamed": "check"
+  },
   "doc": {
     "field": {
       "derived": "Derived value",
@@ -836,6 +850,7 @@
     "alliance": "Alliance",
     "anonymous": "Anonymous",
     "approved": "Character approved",
+    "dice": "Dice",
     "feedback": "Result",
     "identity": "Identity",
     "instant": "{who}: {entry}",

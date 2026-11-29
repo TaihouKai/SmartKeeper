@@ -42,6 +42,7 @@ EventType = Literal[
     "reaction_requested",
     "reaction_resolved",
     "intel_gained",
+    "rolls_shown",  # 发布时告诉玩家他的角色本轮掷的骰（暗骰不算）：只给这个玩家看
     "alliance_change",
     "alliance_notice",
 ]

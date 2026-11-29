@@ -115,7 +115,7 @@ from smartkeeper.contracts import (
     World,
 )
 from smartkeeper.engine import adjudication as adjv
-from smartkeeper.engine import alliance, intel, library, places, scenario, sightings
+from smartkeeper.engine import alliance, dicelog, intel, library, places, scenario, sightings
 from smartkeeper.engine import entries as entry_refs
 from smartkeeper.engine.applier import StepApplier
 from smartkeeper.engine.contacts import SIGHT, SearchChance, Span, perceived_spans, search_chances
@@ -1729,18 +1729,25 @@ class Engine:
         return end
 
     def perceived_at_end(self, game_id: str) -> dict[str, dict[str, list[str]]]:
-        """给 KP：本轮结束时每个玩家角色察觉得到的别人（按进行中的行动推到的位置；同一个玩家的角色不列）：
-        sight 是看得见的，presence 是只感到气息的（看不见），new 是本轮新察觉到的。KP 据此写谁见到了谁、
-        谁只是感到了气息（只感到气息的不能写外观），不用自己从坐标推。"""
+        """给 KP：本轮结束时每个角色察觉得到的别人（按进行中的行动推到的位置）：玩家的角色（同一个玩家的
+        角色不列）和 NPC 都有。sight 是看得见的，presence 是只感到气息的（看不见），new 是本轮新察觉到的。
+        KP 据此写谁见到了谁、谁只是感到了气息（只感到气息的不能写外观）；NPC 只能对他察觉得到的人
+        做出反应（看不见的人他不知道在场）。不用 KP 自己从坐标和状态推。"""
         start, end = self._round_spaces(game_id)
         out: dict[str, dict[str, list[str]]] = {}
+
+        def entry(e: str, skip: set[str]) -> dict[str, list[str]]:
+            seen = set(end.sees(e)) - skip
+            sensed = set(end.senses(e)) - skip - seen
+            new = (seen | sensed) - set(start.perceived_by(e))
+            return {"sight": sorted(seen), "presence": sorted(sensed), "new": sorted(new)}
+
         for p in self._active_players(game_id):
             mine = set(self.controlled(game_id, p.id))
             for e in sorted(mine):
-                seen = set(end.sees(e)) - mine
-                sensed = set(end.senses(e)) - mine - seen
-                new = (seen | sensed) - set(start.perceived_by(e))
-                out[e] = {"sight": sorted(seen), "presence": sorted(sensed), "new": sorted(new)}
+                out[e] = entry(e, mine)
+        for e in sorted(x for x in end.bodies if x not in end.owner):
+            out[e] = entry(e, {e})
         return out
 
     def positions_at_end(self, game_id: str) -> dict[str, Location]:
@@ -4101,6 +4108,35 @@ class Engine:
             )[0]
             return res.model_copy(update={"roll": roll.model_copy(update={"seq": ev.seq})})
 
+    def _rolls_shown(
+        self, game_id: str, round_no: int, adj: Adjudication, state: State
+    ) -> list[NewEvent]:
+        """发布时告诉每个玩家他的角色本轮掷了什么骰、结果如何（见 dicelog）。"""
+        pack = self.rulepack(game_id)
+        attempt = self.current_attempt(game_id, round_no)
+        listed = {u.seq for u in adj.uses}
+
+        def label(check: str) -> str:
+            try:
+                return self._rules.check_spec(pack, check).label or check
+            except (ValidationFailed, NotFound):
+                return check
+
+        out: list[NewEvent] = []
+        for p in self._active_players(game_id):
+            mine = {e: self._entity_name(state, e, pack) for e in self.controlled(game_id, p.id)}
+            shown = dicelog.own_rolls(attempt, listed, mine, label)
+            if shown:
+                out.append(
+                    NewEvent(
+                        type="rolls_shown",
+                        actor=ENGINE,
+                        visibility=Visibility.to(p.id),
+                        payload={"rolls": cast(JsonValue, shown), "round": round_no},
+                    )
+                )
+        return out
+
     def _remote_sensing(
         self, game_id: str, round_no: int, adj: Adjudication, controls: Mapping[str, set[str]]
     ) -> set[str]:
@@ -4932,6 +4968,7 @@ class Engine:
                 for cause, ops in groups
             ]
             seconds = int(cast(int, final["game_seconds"]))
+            evs += self._rolls_shown(game_id, r.no, adj, final)
             for o in adj.outcomes:
                 evs.append(
                     NewEvent(

@@ -1463,6 +1463,36 @@ def test_kp_is_told_who_each_character_perceives_at_the_end_of_the_round() -> No
     assert seen[e1] == {"sight": [e0], "presence": [], "new": [e0]}
 
 
+def test_kp_is_told_whom_each_npc_perceives_and_an_invisible_character_is_not_among_them() -> None:
+    """NPC 也列：走到 NPC 跟前，NPC 看得到他；隐身的走到跟前，他看得到 NPC，NPC 看不到他（不能跟他打招呼）。"""
+    for invisible in (False, True):
+        t = setup_table("single", 2)
+        e, g = t.engine, t.game_id
+        p0, p1 = t.players
+        e0 = t.entities(p0)[0]
+        apart(t)
+        if invisible:
+            e.admin_patch(
+                g,
+                [
+                    PatchOp(
+                        op="add",
+                        path=f"/entities/{e0}/sheet/statuses",
+                        value=[
+                            {"tag": "hidden", "modifier": {"target": "invisible", "formula": "1"}}
+                        ],
+                    )
+                ],
+            )
+        walk(t, p0, Point(x=-50, y=140, z=0))
+        wait(t, p1, 3600)
+        e.close_round(g)
+        seen = e.perceived_at_end(g)
+        assert "npc_1" in seen[e0]["sight"]
+        assert (e0 in seen["npc_1"]["sight"]) is not invisible
+        assert e0 not in seen["npc_1"]["presence"]
+
+
 def test_routes_for_the_map_ongoing_and_planned() -> None:
     """地图上画的路线：还没提交的移动问 preview_route（经过必经点）；正在走的给剩下的路。"""
     t = setup_table("single", 2)

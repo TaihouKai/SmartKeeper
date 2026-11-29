@@ -18,6 +18,39 @@ export function eventText(e: Ev): string {
   return typeof text === "string" ? text : "";
 }
 
+/** 玩家自己的角色掷的一次骰（rolls_shown 事件里的一行，引擎给的）。 */
+type DiceRow = {
+  who?: string;
+  what?: string;
+  kind?: "check" | "defense" | "save" | "effect";
+  op?: string;
+  rolls?: number[];
+  total?: number;
+  result?: string;
+  success?: boolean | null;
+  hit?: boolean | null;
+};
+
+function num(x: number | undefined): string {
+  return x === undefined ? "?" : String(Math.round(x * 100) / 100);
+}
+
+/** 一次掷骰写成一行：谁、什么检定、骰子点数、总数、结果等级、命中没有。 */
+export function diceLine(r: DiceRow, t: (k: string, p?: Record<string, string>) => string): string {
+  const p = {
+    who: r.who ?? "",
+    what: r.what || t("dice.unnamed"),
+    dice: (r.rolls ?? []).map(String).join(t("dice.sep")),
+    total: num(r.total),
+  };
+  if (r.kind === "effect") return t(r.op === "damage" ? "dice.damage" : "dice.effect", p);
+  let tail = r.result ? t("dice.result", { result: r.result }) : r.success === true ? t("dice.success") : r.success === false ? t("dice.failure") : "";
+  if (r.hit === true) tail += t("dice.hit");
+  else if (r.hit === false) tail += t("dice.miss");
+  const key = r.kind === "defense" ? "dice.defense" : r.kind === "save" ? "dice.save" : "dice.check";
+  return t(key, { ...p, tail });
+}
+
 /** 一条事件写成什么：谁说的、内容、内容是不是 Markdown、样式（反馈、行动、系统消息……）。 */
 export type Described = { who: string; body: string; md: boolean; cls: string };
 
@@ -98,6 +131,12 @@ export function describeEvent(e: Ev, t: (k: string, p?: Record<string, string>) 
       const kind = String(e.payload.kind ?? "");
       body = t(`alliance.n.${kind}${e.payload.mine ? "_mine" : ""}`, { who: String(e.payload.label ?? "") });
       who = t("event.alliance");
+      break;
+    }
+    case "rolls_shown": {
+      const rows = (Array.isArray(e.payload.rolls) ? e.payload.rolls : []) as DiceRow[];
+      body = rows.map((r) => diceLine(r, t)).join("\n");
+      who = t("event.dice");
       break;
     }
     case "intel_gained": {

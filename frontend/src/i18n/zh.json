@@ -590,6 +590,20 @@
     "picked_point": "选中了坐标 {lon}, {lat}",
     "title": "地图组件演示（假数据）"
   },
+  "dice": {
+    "check": "{who}·{what}：掷出 {dice}，共 {total}{tail}",
+    "damage": "{who}·{what}的伤害：掷出 {dice}，共 {total}",
+    "defense": "{who}应对（{what}）：掷出 {dice}，共 {total}{tail}",
+    "effect": "{who}·{what}的效果：掷出 {dice}，共 {total}",
+    "failure": "，失败",
+    "hit": "，命中",
+    "miss": "，未命中",
+    "result": "，{result}",
+    "save": "{who}豁免（{what}）：掷出 {dice}，共 {total}{tail}",
+    "sep": "、",
+    "success": "，成功",
+    "unnamed": "检定"
+  },
   "doc": {
     "field": {
       "derived": "推导值",
@@ -836,6 +850,7 @@
     "alliance": "结盟",
     "anonymous": "匿名",
     "approved": "角色卡审核通过",
+    "dice": "掷骰",
     "feedback": "KP 反馈",
     "identity": "身份",
     "instant": "{who}：{entry}",

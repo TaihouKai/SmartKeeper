@@ -725,8 +725,9 @@ class Contexts:
                 dumps(e.outcome_reasons(game_id)),
             ),
             section(
-                "本轮结束时玩家的角色感知得到的人（引擎按走到的位置、遮挡和隐匿算好的；sees 是看得到的，"
-                "new 是本轮新看到的。见到 NPC 时，NPC 会照剧本和动机做出反应）",
+                "本轮结束时各角色感知得到的人（玩家的角色和 NPC 都列；引擎按走到的位置、遮挡、隐身和隐匿算好的；"
+                "sight 是看得到的，presence 是只感到气息的，new 是本轮新察觉到的。NPC 只能对他 sight 或 presence "
+                "里的人做出反应；不在里面的人他不知道在场，不能和他打招呼、提到他、对他动手）",
                 dumps(e.perceived_at_end(game_id)),
             ),
             section(
