@@ -90,3 +90,27 @@ export function featureCenter(g: GeoJSON.Geometry): [number, number] | null {
       return null;
   }
 }
+
+/** 感知范围的球画成一叠圆盘（fill-extrusion）：从地面（或球底）到球顶切成 slices 层，
+ * 每层的半径取这一层中间高度处球的截面。球心在地下的部分不画。 */
+export function sphereSlices(
+  s: { lon: number; lat: number; z: number; radius: number; kind: string },
+  slices = 12,
+): GeoJSON.Feature<GeoJSON.Polygon, { base: number; top: number; kind: string }>[] {
+  if (s.radius <= 0) return [];
+  const bottom = Math.max(0, s.z - s.radius);
+  const topZ = s.z + s.radius;
+  const step = (topZ - bottom) / slices;
+  const out: GeoJSON.Feature<GeoJSON.Polygon, { base: number; top: number; kind: string }>[] = [];
+  for (let i = 0; i < slices; i++) {
+    const base = bottom + step * i;
+    const top = base + step;
+    const mid = Math.min(Math.max(base + step / 2, s.z - s.radius), s.z + s.radius);
+    // 球心所在的那一层用最大的截面，免得赤道处凹进去
+    const dz = base <= s.z && s.z <= top ? 0 : mid - s.z;
+    const r = Math.sqrt(Math.max(0, s.radius * s.radius - dz * dz));
+    if (r <= 0) continue;
+    out.push({ type: "Feature", properties: { base, top, kind: s.kind }, geometry: { type: "Polygon", coordinates: [circle(s.lon, s.lat, r)] } });
+  }
+  return out;
+}

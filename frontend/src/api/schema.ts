@@ -3477,6 +3477,11 @@ export interface components {
             pos: components["schemas"]["LonLatPoint"] | null;
             /** Presence */
             presence: components["schemas"]["PresenceOut"][];
+            /**
+             * Presence Radius
+             * @default 0
+             */
+            presence_radius: number;
             /** Ref */
             ref: string;
             /**
@@ -3484,6 +3489,11 @@ export interface components {
              * @default []
              */
             route: components["schemas"]["LonLatPoint"][];
+            /**
+             * Sight Radius
+             * @default 0
+             */
+            sight_radius: number;
         };
         /** PackIn */
         PackIn: {

@@ -6067,6 +6067,7 @@ class Engine:
                 )
                 for plid in perceived_placements(space, e)
             )
+            me = space.bodies.get(e)
             own.append(
                 OwnEntity(
                     ref=h_own.ref,
@@ -6075,6 +6076,8 @@ class Engine:
                     inside=inside if isinstance(inside, str) else None,
                     presence=tuple(presence),
                     placements=seen_places,
+                    sight_radius=max(0.0, me.sight_radius) if me else 0.0,
+                    presence_radius=max(0.0, me.presence_radius) if me else 0.0,
                 )
             )
         changes = tuple(

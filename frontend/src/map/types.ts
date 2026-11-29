@@ -61,3 +61,13 @@ export type Pick =
   | { kind: "place"; id: string }
   | { kind: "feature"; id: string; name: string; featureKind: FeatureKind; height: number; lon: number; lat: number }
   | { kind: "point"; lon: number; lat: number };
+
+/** 一个角色的感知范围：以他为球心、半径 radius 米的球，地图上画成半透明的圆罩。 */
+export interface SphereView {
+  lon: number;
+  lat: number;
+  /** 球心离地面的高度（米） */
+  z: number;
+  radius: number;
+  kind: "sight" | "presence";
+}

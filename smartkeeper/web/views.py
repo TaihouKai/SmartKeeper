@@ -349,6 +349,9 @@ class OwnOut(BaseModel):
     placements: list[PlacementOut] = []
     # 正在移动时还要走的路线（从现在的位置到这次行动最后的目的地，沿路的拐点）；不在移动是空的
     route: list[LonLatPoint] = []
+    # 此刻的感知半径（米）：视觉、气息；没有这个通道是 0
+    sight_radius: float = 0
+    presence_radius: float = 0
 
 
 class SeenOut(BaseModel):
@@ -396,6 +399,8 @@ def scene(engine: Engine, game_id: str, player_id: str) -> SceneOut:
                 name=e.name,
                 pos=lonlat(m, e.pos) if e.pos else None,
                 inside=e.inside,
+                sight_radius=e.sight_radius,
+                presence_radius=e.presence_radius,
                 presence=[
                     PresenceOut(
                         ref=p.ref,

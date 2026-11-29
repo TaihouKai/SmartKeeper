@@ -241,6 +241,9 @@ class OwnEntity(Frozen):
     inside: str | None
     presence: tuple[PresenceEntry, ...]
     placements: tuple[PlacementSeen, ...] = ()
+    # 此刻的感知半径（米）：视觉、气息；这个通道关着（因子 <= 0）是 0。地图上画感知范围用
+    sight_radius: float = 0
+    presence_radius: float = 0
 
 
 class Scene(Frozen):

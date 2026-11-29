@@ -405,11 +405,34 @@ tr.inactive { opacity: 0.5; }
 .pl-shell > .sk-react, .pl-shell > .sk-error { margin: 6px 14px; flex: none; max-height: 40vh; overflow: auto; }
 .pl-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 44%); }
 .pl-left { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
-.pl-map { position: relative; flex: 1 1 62%; min-height: 220px; }
+.pl-map { position: relative; flex: 1 1 auto; min-height: 220px; }
 .pl-map .sk-map { height: 100% !important; border-radius: 0; }
-.pl-map-hint { position: absolute; left: 8px; bottom: 4px; margin: 0; font-size: 11px; color: #555; background: rgba(255, 255, 255, 0.75); padding: 1px 6px; border-radius: 4px; pointer-events: none; }
+/* 地图左下角的操作面板：感知范围的开关、操作说明 */
+.pl-map-panel { position: absolute; left: 8px; bottom: 8px; z-index: 2; max-width: min(300px, calc(100% - 16px)); max-height: calc(100% - 16px); overflow-y: auto; background: color-mix(in srgb, var(--card) 92%, transparent); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); }
+.pl-mp-head { display: flex; align-items: center; gap: 8px; }
+.pl-mp-title { font-weight: 600; color: var(--fg); text-decoration: none; padding: 0; }
+.pl-mp-help { margin-left: auto; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); background: none; color: var(--fg); font-weight: 700; padding: 0; line-height: 20px; }
+.pl-mp-help.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pl-mp-table { border-collapse: collapse; margin-top: 4px; }
+.pl-mp-table th { font-weight: 500; font-size: 12px; color: var(--muted); padding: 0 6px; }
+.pl-mp-table td { padding: 2px 6px; text-align: center; }
+.pl-mp-table td.pl-mp-name { text-align: left; padding-left: 0; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-switch { position: relative; display: inline-block; width: 30px; height: 16px; cursor: pointer; vertical-align: middle; }
+.pl-switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: inherit; }
+.pl-switch-track { position: absolute; inset: 0; border-radius: 8px; background: var(--line); transition: background 0.15s; pointer-events: none; }
+.pl-switch-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.pl-switch input:checked + .pl-switch-track::after { transform: translateX(14px); }
+.pl-switch-sight input:checked + .pl-switch-track { background: #12a39a; }
+.pl-switch-presence input:checked + .pl-switch-track { background: #9b4dca; }
+.pl-switch input:disabled + .pl-switch-track { opacity: 0.35; }
+.pl-switch input:disabled { cursor: not-allowed; }
+.pl-switch input:focus-visible + .pl-switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pl-mp-help-list { margin: 6px 0 0; padding-top: 6px; border-top: 1px solid var(--line); display: grid; gap: 4px; }
+.pl-mp-help-list div { display: grid; grid-template-columns: 6.5em 1fr; gap: 6px; }
+.pl-mp-help-list dt { font-weight: 600; }
+.pl-mp-help-list dd { margin: 0; color: var(--muted); }
 .pl-travel { position: absolute; top: 10px; left: 10px; max-width: 320px; z-index: 3; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3); }
-.pl-scene { flex: 0 1 38%; overflow-y: auto; padding: 8px 12px; border-top: 1px solid var(--line); }
+.pl-scene { flex: 0 0 auto; min-height: 96px; max-height: 26%; overflow-y: auto; padding: 8px 12px; border-top: 1px solid var(--line); }
 .pl-scene-block { margin-bottom: 10px; }
 .pl-scene-block h4 { margin: 4px 0; font-size: 14px; }
 .pl-people { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -480,7 +503,6 @@ tr.inactive { opacity: 0.5; }
 .pl-pick-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 .pl-pick-height { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; }
 .pl-pick-height input[type="number"] { width: 4.5em; }
-.pl-map-hint { max-width: calc(100% - 200px); }
 .pl-place-link { background: none; border: none; padding: 0; color: var(--accent); text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; font: inherit; }
 .pl-input { position: relative; }
 .pl-at { position: absolute; left: 0; bottom: calc(100% + 4px); z-index: 20; list-style: none; margin: 0; padding: 4px 0; min-width: 14em; max-width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }

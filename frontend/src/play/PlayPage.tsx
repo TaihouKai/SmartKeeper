@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { api, call, withGame, type Schemas } from "../api/client";
 import { useI18n } from "../i18n";
 import { IntelFacts } from "./intel";
-import { MapView, featureCenter, heightCode, type DisplayMap, type MarkerView, type Pick, type PlaceView, type RouteView } from "../map";
+import { MapView, featureCenter, heightCode, type DisplayMap, type MarkerView, type Pick, type PlaceView, type RouteView, type SphereView } from "../map";
+import { MapPanel, type Shown } from "./MapPanel";
 import type { PlaceTarget } from "./PlaceText";
 import { ErrorBox, LangSwitch, formatDuration, formatGameTime } from "../ui/components";
 import { useAction, usePoll } from "../ui/hooks";
@@ -461,6 +462,21 @@ export function PlayPage() {
     ],
     [scene.data, planState.plan, plannedRoutes],
   );
+  // 地图上显示哪些角色的哪种感知范围（操作面板上的开关）
+  const [shown, setShown] = useState<Shown>({});
+  const toggleSphere = (ref: string, ch: "sight" | "presence") => setShown((x) => ({ ...x, [ref]: { ...x[ref], [ch]: !x[ref]?.[ch] } }));
+  const spheres = useMemo<SphereView[]>(
+    () =>
+      (scene.data?.entities ?? []).flatMap((e) =>
+        e.pos
+          ? (["sight", "presence"] as const)
+              .filter((ch) => shown[e.ref]?.[ch])
+              .map((ch) => ({ lon: e.pos!.lon, lat: e.pos!.lat, z: e.pos!.z, radius: ch === "sight" ? (e.sight_radius ?? 0) : (e.presence_radius ?? 0), kind: ch }))
+          : [],
+      ),
+    [scene.data, shown],
+  );
+  const panelEntities = useMemo(() => (scene.data?.entities ?? []).map((e) => ({ ref: e.ref, name: e.name, sight: e.sight_radius ?? 0, presence: e.presence_radius ?? 0 })), [scene.data]);
   const placeViews = useMemo<PlaceView[]>(() => (scene.data?.places ?? []).map((p) => ({ id: p.id, name: p.name, lon: p.pos.lon, lat: p.pos.lat, feature: p.feature, radius: p.radius })), [scene.data]);
   const markers = useMemo<MarkerView[]>(() => {
     const s = scene.data;
@@ -592,9 +608,14 @@ export function PlayPage() {
       <div className="pl-main">
         <section className="pl-left">
           <div className="pl-map">
-            {map.data && scene.data ? <MapView map={map.data} markers={markers} changes={scene.data.map_changes} onPick={onPick} height="100%" pin={picked ? { lon: picked.lon, lat: picked.lat } : null} places={placeViews} focus={focus} routes={routes} /> : <p className="sk-hint">{t("common.loading")}</p>}
+            {map.data && scene.data ? (
+              <MapView map={map.data} markers={markers} changes={scene.data.map_changes} onPick={onPick} height="100%" pin={picked ? { lon: picked.lon, lat: picked.lat } : null} places={placeViews} focus={focus} routes={routes} spheres={spheres}>
+                <MapPanel entities={panelEntities} shown={shown} onToggle={toggleSphere} />
+              </MapView>
+            ) : (
+              <p className="sk-hint">{t("common.loading")}</p>
+            )}
             {picked && <PickCard key={`${picked.lon},${picked.lat}`} picked={picked} onDestination={useDestination} onVia={useVia} onMention={mentionPicked} onClose={() => setPicked(null)} />}
-            <p className="pl-map-hint">{t("play.map_hint")}</p>
           </div>
           {scene.data && (
             <ScenePanel

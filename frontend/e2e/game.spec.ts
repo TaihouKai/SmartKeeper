@@ -167,6 +167,27 @@ test("three players create characters and play two rounds without the console", 
   await pages[0]!.waitForTimeout(2500);
   // 整页截图会改变视口，WebGL 画布在那一刻是空的；只截地图元素
   if (SHOTS) await pages[0]!.locator(".sk-map").screenshot({ path: `${SHOTS}/play-map.png` });
+  // 地图左下角的操作面板：打开视觉范围的开关画出圆罩；“?”显示操作说明
+  {
+    const p0 = pages[0]!;
+    const panel = p0.locator(".pl-map-panel");
+    await expect(panel).toBeVisible();
+    const sw = panel.locator(".pl-switch-sight input").first();
+    await sw.check();
+    await expect(sw).toBeChecked();
+    // 桌面宽度：地图占左边一大块，下面身边的人那一栏只按内容高
+    await p0.setViewportSize({ width: 1400, height: 900 });
+    await p0.waitForTimeout(2000);
+    if (SHOTS) await p0.screenshot({ path: `${SHOTS}/play-panel-desk.png` });
+    await p0.setViewportSize({ width: 420, height: 860 });
+    await panel.getByRole("button", { name: "?" }).click();
+    await expect(panel.locator(".pl-mp-help-list")).toBeVisible();
+    await p0.waitForTimeout(1500);
+    if (SHOTS) await p0.locator(".pl-left").screenshot({ path: `${SHOTS}/play-panel.png` });
+    await panel.getByRole("button", { name: "?" }).click();
+    await expect(panel.locator(".pl-mp-help-list")).toHaveCount(0);
+    await sw.uncheck();
+  }
   // 地图上点两处：第一处“经过这里”，第二处“设为目的地”；行动列表写出途经，地图上画出计划的路线（问过服务器）
   {
     // 每次点之前重新量地图的位置：行动列表多了一行，地图会跟着挪

@@ -1,4 +1,4 @@
-import { applyChanges, heightCode } from "./layers";
+import { applyChanges, heightCode, sphereSlices } from "./layers";
 import type { DisplayMap } from "./types";
 
 const square: GeoJSON.Polygon = { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] };
@@ -38,5 +38,19 @@ describe("heightCode", () => {
     expect(heightCode(100)).toEqual({ key: "map.height.above", params: { m: 100 } });
     expect(heightCode(0).key).toBe("map.height.ground");
     expect(heightCode(-6)).toEqual({ key: "map.height.below", params: { m: 6 } });
+  });
+});
+
+describe("sphereSlices", () => {
+  it("stacks discs from the ground to the top of the sphere, widest at the centre", () => {
+    const s = sphereSlices({ lon: 139.7, lat: 35.66, z: 0, radius: 100, kind: "sight" }, 10);
+    expect(s.length).toBe(10);
+    expect(s[0]!.properties.base).toBe(0);
+    expect(s[s.length - 1]!.properties.top).toBeCloseTo(100);
+    const width = (i: number) => Math.abs(s[i]!.geometry.coordinates[0]![0]![0]! - 139.7);
+    expect(width(0)).toBeGreaterThan(width(9));
+  });
+  it("draws nothing for a closed channel", () => {
+    expect(sphereSlices({ lon: 0, lat: 0, z: 0, radius: 0, kind: "presence" })).toEqual([]);
   });
 });

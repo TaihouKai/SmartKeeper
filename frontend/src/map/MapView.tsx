@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useI18n } from "../i18n";
-import { applyChanges, circle } from "./layers";
-import type { DisplayMap, FeatureKind, MapChangeView, MarkerView, Pick, PlaceView, RouteView } from "./types";
+import { applyChanges, circle, sphereSlices } from "./layers";
+import type { DisplayMap, FeatureKind, MapChangeView, MarkerView, Pick, PlaceView, RouteView, SphereView } from "./types";
 import "./map.css";
 
 export interface MapViewProps {
@@ -21,6 +21,10 @@ export interface MapViewProps {
   focus?: { lon: number; lat: number; key: number } | null;
   /** 路线：正在走的和计划要走的 */
   routes?: RouteView[];
+  /** 感知范围：半透明的圆罩 */
+  spheres?: SphereView[];
+  /** 叠在地图上的东西（例如操作面板） */
+  children?: ReactNode;
 }
 
 const COLORS = {
@@ -31,6 +35,8 @@ const COLORS = {
   building: "#c9c2b6",
   buildingDestroyed: "#b3473a",
   landmark: "#7a5c2e",
+  sight: "#12a39a",
+  presence: "#9b4dca",
 };
 
 /** 不加载任何底图瓦片：地图组件只用本局的静态地物，完全离线。 */
@@ -40,7 +46,7 @@ const BLANK_STYLE: maplibregl.StyleSpecification = {
   layers: [{ id: "bg", type: "background", paint: { "background-color": COLORS.background } }],
 };
 
-export function MapView({ map, markers, changes, onPick, selected, height = "60vh", pin = null, places = [], focus = null, routes = [] }: MapViewProps) {
+export function MapView({ map, markers, changes, onPick, selected, height = "60vh", pin = null, places = [], focus = null, routes = [], spheres = [], children }: MapViewProps) {
   const { t } = useI18n();
   const container = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -131,6 +137,22 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
           "fill-extrusion-base": ["get", "min_height"],
           "fill-extrusion-opacity": 0.92,
         },
+      });
+      // 感知范围：一叠半透明的圆盘拼成的圆罩，地面上再描一圈边
+      m.addSource("spheres", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      m.addSource("sphere-rims", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      const tint: maplibregl.ExpressionSpecification = ["match", ["get", "kind"], "presence", COLORS.presence, COLORS.sight];
+      m.addLayer({
+        id: "sphere",
+        type: "fill-extrusion",
+        source: "spheres",
+        paint: { "fill-extrusion-color": tint, "fill-extrusion-base": ["get", "base"], "fill-extrusion-height": ["get", "top"], "fill-extrusion-opacity": 0.16 },
+      });
+      m.addLayer({
+        id: "sphere-rim",
+        type: "line",
+        source: "sphere-rims",
+        paint: { "line-color": tint, "line-width": 2, "line-opacity": 0.85 },
       });
       // 路线：正在走的实线，计划的虚线；画在楼的上面（不被楼挡住），必经点和终点另有小标记
       m.addSource("routes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -278,6 +300,25 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     else m.once("load", apply);
   }, [routes, map]);
 
+  // 感知范围
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m) return;
+    const domes: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: spheres.flatMap((s) => sphereSlices(s)) };
+    const rims: GeoJSON.FeatureCollection = {
+      type: "FeatureCollection",
+      features: spheres
+        .filter((s) => s.radius > Math.abs(s.z))
+        .map((s) => ({ type: "Feature", properties: { kind: s.kind }, geometry: { type: "LineString", coordinates: circle(s.lon, s.lat, Math.sqrt(s.radius * s.radius - s.z * s.z)) } })),
+    };
+    const apply = () => {
+      (m.getSource("spheres") as maplibregl.GeoJSONSource | undefined)?.setData(domes);
+      (m.getSource("sphere-rims") as maplibregl.GeoJSONSource | undefined)?.setData(rims);
+    };
+    if (m.isStyleLoaded()) apply();
+    else m.once("load", apply);
+  }, [spheres, map]);
+
   // 路线的必经点和终点：HTML 小标记（不会被楼挡住）
   const stopRefs = useRef<maplibregl.Marker[]>([]);
   useEffect(() => {
@@ -338,6 +379,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       {failed && <p className="sk-map-failed">{t("map.no_webgl")}</p>}
       <div ref={container} className="sk-map-canvas" aria-label={t("map.aria")} />
       <div className="sk-map-attribution">{map.attribution}</div>
+      {children}
     </div>
   );
 }

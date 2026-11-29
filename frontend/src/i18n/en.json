@@ -1327,6 +1327,20 @@
       "ground": "Ground level",
       "roof": "Rooftop"
     },
+    "help": {
+      "landmark": "Brown dots",
+      "landmark_do": "Named features; hover for the name",
+      "person": "Tap a person",
+      "person_do": "@ them in your action",
+      "pin": "Tap elsewhere",
+      "pin_do": "Drop a pin: what it is, how long to get there, go there",
+      "place": "Name tags",
+      "place_do": "Places in the story; names in messages are tappable too",
+      "route": "Blue lines",
+      "route_do": "Routes: solid is under way, dashed is planned",
+      "sphere": "Domes",
+      "sphere_do": "Perception range: sight needs a clear line and only the same floor indoors; presence goes through walls"
+    },
     "kind": {
       "building": "Building",
       "landmark": "Place",
@@ -1336,6 +1350,14 @@
     },
     "mention_it": "Mention it in my action",
     "no_webgl": "This browser can't show the 3D map (WebGL is unavailable). Try another browser or turn on hardware acceleration; chat and actions still work.",
+    "panel": {
+      "help": "How to use the map",
+      "none": "No such sense",
+      "presence": "Presence",
+      "range": "{m} m radius",
+      "sight": "Sight",
+      "title": "Perception"
+    },
     "route_end": "Destination",
     "route_via": "Via point {n}"
   },
@@ -1456,7 +1478,6 @@
     "handle_label": "Label",
     "handle_note": "Private note",
     "intel": "What I know ({n})",
-    "map_hint": "Tap a person to @ them. Tap anywhere else to drop a pin: see what it is and how long it takes, then make it your destination (pick a floor or the roof of a building). Brown dots are named map features (hover to see the name); labelled tags are places named in the story, and place names in messages can be tapped too.",
     "mention_hint": "Click to @ them in your action",
     "nobody": "(nobody nearby)",
     "placement_unknown": "unknown placed object",
