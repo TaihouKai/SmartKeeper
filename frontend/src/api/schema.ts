@@ -201,6 +201,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/games/{game_id}/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Load Save
+         * @description 把存档加载到这一局（同规则、同剧本）。这一局原来的进度先自动存一份再覆盖；
+         *     新建的座位给一次性的加入链接。
+         */
+        post: operations["load_save_api_admin_games__game_id__load_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/games/{game_id}/restart": {
         parameters: {
             query?: never;
@@ -255,6 +276,26 @@ export interface paths {
          * @description KP 出错、自动重试用尽停下的一轮：管理员看了日志、修好代码后让它重跑（维护，不是替 KP 做事）。
          */
         post: operations["rerun_api_admin_games__game_id__round_rerun_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/games/{game_id}/saves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Game
+         * @description 把这一局此刻存一份。KP 正在裁定、正在生成开场时不行。
+         */
+        post: operations["save_game_api_admin_games__game_id__saves_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -635,6 +676,43 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/saves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Saves
+         * @description 全部存档（新的在前）。管理台按规则书和剧本筛出能加载到某一局的。
+         */
+        get: operations["saves_api_admin_saves_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/saves/{save_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Save */
+        delete: operations["delete_save_api_admin_saves__save_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2655,6 +2733,8 @@ export interface components {
             rulepack_id: string;
             /** Rulepack Version */
             rulepack_version: number;
+            /** Scenario */
+            scenario?: string | null;
             /** Scenario Kp */
             scenario_kp: string;
             /** Scenario Public */
@@ -3286,6 +3366,24 @@ export interface components {
              * @default
              */
             summary: string;
+        };
+        /** LoadIn */
+        LoadIn: {
+            /** Save Id */
+            save_id: string;
+            /**
+             * Seats
+             * @default {}
+             */
+            seats: {
+                [key: string]: string | null;
+            };
+        };
+        /** LoadOut */
+        LoadOut: {
+            game: components["schemas"]["Game"];
+            /** Seats */
+            seats: components["schemas"]["SeatLink"][];
         };
         /** LobbyGame */
         LobbyGame: {
@@ -4179,6 +4277,68 @@ export interface components {
             /** Template */
             template: string;
         };
+        /** SaveIn */
+        SaveIn: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * SaveInfo
+         * @description 一个存档（像虚拟机的快照）：一局在某一刻的全部内容。可以加载到同规则、同剧本的任何一局。
+         *
+         *     before_load 不是 None 的是自动存档：加载名叫 before_load 的存档之前，把被覆盖的那一局先存一份。
+         */
+        SaveInfo: {
+            /** Before Load */
+            before_load?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Current Round */
+            current_round: number;
+            /** Game Seconds */
+            game_seconds: number;
+            /** Id */
+            id: string;
+            /** Map Id */
+            map_id: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Players
+             * @default []
+             */
+            players: components["schemas"]["SavePlayer"][];
+            /** Rulepack Id */
+            rulepack_id: string;
+            /** Rulepack Version */
+            rulepack_version: number;
+            /** Scenario */
+            scenario: string | null;
+            /** Source Game Id */
+            source_game_id: string;
+            /** Source Game Name */
+            source_game_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "setup" | "characters" | "running" | "ended";
+        };
+        /**
+         * SavePlayer
+         * @description 存档里的一个玩家（座位）。
+         */
+        SavePlayer: {
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /** Display Name */
+            display_name: string;
+            /** Id */
+            id: string;
+        };
         /** ScenarioOut */
         ScenarioOut: {
             /** Kp */
@@ -4330,6 +4490,15 @@ export interface components {
              * @default []
              */
             urls: string[];
+        };
+        /** SeatLink */
+        SeatLink: {
+            /** Display Name */
+            display_name: string;
+            /** Player Id */
+            player_id: string;
+            /** Url */
+            url: string;
         };
         /** SeenOut */
         SeenOut: {
@@ -5253,6 +5422,41 @@ export interface operations {
             };
         };
     };
+    load_save_api_admin_games__game_id__load_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoadIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     restart_game_api_admin_games__game_id__restart_post: {
         parameters: {
             query?: never;
@@ -5333,6 +5537,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_game_api_admin_games__game_id__saves_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveInfo"];
                 };
             };
             /** @description Validation Error */
@@ -6198,6 +6437,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    saves_api_admin_saves_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveInfo"][];
+                };
+            };
+        };
+    };
+    delete_save_api_admin_saves__save_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                save_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
                 };
             };
             /** @description Validation Error */

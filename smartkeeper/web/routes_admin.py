@@ -32,6 +32,7 @@ from smartkeeper.contracts import (
     RulePackDraft,
     RulePackInfo,
     RulePackVersion,
+    SaveInfo,
     ScriptStep,
     ValidationFailed,
 )
@@ -142,6 +143,35 @@ class NewGameIn(BaseModel):
     settings: GameSettings = GameSettings()
 
 
+class SaveIn(BaseModel):
+    name: str
+
+
+class LoadIn(BaseModel):
+    save_id: str
+    # 存档里的玩家 id -> 目标局里接手他的玩家 id；没写或写 null 的新建座位
+    seats: dict[str, str | None] = {}
+
+
+class SeatLink(BaseModel):
+    player_id: str
+    display_name: str
+    url: str
+
+
+class LoadOut(BaseModel):
+    game: Game
+    seats: list[SeatLink]
+
+
+def _title(scenario_public: str) -> str:
+    """剧本公开部分的标题（正文第一个一级标题）；认很早建的局用的是哪个剧本。"""
+    for line in split_front_matter(scenario_public)[1].splitlines():
+        if line.startswith("# "):
+            return line[2:].strip()
+    return ""
+
+
 class PlayerRow(BaseModel):
     id: str
     display_name: str
@@ -243,6 +273,22 @@ def build_admin_router(s: Services, auth: Auth) -> APIRouter:
             openings[game_id] = OpeningState(state="failed", error=_describe(err))
         else:
             openings.pop(game_id, None)
+
+    def backfill_scenario_names() -> None:
+        """很早建的局没记剧本的名字：按剧本标题在资料里认，认得出唯一一个就补上（存档按名字认同一个剧本）。"""
+        if not scen_dir.is_dir():
+            return
+        titles: dict[str, list[str]] = {}
+        for d in scen_dir.iterdir():
+            f = d / "scenario_public.md"
+            if f.is_file():
+                titles.setdefault(_title(f.read_text(encoding="utf-8")), []).append(d.name)
+        for g in e.list_games():
+            hit = titles.get(_title(g.scenario_public), []) if g.scenario is None else []
+            if len(hit) == 1 and _title(g.scenario_public):
+                e.set_scenario_name(g.id, hit[0])
+
+    backfill_scenario_names()
 
     def background(fn: Callable[..., Any], *args: Any) -> Callable[[], None]:
         def run() -> None:
@@ -503,6 +549,7 @@ def build_admin_router(s: Services, auth: Auth) -> APIRouter:
                 map_id=body.map_id,
                 scenario_public=sc.public,
                 scenario_kp=sc.kp,
+                scenario=body.scenario,
                 settings=body.settings,
             )
         )
@@ -584,6 +631,48 @@ def build_admin_router(s: Services, auth: Auth) -> APIRouter:
             s.chat.delete(game_id, since=opened.created_at.isoformat())
         openings.pop(game_id, None)
         return g
+
+    # ---------------- 存档（像虚拟机的快照） ----------------
+
+    def opening_running(game_id: str) -> None:
+        current = openings.get(game_id)
+        if current is not None and current.state == "running":
+            raise IllegalState("game.opening_running")
+
+    @guarded.get("/saves")
+    def saves() -> list[SaveInfo]:
+        """全部存档（新的在前）。管理台按规则书和剧本筛出能加载到某一局的。"""
+        return e.saves()
+
+    @guarded.post("/games/{game_id}/saves")
+    def save_game(game_id: str, body: SaveIn) -> SaveInfo:
+        """把这一局此刻存一份。KP 正在裁定、正在生成开场时不行。"""
+        opening_running(game_id)
+        return e.save_game(game_id, body.name, s.chat.all(game_id))
+
+    @guarded.delete("/saves/{save_id}")
+    def delete_save(save_id: str) -> OkOut:
+        e.delete_save(save_id)
+        return OkOut()
+
+    @guarded.post("/games/{game_id}/load")
+    def load_save(game_id: str, body: LoadIn, request: Request) -> LoadOut:
+        """把存档加载到这一局（同规则、同剧本）。这一局原来的进度先自动存一份再覆盖；
+        新建的座位给一次性的加入链接。"""
+        opening_running(game_id)
+        out = e.load_save(game_id, body.save_id, body.seats, backup_chat=s.chat.all(game_id))
+        s.chat.restore(game_id, out.chat)
+        openings.pop(game_id, None)
+        base = (s.base_url or str(request.base_url)).rstrip("/")
+        return LoadOut(
+            game=out.game,
+            seats=[
+                SeatLink(
+                    player_id=x.player_id, display_name=x.display_name, url=f"{base}/join/{x.token}"
+                )
+                for x in out.seats
+            ],
+        )
 
     @guarded.delete("/games/{game_id}")
     def delete_game(game_id: str) -> OkOut:

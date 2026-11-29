@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Protocol
 
 from smartkeeper.contracts.base import Frozen
@@ -24,3 +25,9 @@ class ChatStore(Protocol):
     ) -> list[ChatMessage]: ...
 
     def for_player(self, game_id: str, player: str, since_id: int = 0) -> list[ChatMessage]: ...
+
+    def all(self, game_id: str) -> list[ChatMessage]: ...
+
+    def restore(self, game_id: str, messages: Sequence[ChatMessage]) -> None:
+        """换成这些私聊（加载存档用）。"""
+        ...

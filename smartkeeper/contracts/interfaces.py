@@ -72,6 +72,10 @@ class EventLog(Protocol):
         """删掉这一局的全部事件（管理员删除结束了的局时用）。"""
         ...
 
+    def restore(self, game_id: str, events: Sequence[Event]) -> None:
+        """把这一局的事件整个换成这些（加载存档用）：seq、回合、可见性、时间都照给的写。"""
+        ...
+
 
 class RulePackStore(Protocol):
     """规则包的存储与版本。版本不可变。"""
@@ -520,4 +524,8 @@ class HandleStore(Protocol):
 
     def delete_players(self, player_ids: Sequence[str]) -> None:
         """删掉这些玩家的全部代号（重新开始或删除一局时用）。"""
+        ...
+
+    def restore(self, handles: Sequence[Handle]) -> None:
+        """写入这些代号（加载存档用；每个玩家按给的顺序排）。先用 delete_players 清掉旧的。"""
         ...

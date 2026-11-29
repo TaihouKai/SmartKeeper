@@ -458,6 +458,44 @@ test("admin console login and panels render", async ({ page }) => {
   await page.locator("td", { hasText: /^#\d+$/ }).first().click();
   await expect(page.getByText("System prompt")).toBeVisible();
   await shot(page, "admin-llm");
+  // 存档：把进行中的 e2e 局存一份；新建一局时从这个存档开始（座位全新，给加入链接）；
+  // 再把存档加载到新局本身（按名字对应座位），原来的进度先自动存一份
+  {
+    await page.getByRole("button", { name: "Games" }).click();
+    await page.locator(".sk-chip", { hasText: "e2e" }).first().click();
+    const savesCard = page.locator(".sk-card", { has: page.getByRole("heading", { name: "Saves", exact: true }) });
+    await savesCard.getByPlaceholder("Save name").fill("night one");
+    await savesCard.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(savesCard.locator(".sk-saves li", { hasText: "night one" })).toBeVisible();
+    if (SHOTS) await savesCard.screenshot({ path: `${SHOTS}/admin-saves.png` });
+    const games = (await (await page.request.get(`${SERVER}/api/admin/games`)).json()) as { name: string; rulepack_id: string; rulepack_version: number }[];
+    const src = games.find((g) => g.name === "e2e")!;
+    const form = page.locator(".sk-card", { has: page.getByRole("heading", { name: "New game" }) });
+    await form.getByLabel("Name").fill("replay");
+    await form.getByLabel("Rule pack version").selectOption(`${src.rulepack_id}@${src.rulepack_version}`);
+    await form.getByLabel("Scenario").selectOption("demo");
+    const pick = form.getByLabel("Start from a save (optional)");
+    await pick.selectOption((await pick.locator("option", { hasText: "night one" }).getAttribute("value")) ?? "");
+    await expect(form.getByText("Uses the save's rule version and map")).toBeVisible();
+    await form.getByRole("button", { name: "Create" }).click();
+    await expect(form.locator(".sk-invite")).toHaveCount(3, { timeout: 10_000 }); // 三个新座位的加入链接
+    if (SHOTS) await form.screenshot({ path: `${SHOTS}/admin-new-from-save.png` });
+    // 新局被选中：已经是进行中（和存档时同一轮），存档列表里有 night one
+    await expect(page.locator(".sk-chip.active", { hasText: "replay" })).toBeVisible();
+    await expect(page.getByText(/Running · Round \d+/).first()).toBeVisible({ timeout: 10_000 });
+    const card = page.locator(".sk-card", { has: page.getByRole("heading", { name: "Saves", exact: true }) });
+    const row = card.locator(".sk-saves li", { hasText: "night one" });
+    await row.getByRole("button", { name: "Load into this game" }).click();
+    // 对应表：默认同名的玩家接手
+    const seats = row.locator(".sk-saves-seats select");
+    await expect(seats).toHaveCount(3);
+    for (let i = 0; i < 3; i++) expect(await seats.nth(i).locator("option:checked").textContent()).toMatch(/^Player\d$/);
+    if (SHOTS) await card.screenshot({ path: `${SHOTS}/admin-load-seats.png` });
+    await row.getByRole("button", { name: "Load it" }).click();
+    await expect(card.locator(".sk-saves li", { hasText: "Auto-saved before loading “night one”" })).toBeVisible({ timeout: 10_000 });
+    await expect(card.locator(".sk-invite")).toHaveCount(0); // 都由原来的座位接手，没有新链接
+    if (SHOTS) await card.screenshot({ path: `${SHOTS}/admin-loaded.png` });
+  }
   // 重新开始整局（点两下），回到开局之前、可以再开始；结束以后可以删除本局（也点两下）
   await page.getByRole("button", { name: "Games" }).click();
   await page.locator(".sk-chip", { hasText: "e2e" }).first().click();

@@ -60,6 +60,16 @@ class SqlHandleStore:
         with self._lock, self._db.begin() as c:
             c.execute(handle.delete().where(handle.c.player_id.in_(list(player_ids))))
 
+    def restore(self, handles: Sequence[Handle]) -> None:
+        count: dict[str, int] = {}
+        rows: list[dict[str, Any]] = []
+        for h in handles:
+            count[h.player_id] = count.get(h.player_id, 0) + 1
+            rows.append({**h.model_dump(), "n": count[h.player_id]})
+        if rows:
+            with self._lock, self._db.begin() as c:
+                c.execute(handle.insert(), rows)
+
     def get(self, player_id: str, entity_id: str) -> Handle | None:
         with self._db.connect() as c:
             return self._one(c, handle.c.player_id == player_id, handle.c.entity_id == entity_id)

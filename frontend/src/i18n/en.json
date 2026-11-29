@@ -325,6 +325,7 @@
     "game": {
       "characters_pending": "Some characters aren't approved yet",
       "opening_running": "The opening is already being written",
+      "round_in_progress": "The keeper is resolving this round; wait until it's done",
       "scenario_other_rulebook": "This scenario belongs to “{rulebook}”, not “{pack}”"
     },
     "identity": {
@@ -429,7 +430,17 @@
     },
     "rulepack": {
       "invalid": "The rule pack is invalid",
+      "version_in_saves": "Saves use this version ({saves}); it can't be deleted",
       "version_in_use": "This version is used by a game and can't be deleted"
+    },
+    "save": {
+      "empty_name": "Give the save a name",
+      "not_found": "Save not found",
+      "other_rulepack": "This save belongs to another rule pack",
+      "other_scenario": "This save is from scenario “{save}”; this game uses “{game}”",
+      "seat_twice": "{player} is chosen to take over more than one player",
+      "unknown_player": "The seat table names a player not in the save",
+      "unknown_seat": "The seat table names a player not in this game"
     },
     "script": {
       "action_in_minutes": "Only value changes go inside with minutes(…); write actions outside",
@@ -1067,6 +1078,8 @@
     "delete_yes": "Yes, delete",
     "end": "End the game",
     "force_close": "Force-resolve this round",
+    "from_save": "Start from a save (optional)",
+    "from_save_hint": "Uses the save's rule version and map (v{v}, {map}); the choices above are ignored",
     "invite": "Create invite link",
     "invite_once": "Invite links are shown only once — send them now.",
     "kp_language": "Keeper language",
@@ -1991,6 +2004,26 @@
       "version": "v{v}"
     },
     "world": "World"
+  },
+  "saves": {
+    "auto": "Auto-saved before loading “{name}”",
+    "busy": "The keeper is busy; save when it's done",
+    "delete": "Delete",
+    "delete_confirm": "Delete this save for good?",
+    "delete_yes": "Delete",
+    "from": "from “{game}”",
+    "hint": "Like a VM snapshot: keeps everything in this game right now (story, rounds, actions, characters, nicknames, chats); load it into any game with the same rules and scenario later.",
+    "load_here": "Load into this game",
+    "load_yes": "Load it",
+    "loaded": "Loaded. Invite links for the new seats:",
+    "name": "Save name",
+    "none": "No saves fit this game yet.",
+    "players": "Players: {names}",
+    "progress": "{status} · round {round}",
+    "save": "Save",
+    "seat_hint": "Who in this game takes over each player of the save? Players left out are revoked. This game's current progress is saved automatically first.",
+    "seat_new": "New seat (new invite link)",
+    "title": "Saves"
   },
   "script": {
     "hint": "When the skill takes effect the engine runs it line by line. Always write a prefix: self., target., this. Change values with = += -= *= /=, actions are functions, timed changes go in with minutes(…):.",

@@ -5,6 +5,7 @@ import { MapView, type DisplayMap } from "../map";
 import { ErrorBox, MarkdownView, Section } from "../ui/components";
 import { useAction, usePoll } from "../ui/hooks";
 import { ProfileSelect } from "./ProfilesPanel";
+import { SavesCard, SeatLinks, fits, saveLabel, useSaves } from "./SavesPanel";
 
 /** “资料”面板：上传、替换、预览剧本和地图文件。 */
 export function MaterialsPanel() {
@@ -82,9 +83,19 @@ function NewGame({ onCreated }: { onCreated: (id: string) => void }) {
   const { t } = useI18n();
   const packs = usePoll(() => call(api.GET("/api/admin/rulepacks")), 600_000);
   const mats = usePoll(() => call(api.GET("/api/admin/materials")), 600_000);
-  const [form, setForm] = useState({ name: "", pack: "", map: "", scenario: "", profile: "" });
+  const saves = useSaves();
+  const [form, setForm] = useState({ name: "", pack: "", map: "", scenario: "", profile: "", save: "" });
+  const [links, setLinks] = useState<{ display_name: string; url: string }[]>([]);
   const act = useAction();
   const options = (packs.data ?? []).flatMap((p) => p.versions.map((v) => ({ key: `${p.pack_id}@${v}`, label: `${p.name} v${v}` })));
+  // 选好规则包、剧本时重新取存档列表（别处刚存的也列得出来）
+  useEffect(() => {
+    if (form.pack && form.scenario) void saves.refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.pack, form.scenario]);
+  // 能拿来开局的存档：同一套规则书、同一个剧本
+  const usable = form.pack && form.scenario ? (saves.data ?? []).filter((x) => fits(x, form.pack.split("@")[0] ?? "", form.scenario)) : [];
+  const save = usable.find((x) => x.id === form.save);
   return (
     <div className="sk-card">
       <h3>{t("games.new")}</h3>
@@ -114,6 +125,15 @@ function NewGame({ onCreated }: { onCreated: (id: string) => void }) {
             .map((m) => <option key={m} value={m}>{m}{mats.data?.scenario_rulebooks?.[m] ? `（${mats.data.scenario_rulebooks[m]}）` : ""}</option>)}
         </select>
       </label>
+      {usable.length > 0 && (
+        <label>{t("games.from_save")}
+          <select value={form.save} onChange={(e) => setForm({ ...form, save: e.target.value })}>
+            <option value="" />
+            {usable.map((x) => <option key={x.id} value={x.id}>{saveLabel(t, x)} · {x.source_game_name} · {new Date(x.created_at).toLocaleString()}</option>)}
+          </select>
+        </label>
+      )}
+      {save && <p className="sk-hint">{t("games.from_save_hint", { v: String(save.rulepack_version), map: save.map_id ?? "-" })}</p>}
       <ProfileSelect value={form.profile} onChange={(profile) => setForm({ ...form, profile })} />
       <button
         className="sk-primary"
@@ -121,7 +141,14 @@ function NewGame({ onCreated }: { onCreated: (id: string) => void }) {
         onClick={() =>
           void act.run(async () => {
             const [rulepack_id = "", v = "1"] = form.pack.split("@");
-            const g = await call(api.POST("/api/admin/games", { body: { name: form.name, rulepack_id, rulepack_version: Number(v), map_id: form.map || null, scenario: form.scenario, settings: { web_search: true, kp_language: "zh", min_round_seconds: 0, lobby: true, narration_chars: 100, llm_profile: form.profile } } }));
+            // 从存档开始：用存档时的规则版本和地图建局，再把存档加载进去（座位全部新建）
+            const version = save ? save.rulepack_version : Number(v);
+            const map_id = save ? (save.map_id ?? null) : form.map || null;
+            const g = await call(api.POST("/api/admin/games", { body: { name: form.name, rulepack_id, rulepack_version: version, map_id, scenario: form.scenario, settings: { web_search: true, kp_language: "zh", min_round_seconds: 0, lobby: true, narration_chars: 100, llm_profile: form.profile } } }));
+            if (save) {
+              const out = await call(api.POST("/api/admin/games/{game_id}/load", { params: { path: { game_id: g.id } }, body: { save_id: save.id, seats: {} } }));
+              setLinks(out.seats);
+            } else setLinks([]);
             onCreated(g.id);
           })
         }
@@ -129,6 +156,7 @@ function NewGame({ onCreated }: { onCreated: (id: string) => void }) {
         {t("games.create")}
       </button>
       <ErrorBox error={act.error} />
+      <SeatLinks links={links} />
     </div>
   );
 }
@@ -277,6 +305,7 @@ export function GamesPanel({ selected, onSelect }: { selected: string | null; on
               </div>
             )}
           </div>
+          <SavesCard game={d.game} players={d.players} busy={d.round?.status === "adjudicating" || d.opening?.state === "running"} onChanged={refresh} />
         </>
       )}
     </Section>

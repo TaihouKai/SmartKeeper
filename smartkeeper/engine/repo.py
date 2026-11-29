@@ -8,7 +8,7 @@ from typing import Any
 import sqlalchemy as sa
 from pydantic import JsonValue
 
-from smartkeeper.contracts import Game, GameSettings, NotFound, Player, Round
+from smartkeeper.contracts import Game, GameSettings, NotFound, Player, Round, SaveInfo, SavePlayer
 
 metadata = sa.MetaData()
 
@@ -26,6 +26,8 @@ game = sa.Table(
     sa.Column("settings", sa.Text, nullable=False),
     sa.Column("current_round", sa.Integer, nullable=False, default=0),
     sa.Column("created_at", sa.String, nullable=False),
+    # 剧本的名字（资料里的目录名）；很早建的局没记
+    sa.Column("scenario", sa.String, nullable=True),
 )
 
 player = sa.Table(
@@ -84,6 +86,47 @@ round_ = sa.Table(
 )
 
 
+# 存档：一局在某一刻的全部内容。列出来要看的几项单独成列，内容整个是一份 JSON（data）
+game_save = sa.Table(
+    "game_save",
+    metadata,
+    sa.Column("id", sa.String, primary_key=True),
+    sa.Column("name", sa.String, nullable=False),
+    sa.Column("created_at", sa.String, nullable=False),
+    sa.Column("before_load", sa.String, nullable=True),
+    sa.Column("source_game_id", sa.String, nullable=False),
+    sa.Column("source_game_name", sa.String, nullable=False),
+    sa.Column("rulepack_id", sa.String, nullable=False),
+    sa.Column("rulepack_version", sa.Integer, nullable=False),
+    sa.Column("map_id", sa.String, nullable=True),
+    sa.Column("scenario", sa.String, nullable=True),
+    sa.Column("status", sa.String, nullable=False),
+    sa.Column("current_round", sa.Integer, nullable=False),
+    sa.Column("game_seconds", sa.Integer, nullable=False),
+    sa.Column("players", sa.Text, nullable=False),
+    sa.Column("data", sa.Text, nullable=False),
+)
+
+
+def _save(m: Any) -> SaveInfo:
+    return SaveInfo(
+        id=m["id"],
+        name=m["name"],
+        created_at=m["created_at"],
+        before_load=m["before_load"],
+        source_game_id=m["source_game_id"],
+        source_game_name=m["source_game_name"],
+        rulepack_id=m["rulepack_id"],
+        rulepack_version=m["rulepack_version"],
+        map_id=m["map_id"],
+        scenario=m["scenario"],
+        status=m["status"],
+        current_round=m["current_round"],
+        game_seconds=m["game_seconds"],
+        players=tuple(SavePlayer.model_validate(p) for p in json.loads(m["players"])),
+    )
+
+
 def _game(m: Any) -> Game:
     return Game(
         id=m["id"],
@@ -96,6 +139,7 @@ def _game(m: Any) -> Game:
         scenario_kp=m["scenario_kp"],
         settings=GameSettings.model_validate_json(m["settings"]),
         current_round=m["current_round"],
+        scenario=m["scenario"],
     )
 
 
@@ -145,6 +189,7 @@ class Repo:
                     settings=g.settings.model_dump_json(),
                     current_round=g.current_round,
                     created_at=created_at,
+                    scenario=g.scenario,
                 )
             )
 
@@ -365,3 +410,76 @@ class Repo:
                 .where(round_.c.game_id == game_id, round_.c.no == no)
                 .values(discarded=json.dumps(old, ensure_ascii=False), draft=None)
             )
+
+    # ---- 存档：一局的回合、玩家原样导出和写回 ----
+
+    def round_rows(self, game_id: str) -> list[dict[str, Any]]:
+        with self.db.connect() as c:
+            rows = c.execute(
+                sa.select(round_).where(round_.c.game_id == game_id).order_by(round_.c.no)
+            ).mappings()
+            return [{k: v for k, v in r.items() if k != "game_id"} for r in rows]
+
+    def restore_rounds(self, game_id: str, rows: list[dict[str, Any]]) -> None:
+        with self.db.begin() as c:
+            c.execute(round_.delete().where(round_.c.game_id == game_id))
+            if rows:
+                c.execute(round_.insert(), [{**r, "game_id": game_id} for r in rows])
+
+    def player_rows(self, game_id: str) -> list[dict[str, Any]]:
+        """玩家原样（不含 token 哈希：存档里不放能登录的东西）。"""
+        with self.db.connect() as c:
+            rows = c.execute(
+                sa.select(player)
+                .where(player.c.game_id == game_id)
+                .order_by(player.c.created_at, player.c.id)
+            ).mappings()
+            return [{k: v for k, v in r.items() if k != "token_hash"} for r in rows]
+
+    def insert_player_row(self, row: dict[str, Any], token_hash: str) -> None:
+        with self.db.begin() as c:
+            c.execute(player.insert().values(**row, token_hash=token_hash))
+
+    def insert_save(self, info: SaveInfo, data: str) -> None:
+        with self.db.begin() as c:
+            c.execute(
+                game_save.insert().values(
+                    **info.model_dump(exclude={"players"}),
+                    players=json.dumps([p.model_dump() for p in info.players], ensure_ascii=False),
+                    data=data,
+                )
+            )
+
+    def saves(self) -> list[SaveInfo]:
+        cols = [x for x in game_save.c if x.name != "data"]
+        with self.db.connect() as c:
+            rows = c.execute(sa.select(*cols).order_by(game_save.c.created_at.desc())).mappings()
+            return [_save(r) for r in rows]
+
+    def save_info(self, save_id: str) -> SaveInfo:
+        cols = [x for x in game_save.c if x.name != "data"]
+        with self.db.connect() as c:
+            row = c.execute(sa.select(*cols).where(game_save.c.id == save_id)).mappings().first()
+        if row is None:
+            raise NotFound("save.not_found", id=save_id)
+        return _save(row)
+
+    def save_data(self, save_id: str) -> str:
+        with self.db.connect() as c:
+            row = c.execute(sa.select(game_save.c.data).where(game_save.c.id == save_id)).first()
+        if row is None:
+            raise NotFound("save.not_found", id=save_id)
+        return str(row[0])
+
+    def delete_save(self, save_id: str) -> None:
+        with self.db.begin() as c:
+            c.execute(game_save.delete().where(game_save.c.id == save_id))
+
+    def saves_using(self, pack_id: str, version: int) -> list[str]:
+        with self.db.connect() as c:
+            rows = c.execute(
+                sa.select(game_save.c.name).where(
+                    game_save.c.rulepack_id == pack_id, game_save.c.rulepack_version == version
+                )
+            ).all()
+        return [r[0] for r in rows]

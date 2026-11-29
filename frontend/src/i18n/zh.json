@@ -325,6 +325,7 @@
     "game": {
       "characters_pending": "还有玩家的角色卡没有通过审核",
       "opening_running": "开场正在进行，请稍候",
+      "round_in_progress": "KP 正在裁定这一轮，请等裁定完",
       "scenario_other_rulebook": "这个剧本属于“{rulebook}”，不能用“{pack}”开局"
     },
     "identity": {
@@ -429,7 +430,17 @@
     },
     "rulepack": {
       "invalid": "规则包没有通过校验",
+      "version_in_saves": "有存档用着这个版本（{saves}），不能删除",
       "version_in_use": "这个版本正在被某一局使用，不能删除"
+    },
+    "save": {
+      "empty_name": "请给存档起个名字",
+      "not_found": "找不到这个存档",
+      "other_rulepack": "这个存档是另一套规则书的，不能加载到这一局",
+      "other_scenario": "这个存档是剧本「{save}」的，这一局是「{game}」",
+      "seat_twice": "{player} 被指定接手了不止一个人",
+      "unknown_player": "对应表里有存档里没有的玩家",
+      "unknown_seat": "对应表里有这一局没有的玩家"
     },
     "script": {
       "action_in_minutes": "with minutes(…) 里只能改数值；伤害、召唤这类动作写在外面",
@@ -1067,6 +1078,8 @@
     "delete_yes": "确定，删除",
     "end": "结束这一局",
     "force_close": "强制结算本轮",
+    "from_save": "从存档开始（可选）",
+    "from_save_hint": "规则版本和地图用存档时的（v{v}、{map}），上面选的不算",
     "invite": "生成邀请链接",
     "invite_once": "邀请链接只显示这一次，请现在发给玩家。",
     "kp_language": "KP 使用的语言",
@@ -1991,6 +2004,26 @@
       "version": "v{v}"
     },
     "world": "世界观"
+  },
+  "saves": {
+    "auto": "加载「{name}」前自动存的",
+    "busy": "KP 正在裁定或写开场，完了再存",
+    "delete": "删除",
+    "delete_confirm": "删掉这个存档？不能恢复。",
+    "delete_yes": "确定删除",
+    "from": "来自「{game}」",
+    "hint": "像虚拟机快照：把这一局此刻的全部内容（剧情、回合、行动、角色、外号、私聊）存下来，以后可以加载到同规则、同剧本的任何一局。",
+    "load_here": "加载到这一局",
+    "load_yes": "确定加载",
+    "loaded": "加载好了。新座位的加入链接：",
+    "name": "存档名",
+    "none": "还没有能加载到这一局的存档。",
+    "players": "玩家：{names}",
+    "progress": "{status} · 第 {round} 轮",
+    "save": "存档",
+    "seat_hint": "存档里的每个玩家由这一局的哪个玩家接手？没接手任何人的玩家会被停用。这一局现在的进度会先自动存一份。",
+    "seat_new": "新座位（给新的加入链接）",
+    "title": "存档"
   },
   "script": {
     "hint": "技能生效时，引擎一行一行执行。名字一律写前缀：self.（你自己卡上的）、target.（对象卡上的）、this.（这一条自己的列和参数）。改数值用 = += -= *= /=，动作用函数，限时写在 with minutes(…): 里。",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -48,6 +49,32 @@ class SqlChatStore:
             q = q.where(chat_message.c.created_at >= since)
         with self._db.begin() as c:
             c.execute(q)
+
+    def all(self, game_id: str) -> list[ChatMessage]:
+        """这一局的全部私聊（存档用）。"""
+        t = chat_message
+        with self._db.connect() as c:
+            rows = c.execute(sa.select(t).where(t.c.game_id == game_id).order_by(t.c.id)).all()
+        return [_msg(r._mapping) for r in rows]  # pyright: ignore[reportPrivateUsage]
+
+    def restore(self, game_id: str, messages: Sequence[ChatMessage]) -> None:
+        """换成这些私聊（加载存档用）：这一局原来的全删掉，按顺序写入，时间照旧，编号重新分配。"""
+        with self._db.begin() as c:
+            c.execute(chat_message.delete().where(chat_message.c.game_id == game_id))
+            if messages:
+                c.execute(
+                    chat_message.insert(),
+                    [
+                        {
+                            "game_id": game_id,
+                            "sender": m.sender,
+                            "recipient": m.recipient,
+                            "text": m.text,
+                            "created_at": m.created_at,
+                        }
+                        for m in messages
+                    ],
+                )
 
     def post(self, game_id: str, sender: str, recipient: str, text: str) -> ChatMessage:
         if not text.strip() or len(text) > MAX_TEXT:

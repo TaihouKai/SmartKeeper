@@ -35,6 +35,7 @@ from smartkeeper.contracts import (
     AllianceView,
     Audience,
     BudgetUse,
+    ChatMessage,
     CheckResult,
     ComposedAction,
     Dice,
@@ -57,6 +58,7 @@ from smartkeeper.contracts import (
     Intent,
     LibraryCharacter,
     LibraryCharacterFull,
+    LoadResult,
     Location,
     MapChange,
     MapData,
@@ -66,6 +68,7 @@ from smartkeeper.contracts import (
     MemoryStore,
     NamedPlace,
     NewEvent,
+    NewSeat,
     NotFound,
     Opening,
     OwnEntity,
@@ -92,6 +95,8 @@ from smartkeeper.contracts import (
     RulePackInfo,
     RulePackStore,
     Rules,
+    SaveInfo,
+    SavePlayer,
     Scene,
     ScriptStep,
     SeenEntry,
@@ -131,6 +136,7 @@ from smartkeeper.engine.placements import (
     triggers,
 )
 from smartkeeper.engine.repo import Repo
+from smartkeeper.engine.saves import remap_players
 from smartkeeper.engine.sheetview import build_sheet_views, visible_sheet
 from smartkeeper.engine.space import (
     CLOCK_KEY,
@@ -276,6 +282,9 @@ class Engine:
         used = self._repo.games_using(pack_id, version)
         if used:
             raise IllegalState("rulepack.version_in_use", games=list(used))
+        saved = self._repo.saves_using(pack_id, version)
+        if saved:
+            raise IllegalState("rulepack.version_in_saves", saves=list[JsonValue](saved))
         self._packs.delete_version(pack_id, version)
 
     # ================= 开局与建角 =================
@@ -300,9 +309,14 @@ class Engine:
             scenario_kp=config.scenario_kp,
             settings=config.settings,
             current_round=0,
+            scenario=config.scenario,
         )
         self._repo.insert_game(g, _now())
         return g
+
+    def set_scenario_name(self, game_id: str, name: str) -> None:
+        """补记剧本的名字（很早建的局没记，管理台按剧本标题认出来后补上）。"""
+        self._repo.update_game(game_id, scenario=name)
 
     def opening_event(self, game_id: str) -> Event | None:
         """开场写下的第一个事件（它之前是建角阶段）；还没开场是 None。"""
@@ -348,6 +362,175 @@ class Engine:
             self._repo.delete_game(game_id)
             self._state_cache.pop(game_id, None)
             self._view_cache.clear()
+
+    # ================= 存档（像虚拟机的快照） =================
+
+    def save_game(
+        self,
+        game_id: str,
+        name: str,
+        chat: Sequence[ChatMessage] = (),
+        before_load: str | None = None,
+    ) -> SaveInfo:
+        """把一局此刻的全部内容存下来：资料（规则版本、地图、剧本）、玩家、回合、事件、代号、记事，
+        加上 web 递过来的闲聊。KP 正在裁定时不行（存下的会是半截）。"""
+        with self._lock:
+            g = self.game(game_id)
+            if g.current_round and self.round(game_id).status == "adjudicating":
+                raise IllegalState("game.round_in_progress")
+            name = " ".join(name.split())[:80]
+            if not name and before_load is None:
+                raise ValidationFailed("save.empty_name")
+            players = self._repo.player_rows(game_id)
+            data: dict[str, Any] = {
+                "scenario_public": g.scenario_public,
+                "scenario_kp": g.scenario_kp,
+                "players": players,
+                "rounds": self._repo.round_rows(game_id),
+                "events": [
+                    e.model_dump(mode="json", exclude={"id", "game_id"})
+                    for e in self._events.view_for(game_id, KP)
+                ],
+                "handles": [h.model_dump() for p in players for h in self._handles.list(p["id"])],
+                "memory": [m.model_dump(exclude={"game_id"}) for m in self._memory.all(game_id)],
+                "chat": [m.model_dump(exclude={"id", "game_id"}) for m in chat],
+            }
+            started = g.status in ("running", "ended")
+            info = SaveInfo(
+                id="s_" + secrets.token_hex(5),
+                name=name,
+                created_at=_now(),
+                before_load=before_load,
+                source_game_id=g.id,
+                source_game_name=g.name,
+                rulepack_id=g.rulepack_id,
+                rulepack_version=g.rulepack_version,
+                map_id=g.map_id,
+                scenario=g.scenario,
+                status=g.status,
+                current_round=g.current_round,
+                game_seconds=int(cast(int, self._state(game_id)["game_seconds"])) if started else 0,
+                players=tuple(
+                    SavePlayer(id=p["id"], display_name=p["display_name"], active=bool(p["active"]))
+                    for p in players
+                ),
+            )
+            self._repo.insert_save(info, json.dumps(data, ensure_ascii=False))
+            return info
+
+    def saves(self) -> list[SaveInfo]:
+        return self._repo.saves()
+
+    def save_info(self, save_id: str) -> SaveInfo:
+        return self._repo.save_info(save_id)
+
+    def delete_save(self, save_id: str) -> None:
+        self._repo.save_info(save_id)
+        self._repo.delete_save(save_id)
+
+    def load_save(
+        self,
+        game_id: str,
+        save_id: str,
+        seats: Mapping[str, str | None],
+        backup_chat: Sequence[ChatMessage] | None = None,
+    ) -> LoadResult:
+        """把存档加载到这一局，这一局原来的进度整个换掉（要留着就先存档）。
+
+        只能加载同一套规则书、同一个剧本的存档；规则版本、地图、剧本文本都换成存档时的（同一份事件日志
+        要在同一版规则、同一张地图上才还原得出同一个状态）。这一局的名字和设置不变。
+        seats：存档里的玩家 -> 目标局里接手他的玩家；没给或给 None 的新建座位（返回一次性的 token）。
+        目标局里没接手任何人的玩家停用。KP 正在裁定时不行。
+        backup_chat 不是 None 时，覆盖之前先把这一局自动存一份（它是这一局的闲聊）；空的新局不存。"""
+        with self._lock:
+            g = self.game(game_id)
+            info = self._repo.save_info(save_id)
+            if info.rulepack_id != g.rulepack_id:
+                raise ValidationFailed("save.other_rulepack")
+            if info.scenario and g.scenario and info.scenario != g.scenario:
+                raise ValidationFailed("save.other_scenario", save=info.scenario, game=g.scenario)
+            if g.current_round and self.round(game_id).status == "adjudicating":
+                raise IllegalState("game.round_in_progress")
+            self._packs.get_version(info.rulepack_id, info.rulepack_version)  # 那一版还在
+            data = cast(dict[str, Any], json.loads(self._repo.save_data(save_id)))
+            saved = cast(list[dict[str, Any]], data["players"])
+            targets = {p.id: p for p in self._repo.players(game_id)}
+            if set(seats) - {p["id"] for p in saved}:
+                raise ValidationFailed("save.unknown_player")
+            mapping: dict[str, str] = {}
+            taken: set[str] = set()
+            for p in saved:
+                want = seats.get(p["id"]) if p["active"] else None
+                if want:
+                    if want not in targets:
+                        raise ValidationFailed("save.unknown_seat", player=want)
+                    if want in taken:
+                        raise ValidationFailed("save.seat_twice", player=targets[want].display_name)
+                    taken.add(want)
+                    mapping[p["id"]] = want
+                else:
+                    mapping[p["id"]] = "p" + secrets.token_hex(4)
+            parts = ("rounds", "events", "handles", "memory", "chat")
+            moved = cast(
+                dict[str, Any],
+                json.loads(
+                    remap_players(
+                        json.dumps({k: data[k] for k in parts}, ensure_ascii=False), mapping
+                    )
+                ),
+            )
+            # ---- 校验都过了：先给要被覆盖的这一局自动存一份，再开始写 ----
+            if backup_chat is not None and (targets or self._events.view_for(game_id, KP)):
+                self.save_game(
+                    game_id, "", backup_chat, before_load=info.name or info.before_load or ""
+                )
+            seats_out: list[NewSeat] = []
+            for pid in targets:
+                if pid not in taken:
+                    self._repo.update_player(pid, active=False)
+            for p in saved:
+                new_id = mapping[p["id"]]
+                draft = {k: p.get(k) for k in ("character_draft", "character_draft_at")}
+                if new_id in taken:
+                    self._repo.update_player(new_id, active=True, **draft)
+                    continue
+                token = secrets.token_urlsafe(32)
+                self._repo.insert_player_row(
+                    {**p, "id": new_id, "game_id": game_id}, hash_token(token)
+                )
+                if p["active"]:
+                    seats_out.append(
+                        NewSeat(player_id=new_id, display_name=p["display_name"], token=token)
+                    )
+            self._handles.delete_players(list(targets))
+            self._handles.restore([Handle.model_validate(h) for h in moved["handles"]])
+            self._events.restore(
+                game_id,
+                [Event.model_validate({**e, "id": 0, "game_id": game_id}) for e in moved["events"]],
+            )
+            self._repo.restore_rounds(game_id, moved["rounds"])
+            self._memory.clear(game_id)
+            self._memory.add(
+                [MemoryEntry.model_validate({**m, "game_id": game_id}) for m in moved["memory"]]
+            )
+            self._repo.update_game(
+                game_id,
+                status=info.status,
+                current_round=info.current_round,
+                rulepack_version=info.rulepack_version,
+                map_id=info.map_id,
+                scenario_public=data["scenario_public"],
+                scenario_kp=data["scenario_kp"],
+                scenario=info.scenario or g.scenario,
+            )
+            self._state_cache.pop(game_id, None)
+            self._view_cache.clear()
+            self._span_cache.clear()
+            chat = tuple(
+                ChatMessage.model_validate({**m, "id": 0, "game_id": game_id})
+                for m in moved["chat"]
+            )
+            return LoadResult(game=self.game(game_id), seats=tuple(seats_out), chat=chat)
 
     def update_settings(self, game_id: str, settings: GameSettings) -> Game:
         self._repo.update_game(game_id, settings=settings)

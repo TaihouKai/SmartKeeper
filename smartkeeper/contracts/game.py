@@ -7,6 +7,7 @@ from typing import Literal, cast
 from pydantic import Field, JsonValue, model_validator
 
 from smartkeeper.contracts.base import Frozen
+from smartkeeper.contracts.chat import ChatMessage
 
 GameStatus = Literal["setup", "characters", "running", "ended"]
 RoundStatus = Literal["collecting", "adjudicating", "review", "published"]
@@ -61,6 +62,7 @@ class GameConfig(Frozen):
     map_id: str | None = None
     scenario_public: str = ""
     scenario_kp: str = ""
+    scenario: str | None = None  # 剧本的名字（资料里的目录名），存档按它认“同一个剧本”
     settings: GameSettings = GameSettings()
 
 
@@ -75,6 +77,7 @@ class Game(Frozen):
     scenario_kp: str
     settings: GameSettings
     current_round: int  # 0 表示尚未开场
+    scenario: str | None = None  # 剧本的名字；很早建的局没记，是 None
 
 
 class Player(Frozen):
@@ -106,3 +109,47 @@ class Identity(Frozen):
 class IdentityRules(Frozen):
     mode: Literal["draw", "choose"] = "draw"
     options: tuple[Identity, ...] = ()
+
+
+class SavePlayer(Frozen):
+    """存档里的一个玩家（座位）。"""
+
+    id: str
+    display_name: str
+    active: bool = True
+
+
+class SaveInfo(Frozen):
+    """一个存档（像虚拟机的快照）：一局在某一刻的全部内容。可以加载到同规则、同剧本的任何一局。
+
+    before_load 不是 None 的是自动存档：加载名叫 before_load 的存档之前，把被覆盖的那一局先存一份。"""
+
+    id: str
+    name: str
+    created_at: str
+    before_load: str | None = None
+    source_game_id: str
+    source_game_name: str
+    rulepack_id: str
+    rulepack_version: int
+    map_id: str | None
+    scenario: str | None
+    status: GameStatus
+    current_round: int
+    game_seconds: int
+    players: tuple[SavePlayer, ...] = ()
+
+
+class NewSeat(Frozen):
+    """加载存档时新建的座位：明文 token 只在这时给一次。"""
+
+    player_id: str
+    display_name: str
+    token: str
+
+
+class LoadResult(Frozen):
+    game: Game
+    seats: tuple[NewSeat, ...] = ()
+    # 存档里的闲聊，已经换成目标局的玩家（由 web 写回闲聊模块）
+    chat: tuple[ChatMessage, ...] = ()

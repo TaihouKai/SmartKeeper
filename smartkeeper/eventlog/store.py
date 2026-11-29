@@ -69,6 +69,30 @@ class SqlEventLog:
         with self._lock, self._db.begin() as c:
             c.execute(event.delete().where(event.c.game_id == game_id))
 
+    def restore(self, game_id: str, events: Sequence[Event]) -> None:
+        with self._lock, self._db.begin() as c:
+            c.execute(event.delete().where(event.c.game_id == game_id))
+            if events:
+                c.execute(
+                    event.insert(),
+                    [
+                        {
+                            "game_id": game_id,
+                            "round_no": ev.round_no,
+                            "seq": ev.seq,
+                            "type": ev.type,
+                            "actor": ev.actor,
+                            "vis_kind": ev.visibility.kind,
+                            "vis_players": ","
+                            + ",".join(ev.visibility.players)
+                            + ("," if ev.visibility.players else ""),
+                            "payload": json.dumps(ev.payload, ensure_ascii=False, sort_keys=True),
+                            "created_at": ev.created_at.isoformat(),
+                        }
+                        for ev in events
+                    ],
+                )
+
     def append(self, game_id: str, round_no: int, events: Sequence[NewEvent]) -> list[Event]:
         if not events:
             return []
