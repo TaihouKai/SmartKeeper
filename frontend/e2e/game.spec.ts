@@ -279,21 +279,21 @@ test("three players create characters and play two rounds without the console", 
   expect(rv.slabs.some((x) => x.top <= 229.71)).toBeTruthy(); // 楼顶以下的层
   expect(rv.slabs.some((x) => x.base >= 229.71)).toBeTruthy(); // 楼顶以上的层
   if (SHOTS) {
-    // 相机对准楼顶上的角色，从侧面低角度看：上下两半都要在
-    const me = await a.locator(".sk-marker-own").first().boundingBox();
-    const box = await a.locator(".sk-map-canvas").boundingBox();
-    if (me && box) {
-      for (const [name, pitch, bearing] of [["play-roof-sight", 72, 30], ["play-roof-sight-2", 80, 200]] as const) {
-        await a.locator(".sk-map-canvas").evaluate(
-          (el, arg) => {
-            const m = (el as HTMLElement & { skMap?: { unproject: (p: [number, number]) => unknown; jumpTo: (o: unknown) => void } }).skMap;
-            m?.jumpTo({ center: m.unproject([arg.x, arg.y]), zoom: 15.6, pitch: arg.pitch, bearing: arg.bearing });
-          },
-          { x: me.x + me.width / 2 - box.x, y: me.y + me.height - box.y, pitch, bearing },
-        );
-        await a.waitForTimeout(2500);
-        await a.locator(".sk-map").screenshot({ path: `${SHOTS}/${name}.png` });
-      }
+    // 相机对准楼顶上的角色，从侧面低角度看：上下两半都要在；名牌挂在楼顶的高度
+    const scene = (await (await a.request.get(`${SERVER}/api/scene`, { headers: { "X-SK-Game": gameId } })).json()) as {
+      entities: { pos: { lon: number; lat: number } | null }[];
+    };
+    const pos = scene.entities[0]!.pos!;
+    for (const [name, pitch, bearing] of [["play-roof-sight", 72, 30], ["play-roof-sight-2", 80, 200]] as const) {
+      await a.locator(".sk-map-canvas").evaluate(
+        (el, arg) => {
+          const m = (el as HTMLElement & { skMap?: { jumpTo: (o: unknown) => void } }).skMap;
+          m?.jumpTo({ center: [arg.lon, arg.lat], zoom: 15.6, pitch: arg.pitch, bearing: arg.bearing });
+        },
+        { lon: pos.lon, lat: pos.lat, pitch, bearing },
+      );
+      await a.waitForTimeout(2500);
+      await a.locator(".sk-map").screenshot({ path: `${SHOTS}/${name}.png` });
     }
   }
 });

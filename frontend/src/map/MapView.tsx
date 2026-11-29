@@ -48,6 +48,13 @@ const BLANK_STYLE: maplibregl.StyleSpecification = {
   layers: [{ id: "bg", type: "background", paint: { "background-color": COLORS.background } }],
 };
 
+/** 高处的一点（离地 z 米）在屏幕上相对它地面位置的偏移（像素）：名牌挂到这个高度。 */
+function liftOffset(m: maplibregl.Map, lon: number, lat: number, z: number): [number, number] {
+  const ground = m.project([lon, lat]);
+  const up = m.transform.coordinatePoint(maplibregl.MercatorCoordinate.fromLngLat([lon, lat]), z);
+  return [up.x - ground.x, up.y - ground.y];
+}
+
 export function MapView({ map, markers, changes, onPick, selected, height = "60vh", pin = null, places = [], focus = null, routes = [], spheres = [], sightAreas = [], children }: MapViewProps) {
   const { t } = useI18n();
   const container = useRef<HTMLDivElement | null>(null);
@@ -149,6 +156,14 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
         type: "fill-extrusion",
         source: "sight-area",
         paint: { "fill-extrusion-color": COLORS.sight, "fill-extrusion-base": ["get", "base"], "fill-extrusion-height": ["get", "top"], "fill-extrusion-opacity": 0.22 },
+      });
+      // 在高处的人：从地面到他的一根细竖线（名牌挂在他所在的高度）
+      m.addSource("poles", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      m.addLayer({
+        id: "marker-pole",
+        type: "fill-extrusion",
+        source: "poles",
+        paint: { "fill-extrusion-color": "#1f5fbf", "fill-extrusion-base": 0, "fill-extrusion-height": ["get", "top"], "fill-extrusion-opacity": 0.85 },
       });
       // 感知范围：一叠半透明的圆盘拼成的圆罩，地面上再描一圈边
       m.addSource("spheres", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -275,6 +290,28 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       });
       return new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([mv.lon, mv.lat]).addTo(m);
     });
+    // 在高处的人（楼顶、空中）：名牌挂在他所在的高度，地面到他画一根细竖线
+    const lifted = markers.map((mv, i) => ({ mk: markerRefs.current[i]!, mv })).filter((x) => x.mv.z > 0.5);
+    const lift = () => {
+      for (const { mk, mv } of lifted) {
+        const [dx, dy] = liftOffset(m, mv.lon, mv.lat, mv.z);
+        mk.setOffset([dx, dy]);
+      }
+    };
+    lift();
+    m.on("move", lift);
+    m.on("resize", lift);
+    const poles: GeoJSON.FeatureCollection = {
+      type: "FeatureCollection",
+      features: lifted.map(({ mv }) => ({ type: "Feature", properties: { top: mv.z }, geometry: { type: "Polygon", coordinates: [circle(mv.lon, mv.lat, 0.6, 8)] } })),
+    };
+    const setPoles = () => (m.getSource("poles") as maplibregl.GeoJSONSource | undefined)?.setData(poles);
+    if (m.isStyleLoaded()) setPoles();
+    else m.once("load", setPoles);
+    return () => {
+      m.off("move", lift);
+      m.off("resize", lift);
+    };
   }, [markers, map]);
 
   // 起了名字的地点：小旗子加名字
