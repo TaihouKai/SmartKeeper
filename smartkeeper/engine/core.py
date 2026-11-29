@@ -124,7 +124,7 @@ from smartkeeper.contracts import (
 from smartkeeper.engine import adjudication as adjv
 from smartkeeper.engine import alliance, dicelog, intel, library, places, scenario, sightings
 from smartkeeper.engine import entries as entry_refs
-from smartkeeper.engine.applier import StepApplier
+from smartkeeper.engine.applier import StepApplier, status_op
 from smartkeeper.engine.contacts import SIGHT, SearchChance, Span, perceived_spans, search_chances
 from smartkeeper.engine.contacts import tracks as round_tracks
 from smartkeeper.engine.duel import Duel, Side, Strike
@@ -1219,6 +1219,8 @@ class Engine:
                 if npc.id in _obj(state.get("entities")):
                     raise ValidationFailed("opening.npc_id_taken", id=npc.id)
                 sheet = self._rules.init_sheet(pack, npc.template, npc.sheet)
+                if isinstance(sheet, dict):
+                    sheet.setdefault("statuses", [])  # 和玩家的卡一样带着状态列表
                 loc = self._resolve_place(game_id, npc.location, named)[0] if npc.location else None
                 ops.append(
                     PatchOp(
@@ -2813,12 +2815,11 @@ class Engine:
                     continue
             if cd > 0:
                 ops.append(
-                    PatchOp(
-                        op="add",
-                        path=f"/entities/{pin.owner}/sheet/statuses/-",
-                        value=Status(
-                            tag=COOLDOWN_TAG + pin.entry, source=pin.owner, expires_at=end + cd
-                        ).model_dump(mode="json"),
+                    status_op(
+                        ent.get("sheet"),
+                        pin.owner,
+                        Status(tag=COOLDOWN_TAG + pin.entry, source=pin.owner, expires_at=end + cd),
+                        ops,
                     )
                 )
             problems += self._check_location(m, pin.owner, Location(pos=at, inside=at_inside), path)
@@ -3980,13 +3981,7 @@ class Engine:
             for fd in tpl.fields:
                 v = fields.get(fd.name)
                 if fd.vital and isinstance(v, int | float) and not isinstance(v, bool) and v <= 0:
-                    ops.append(
-                        PatchOp(
-                            op="add",
-                            path=f"/entities/{eid}/sheet/statuses/-",
-                            value=Status(tag=DEAD_TAG, source=fd.name).model_dump(mode="json"),
-                        )
-                    )
+                    ops.append(status_op(sheet, eid, Status(tag=DEAD_TAG, source=fd.name), ops))
                     break
         return ops
 
@@ -4165,11 +4160,7 @@ class Engine:
                 ops.append(PatchOp(op="remove", path=f"/entities/{eid}/sheet/statuses/{i}"))
             for tag in sorted(mine - have):
                 ops.append(
-                    PatchOp(
-                        op="add",
-                        path=f"/entities/{eid}/sheet/statuses/-",
-                        value=Status(tag=tag, source="placement").model_dump(mode="json"),
-                    )
+                    status_op(_obj(raw).get("sheet"), eid, Status(tag=tag, source="placement"), ops)
                 )
         return ops
 

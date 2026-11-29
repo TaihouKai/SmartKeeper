@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import cast
 
 from pydantic import JsonValue
@@ -42,6 +43,19 @@ def _num(v: JsonValue) -> float | None:
     if isinstance(v, bool):
         return 1.0 if v else 0.0
     return float(v) if isinstance(v, int | float) else None
+
+
+def status_op(
+    sheet: JsonValue, eid: str, status: Status, pending: Sequence[PatchOp] = ()
+) -> PatchOp:
+    """给实体加一条状态的修改。卡上还没有 statuses（剧本里写的 NPC、召唤物一开始可能没有）就连列表一起建；
+    同一批修改里前面已经建过（pending 里有）就直接追加。"""
+    value = status.model_dump(mode="json")
+    base = f"/entities/{eid}/sheet/statuses"
+    have = isinstance(_obj(sheet).get("statuses"), list)
+    if have or any(o.path == base or o.path.startswith(base + "/") for o in pending):
+        return PatchOp(op="add", path=f"{base}/-", value=value)
+    return PatchOp(op="add", path=base, value=[value])
 
 
 class StepApplier:
@@ -126,11 +140,8 @@ class StepApplier:
         return _num(self._fields(state, eid).get(name))
 
     def add_status(self, state: State, who: str, status: Status) -> State:
-        sop = PatchOp(
-            op="add",
-            path=f"/entities/{who}/sheet/statuses/-",
-            value=status.model_dump(mode="json"),
-        )
+        sheet = _obj(_obj(_obj(state.get("entities")).get(who)).get("sheet"))
+        sop = status_op(sheet, who, status)
         self.ops.append(sop)
         return self.world.apply(state, [sop])
 

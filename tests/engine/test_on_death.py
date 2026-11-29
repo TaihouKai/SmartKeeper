@@ -80,3 +80,34 @@ def test_damage_to_zero_kills_before_regeneration() -> None:
     publish(t, only=t.players, uses=[UseResult(seq=u.seq) for u in uses])
     statuses = e.world_state(g)["entities"][b]["sheet"]["statuses"]  # type: ignore[index]
     assert any(s["tag"] == "dead" for s in statuses)  # type: ignore[index,union-attr]
+
+
+def test_someone_whose_sheet_has_no_status_list_still_dies() -> None:
+    """剧本里写的 NPC 卡上原来没有状态列表：打死他时死亡状态照样加得上（以前追加到不存在的列表，整轮裁定失败）。"""
+    from typing import Any, cast
+
+    from smartkeeper.contracts import DEAD_TAG, PatchOp
+
+    pack = death_pack()
+    t = setup_table("multi", 2, pack=pack)
+    e, g = t.engine, t.game_id
+    p0, p1 = t.players
+    lead0 = next(x for x in t.entities(p0) if fields_of(t, x).get("tokens") is not None)
+    lead1 = next(x for x in t.entities(p1) if fields_of(t, x).get("tokens") is not None)
+    e.admin_patch(g, [PatchOp(op="remove", path=f"/entities/{lead1}/sheet/statuses")])
+    for p in t.players:
+        wait(t, p, 10)
+    e.close_round(g)
+    e.begin_plan(g)
+    hit = e.use_entry(g, lead0, "smite", lead1, {}, "x")
+    publish(t, only=t.players, uses=[UseResult(seq=hit.seq)])
+    sheet = cast(dict[str, Any], e.world_state(g)["entities"])[lead1]["sheet"]
+    assert [s["tag"] for s in sheet["statuses"]] == [DEAD_TAG]
+
+
+def test_scenario_npcs_start_with_a_status_list() -> None:
+    from typing import Any, cast
+
+    t = setup_table("single", 1)
+    npc = cast(dict[str, Any], t.engine.world_state(t.game_id)["entities"])["npc_1"]
+    assert npc["sheet"]["statuses"] == []
