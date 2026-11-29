@@ -59,6 +59,15 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
   const { t } = useI18n();
   const container = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  // 地图初始化完（图层都加好了）没有。没完时要做的更新先排队，完成时一起做。
+  // 不能用“样式加载完了没有”判断：任何数据源还在后台处理时它都说没完（例如刚换了视野立体的数据），
+  // 这时登记的“等 load 再做”永远等不到（load 只在打开地图时触发一次），更新就丢了
+  const readyRef = useRef(false);
+  const pendingRef = useRef<(() => void)[]>([]);
+  const whenReady = (fn: () => void) => {
+    if (readyRef.current) fn();
+    else pendingRef.current.push(fn);
+  };
   const markerRefs = useRef<maplibregl.Marker[]>([]);
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
@@ -94,6 +103,8 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       return;
     }
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+    readyRef.current = false;
+    pendingRef.current = [];
     m.on("load", () => {
       m.addSource("features", { type: "geojson", data, promoteId: "id" });
       m.addLayer({
@@ -199,6 +210,10 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
         layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": "#2f6fd6", "line-width": 4, "line-opacity": 0.9, "line-dasharray": [1.5, 1.5] },
       });
+      readyRef.current = true;
+      const queued = pendingRef.current;
+      pendingRef.current = [];
+      queued.forEach((fn) => fn());
     });
     m.on("click", (ev) => {
       const hits = m.queryRenderedFeatures(ev.point, { layers: ["landmark", "building", "park", "water", "road"] });
@@ -243,6 +258,8 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       markerRefs.current = [];
       m.remove();
       mapRef.current = null;
+      readyRef.current = false;
+      pendingRef.current = [];
     };
     // data 在下一个 effect 里更新，这里故意只依赖地图本身
   }, [map]);
@@ -255,8 +272,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       const src = m.getSource("features") as maplibregl.GeoJSONSource | undefined;
       src?.setData(data);
     };
-    if (m.isStyleLoaded()) apply();
-    else m.once("load", apply);
+    whenReady(apply);
   }, [data]);
 
   // 选中的地物高亮
@@ -266,8 +282,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     const set = (v: boolean) => {
       if (m.getSource("features")) m.setFeatureState({ source: "features", id: selected }, { selected: v });
     };
-    if (m.isStyleLoaded()) set(true);
-    else m.once("load", () => set(true));
+    whenReady(() => set(true));
     return () => {
       if (m.getSource("features")) set(false);
     };
@@ -306,8 +321,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       features: lifted.map(({ mv }) => ({ type: "Feature", properties: { top: mv.z }, geometry: { type: "Polygon", coordinates: [circle(mv.lon, mv.lat, 0.6, 8)] } })),
     };
     const setPoles = () => (m.getSource("poles") as maplibregl.GeoJSONSource | undefined)?.setData(poles);
-    if (m.isStyleLoaded()) setPoles();
-    else m.once("load", setPoles);
+    whenReady(setPoles);
     return () => {
       m.off("move", lift);
       m.off("resize", lift);
@@ -347,8 +361,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
         .map((r) => ({ type: "Feature", properties: { planned: r.planned }, geometry: { type: "LineString", coordinates: r.coords } })),
     };
     const apply = () => (m.getSource("routes") as maplibregl.GeoJSONSource | undefined)?.setData(data);
-    if (m.isStyleLoaded()) apply();
-    else m.once("load", apply);
+    whenReady(apply);
   }, [routes, map]);
 
   // 感知范围
@@ -366,8 +379,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       (m.getSource("spheres") as maplibregl.GeoJSONSource | undefined)?.setData(domes);
       (m.getSource("sphere-rims") as maplibregl.GeoJSONSource | undefined)?.setData(rims);
     };
-    if (m.isStyleLoaded()) apply();
-    else m.once("load", apply);
+    whenReady(apply);
   }, [spheres, map]);
 
   // 视觉看得到的地面
@@ -382,8 +394,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       }),
     };
     const apply = () => (m.getSource("sight-area") as maplibregl.GeoJSONSource | undefined)?.setData(data);
-    if (m.isStyleLoaded()) apply();
-    else m.once("load", apply);
+    whenReady(apply);
   }, [sightAreas, map]);
 
   // 路线的必经点和终点：HTML 小标记（不会被楼挡住）
@@ -416,8 +427,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
         .map((p) => ({ type: "Feature", properties: { name: p.name }, geometry: { type: "Polygon", coordinates: [circle(p.lon, p.lat, p.radius ?? 0)] } })),
     };
     const apply = () => (m.getSource("areas") as maplibregl.GeoJSONSource | undefined)?.setData(data);
-    if (m.isStyleLoaded()) apply();
-    else m.once("load", apply);
+    whenReady(apply);
   }, [places, map]);
 
   // 移到指定的地方（例如点了消息里的地名）

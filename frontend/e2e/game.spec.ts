@@ -278,6 +278,19 @@ test("three players create characters and play two rounds without the console", 
   const rv = (await (await roofView).json()) as { slabs: { base: number; top: number }[] };
   expect(rv.slabs.some((x) => x.top <= 229.71)).toBeTruthy(); // 楼顶以下的层
   expect(rv.slabs.some((x) => x.base >= 229.71)).toBeTruthy(); // 楼顶以上的层
+  // 反复开关：每次地图上都要跟着变（以前图层还在后台处理时更新会丢，第二次以后就开不了）
+  const sw = a.locator(".pl-map-panel .pl-switch-sight input").first();
+  const drawn = () =>
+    a.locator(".sk-map-canvas").evaluate(
+      (el) => (el as HTMLElement & { skMap?: { querySourceFeatures: (id: string) => unknown[] } }).skMap?.querySourceFeatures("sight-area").length ?? -1,
+    );
+  await expect.poll(drawn, { timeout: 10_000 }).toBeGreaterThan(0);
+  for (let i = 0; i < 3; i++) {
+    await sw.uncheck();
+    await expect.poll(drawn, { timeout: 3_000 }).toBe(0);
+    await sw.check();
+    await expect.poll(drawn, { timeout: 3_000 }).toBeGreaterThan(0);
+  }
   if (SHOTS) {
     // 相机对准楼顶上的角色，从侧面低角度看：上下两半都要在；名牌挂在楼顶的高度
     const scene = (await (await a.request.get(`${SERVER}/api/scene`, { headers: { "X-SK-Game": gameId } })).json()) as {
