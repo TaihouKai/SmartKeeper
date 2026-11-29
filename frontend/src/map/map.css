@@ -22,16 +22,17 @@
 .sk-marker {
   font: 600 12px/1.2 system-ui, sans-serif;
   padding: 3px 6px;
+  margin: 0; /* 不要全局按钮的外边距：名牌的底边要正好在人所在的位置 */
   border-radius: 10px;
   border: 1px solid #333;
   background: #fff;
   color: #111;
   cursor: pointer;
-  /* 站在一起的几个人一行一个；单个名字太长才截断 */
-  white-space: pre;
-  max-width: 14em;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* 名字一个字都不能藏：站在一起的几个人一行一个，单个名字太长就换行，不截断 */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 12em;
+  width: max-content;
   text-align: center;
 }
 .sk-marker-own {
@@ -77,10 +78,12 @@
   background: #fff8e8;
   color: #3d2a0c;
   cursor: pointer;
-  white-space: nowrap;
+  margin: 0;
+  /* 名字不截断：太长就换行 */
+  white-space: normal;
+  overflow-wrap: anywhere;
   max-width: 12em;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  width: max-content;
 }
 
 /* 路线的必经点和终点 */

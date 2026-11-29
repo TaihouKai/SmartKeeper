@@ -333,6 +333,24 @@ test("three players create characters and play two rounds without the console", 
   await expect(b.locator(".pl-alliance")).toContainText("Ally:", { timeout: 10_000 });
   await a.reload();
   await expect(a.locator(".pl-alliance")).toContainText("Ally:", { timeout: 10_000 });
+  // 名牌：玩家 1、2 只隔 2 米、身边还有 NPC，名牌不能互相盖住，名字也不能被截断（一个字都不藏）
+  await expect(a.locator(".sk-marker")).not.toHaveCount(0);
+  await a.waitForTimeout(1000);
+  const labels = await a.locator(".sk-marker").evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { l: r.left, r: r.right, t: r.top, b: r.bottom, cut: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1 };
+    }),
+  );
+  expect(labels.length).toBeGreaterThanOrEqual(2);
+  expect(labels.filter((x) => x.cut)).toEqual([]);
+  for (let i = 0; i < labels.length; i++)
+    for (let j = i + 1; j < labels.length; j++) {
+      const p = labels[i]!;
+      const q = labels[j]!;
+      expect(p.l < q.r && q.l < p.r && p.t < q.b && q.t < p.b, `name tags ${i} and ${j} overlap`).toBeFalsy();
+    }
+  if (SHOTS) await a.locator(".sk-map").screenshot({ path: `${SHOTS}/play-tags.png` });
   await shot(a, "play-alliance");
   await pages[1]!.getByRole("button", { name: "Sheet" }).click();
   await expect(pages[1]!.locator(".pl-sheet-card h3")).toContainText("Hero 1");

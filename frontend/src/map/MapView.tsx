@@ -4,6 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { useI18n } from "../i18n";
 import { applyChanges, circle, sphereSlices } from "./layers";
 import { nearestRoad, roadSegments } from "./snap";
+import { stackLabels } from "./declutter";
 import type { DisplayMap, FeatureKind, MapChangeView, MarkerView, Pick, PlaceView, RouteView, SightArea, SphereView } from "./types";
 import "./map.css";
 
@@ -349,13 +350,21 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       });
       return new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([mv.lon, mv.lat]).addTo(m);
     });
-    // 在高处的人（楼顶、空中）：名牌挂在他所在的高度，地面到他画一根细竖线
-    const lifted = markers.map((mv, i) => ({ mk: markerRefs.current[i]!, mv })).filter((x) => x.mv.z > 0.5);
+    // 在高处的人（楼顶、空中）：名牌挂在他所在的高度，地面到他画一根细竖线。
+    // 名牌互相盖住时往上错开（自己的角色先放、不挪），名字一个字都不被别的名牌挡住
+    const all = markers.map((mv, i) => ({ mk: markerRefs.current[i]!, mv }));
+    const lifted = all.filter((x) => x.mv.z > 0.5);
+    const order = [...all.filter((x) => x.mv.own), ...all.filter((x) => !x.mv.own)];
     const lift = () => {
-      for (const { mk, mv } of lifted) {
-        const [dx, dy] = liftOffset(m, mv.lon, mv.lat, mv.z);
-        mk.setOffset([dx, dy]);
-      }
+      const base = order.map(({ mv }) => (mv.z > 0.5 ? liftOffset(m, mv.lon, mv.lat, mv.z) : ([0, 0] as [number, number])));
+      const shifts = stackLabels(
+        order.map(({ mk, mv }, i) => {
+          const p = m.project([mv.lon, mv.lat]);
+          const el = mk.getElement();
+          return { x: p.x + base[i]![0], y: p.y + base[i]![1], w: el.offsetWidth, h: el.offsetHeight };
+        }),
+      );
+      order.forEach(({ mk }, i) => mk.setOffset([base[i]![0], base[i]![1] - shifts[i]!]));
     };
     lift();
     m.on("move", lift);
