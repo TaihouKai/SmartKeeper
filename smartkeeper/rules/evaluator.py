@@ -335,7 +335,8 @@ class EntityContext:
         if name in self.extra:
             return self.extra[name]
         if name in self._derived:
-            return self.derived(name).value
+            dv = self.derived(name)
+            return dv.text if dv.text is not None else dv.value
         fd = self._fields.get(name)
         if name not in self.sheet.fields and fd is not None and fd.cls == "player" and fd.initial:
             # 玩家没填、有默认值（initial）的字段
@@ -520,7 +521,25 @@ class EntityContext:
         if d is None:
             raise f.FormulaError("formula.unknown_name", name=name)
 
+        def tags() -> DerivedValue:
+            # 标签集合：公式和每一步加成的结果都是文字（标签用逗号隔开），整理成统一的写法
+            cur = self.eval(d.formula)
+            if not isinstance(cur, str):
+                raise f.FormulaError("formula.tags_result", value=cur)
+            cur = f.tag_text(f.tag_set(cur))
+            sources: list[str] = []
+            for eff, entry, src in self.modifiers_for(name):
+                assert eff.formula is not None
+                nxt = self.eval(eff.formula, entry, overrides={name: cur})
+                if not isinstance(nxt, str):
+                    raise f.FormulaError("formula.tags_result", value=nxt)
+                cur = f.tag_text(f.tag_set(nxt))
+                sources.append(src)
+            return DerivedValue(name=name, base=0, value=0, text=cur, modifiers=tuple(sources))
+
         def compute() -> DerivedValue:
+            if d.kind == "tags":
+                return tags()
             base = self.eval_num(d.formula)
             value = base
             sources: list[str] = []

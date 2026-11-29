@@ -239,6 +239,25 @@ def _change(
     )
 
 
+def _tag_change(call: ast.expr) -> tuple[ast.expr, ast.expr] | None:
+    """<对象>.<名字>.append(x) / .remove(x)：改的是哪个名字，新值的式子。别的写法是 None。"""
+    if not (
+        isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Attribute)
+        and call.func.attr in ("append", "remove")
+        and isinstance(call.func.value, ast.Attribute)
+        and isinstance(call.func.value.value, ast.Name)
+        and len(call.args) == 1
+        and not call.keywords
+    ):
+        return None
+    target = call.func.value
+    fn = "union" if call.func.attr == "append" else "without"
+    return target, ast.Call(
+        func=ast.Name(id=fn, ctx=ast.Load()), args=[target, call.args[0]], keywords=[]
+    )
+
+
 def _minutes(s: ast.With, line: int) -> str:
     """with minutes(N): 的 N。"""
     if len(s.items) != 1 or s.items[0].optional_vars is not None:
@@ -275,6 +294,10 @@ def _body(stmts: list[ast.stmt], src: str, minutes: str | None = None) -> tuple[
             out.append(_change(s.targets[0], "=", s.value, s.lineno, minutes))
         elif isinstance(s, ast.AugAssign) and type(s.op) in _OPS:
             out.append(_change(s.target, _OPS[type(s.op)], s.value, s.lineno, minutes))
+        elif isinstance(s, ast.Expr) and (tags := _tag_change(s.value)) is not None:
+            # 标签集合：self.x.append("a") 是 self.x = union(self.x, "a")，remove 是 without
+            target, value = tags
+            out.append(_change(target, "=", value, s.lineno, minutes))
         elif isinstance(s, ast.Expr) and isinstance(s.value, ast.Call):
             if minutes is not None:
                 # 限时块里只能改数值（到时候恢复）；伤害、召唤这些动作写在外面

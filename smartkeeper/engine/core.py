@@ -6904,10 +6904,10 @@ class Engine:
                 out[eid] = extra
         return out
 
-    def derived_all(self, game_id: str) -> dict[str, dict[str, float]]:
-        """全部实体的推导值（仅供 KP 与控制台）。"""
+    def derived_all(self, game_id: str) -> dict[str, dict[str, float | str]]:
+        """全部实体的推导值（仅供 KP 与控制台）；标签集合类的是文字（“bike, car”）。"""
         pack = self.rulepack(game_id)
-        out: dict[str, dict[str, float]] = {}
+        out: dict[str, dict[str, float | str]] = {}
         state = self._state(game_id)
         for eid, raw in _obj(state.get("entities")).items():
             ent = _obj(raw)
@@ -6917,7 +6917,7 @@ class Engine:
                 )
             except (ValidationFailed, NotFound):
                 continue
-            out[eid] = {d.name: round(d.value, 4) for d in vals}
+            out[eid] = {d.name: d.text if d.text is not None else round(d.value, 4) for d in vals}
         return out
 
     def resolve_place(

@@ -8,6 +8,9 @@
 - 掷骰：3d6、d20、d%（= d100）、2d(str + 1)、1d str，解析前改写成 dice(个数, 面数)；两个名字之间写 dice(level, luck)。
   掷骰是一个整体：2d6 * 5 是 (2d6) * 5。
 - 函数见 FUNCTIONS。
+- 标签集合：["bike", "car"] 是一组标签（例如会驾驶哪些交通工具）；"car" in x 看有没有这个标签（1/0），
+  not in 相反；union(a, b, …) 合起来，without(a, b) 去掉 b 里的。集合存成文字：排序、去重、用“, ”连起来，
+  所以单个文字就是只有一个标签的集合，显示、存进角色卡都和文字一样。
 
 掷骰只在调用方给了 faces（真正产生随机数的函数）时允许；推导值、上下限这类每次都要重算的公式
 没有 faces，遇到掷骰就报 formula.dice_not_allowed。
@@ -45,6 +48,9 @@ FUNCTIONS: dict[str, tuple[int, int | None]] = {
     "has": (1, 1),
     "inside": (1, 1),
     "toggled": (1, 1),
+    # 标签集合：合起来、去掉
+    "union": (1, None),
+    "without": (2, 2),
 }
 # if / and / or / not 是 Python 的关键字（a if c else b、a and b、not a），解析成内部的同名调用
 
@@ -54,6 +60,20 @@ MAX_DICE = 1000
 MAX_SIDES = 100000
 
 type Value = float | str
+
+TAG_SEP = ", "
+
+
+def tag_set(v: Value) -> frozenset[str]:
+    """一个值里的标签：文字按逗号拆开（去掉空白、空的）；数字不是标签，报 formula.text_arg。"""
+    if not isinstance(v, str):
+        raise FormulaError("formula.text_arg", name="in")
+    return frozenset(x.strip() for x in v.split(",") if x.strip())
+
+
+def tag_text(tags: frozenset[str] | set[str]) -> str:
+    """标签集合写成文字：排序、去重、用“, ”连起来（空集合是空文字）。"""
+    return TAG_SEP.join(sorted(tags))
 
 
 class FormulaError(Exception):
@@ -288,6 +308,8 @@ _COMPARE: dict[type, str] = {
     ast.GtE: ">=",
     ast.Eq: "==",
     ast.NotEq: "!=",
+    ast.In: "in",
+    ast.NotIn: "not in",
 }
 _ARITH: dict[type, str] = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.Div: "/"}
 
@@ -313,6 +335,15 @@ def convert(n: ast.expr) -> Node:
             return Num(float(v))
         case ast.Constant(value=str() as s):
             return Str(s)
+        case ast.List(elts=elts) | ast.Tuple(elts=elts):
+            # 标签集合的写法：只能是文字，不能有逗号
+            tags: set[str] = set()
+            for x in elts:
+                if not (isinstance(x, ast.Constant) and isinstance(x.value, str)) or "," in x.value:
+                    raise FormulaError("formula.tag_list", what=ast.unparse(n))
+                if x.value.strip():
+                    tags.add(x.value.strip())
+            return Str(tag_text(tags))
         case ast.Name() | ast.Attribute():
             name = dotted(n)
             if name is None:
@@ -478,7 +509,20 @@ def is_die_name(name: str) -> bool:
     return _DIE_NAME.fullmatch(name) is not None
 
 
-_PREC = {"+": 6, "-": 6, "*": 7, "/": 7, "<": 5, "<=": 5, ">": 5, ">=": 5, "==": 5, "!=": 5}
+_PREC = {
+    "+": 6,
+    "-": 6,
+    "*": 7,
+    "/": 7,
+    "<": 5,
+    "<=": 5,
+    ">": 5,
+    ">=": 5,
+    "==": 5,
+    "!=": 5,
+    "in": 5,
+    "not in": 5,
+}
 
 
 def to_text(node: Node, values: dict[str, Value] | None = None) -> str:
@@ -626,6 +670,13 @@ class _Eval:
                 raise FormulaError("formula.text_arg", name=fn)
             # 状态由调用方按名字解析：has:<状态名>（inside 是 in:<条目名> 这个状态）
             return self.resolve(f"has:{'in:' if fn == 'inside' else ''}{tag}")
+        if fn == "union":
+            out: set[str] = set()
+            for a in args:
+                out |= tag_set(self.run(a))
+            return tag_text(out)
+        if fn == "without":
+            return tag_text(tag_set(self.run(args[0])) - tag_set(self.run(args[1])))
         if fn == "if":
             return self.run(args[1]) if truthy(self.run(args[0])) else self.run(args[2])
         if fn == "and":
@@ -698,6 +749,10 @@ def _same(x: Value, y: Value) -> bool:
 
 
 def _binary(op: str, x: Value, y: Value) -> Value:
+    if op in ("in", "not in"):
+        # 左边的标签都在右边的集合里（左边通常是一个标签）
+        inside = tag_set(x) <= tag_set(y)
+        return 1.0 if inside == (op == "in") else 0.0
     if op in ("==", "!="):
         eq = x == y
         return 1.0 if (eq if op == "==" else not eq) else 0.0

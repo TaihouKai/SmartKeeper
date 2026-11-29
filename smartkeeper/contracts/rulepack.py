@@ -159,6 +159,8 @@ class DerivedDef(Frozen):
     formula: str
     unit: str | None = None
     hidden: bool = False
+    # number：数值（默认）；tags：标签集合（例如会驾驶哪些交通工具），公式写 ["bike", "car"]，加成里 .append("x")
+    kind: Literal["number", "tags"] = "number"
 
 
 # 情报、暴露条件里写的这个名字指卡上的名字（不是字段）

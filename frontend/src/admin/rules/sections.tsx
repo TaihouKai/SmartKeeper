@@ -196,6 +196,12 @@ export function DerivedSection({ tpl, onChange, validate, base }: { tpl: Templat
                 <FormulaInput value={d.formula} validate={v} placeholder={required ? t(`rules.ph.formula_${d.name}`) : t("rules.ph.formula")} onChange={(x) => ded.update(i, { ...d, formula: x })} onExpand={() => wb.open(`${base}.derived[${i}].formula`)} />
                 <input className="sk-small" value={d.unit ?? ""} placeholder={required ? t(`rules.ph.unit_${d.name}`) : ""} onChange={(e) => ded.update(i, { ...d, unit: e.target.value || null })} />
                 <span className="sk-side-actions">
+                  {!required && (
+                    <select className="sk-small" value={d.kind ?? "number"} title={t("rules.d.kind_hint")} onChange={(e) => ded.update(i, { ...d, kind: e.target.value as "number" | "tags" })}>
+                      <option value="number">{t("rules.d.kind_number")}</option>
+                      <option value="tags">{t("rules.d.kind_tags")}</option>
+                    </select>
+                  )}
                   <Mover index={i} count={derived.length} onMove={ded.move} />
                   {required ? <span className="sk-badge-req">{t("rules.required_badge")}</span> : <button className="sk-link" onClick={() => ded.remove(i)}>{t("common.remove")}</button>}
                 </span>
@@ -204,7 +210,7 @@ export function DerivedSection({ tpl, onChange, validate, base }: { tpl: Templat
             </div>
           );
         })}
-        <button onClick={() => ded.add({ name: "", label: "", formula: "", hidden: false })}>{t("rules.add_derived")}</button>
+        <button onClick={() => ded.add({ name: "", label: "", formula: "", hidden: false, kind: "number" })}>{t("rules.add_derived")}</button>
       </div>
       <BudgetsPanel tpl={tpl} onChange={onChange} validate={v} base={base} />
     </>

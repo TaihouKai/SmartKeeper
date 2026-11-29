@@ -178,6 +178,17 @@ class Space:
             peers_of(self.state, entity_id),
         )
 
+    def derived_tags(self, entity_id: str, name: str) -> frozenset[str]:
+        """标签集合类的推导值（例如 can_drive：会驾驶哪些交通工具）。"""
+        ent = _obj(self.entities.get(entity_id))
+        return self.rules.derived_tags(
+            self.pack,
+            str(ent.get("template", "")),
+            ent.get("sheet"),
+            name,
+            peers_of(self.state, entity_id),
+        )
+
     def sees(self, entity_id: str) -> list[str]:
         """视觉通道：视觉半径（乘对方的匿踪系数）内、有视线（同一栋楼里要同一层）、对方没有隐形。隐匿不影响视觉。"""
         hit = self._sees.get(entity_id)

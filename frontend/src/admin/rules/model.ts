@@ -72,6 +72,7 @@ export function blankTemplate(name: string, t: T): Template {
       label: defaultLabel(t, n),
       formula: DEFAULT_FORMULA[n] ?? "",
       unit: DEFAULT_UNIT[n] ?? null,
+      kind: "number" as const,
       hidden: false,
     })),
   };

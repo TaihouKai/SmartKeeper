@@ -54,8 +54,7 @@ def test_evaluate(text: str, expected: float) -> None:
         ("x.y(1)", "formula.unknown_function"),
         ("x[0]", "formula.unsupported"),
         ("lambda: 1", "formula.unsupported"),
-        ("[1, 2]", "formula.unsupported"),
-        ("x in y", "formula.unsupported"),
+        ("[1, 2]", "formula.tag_list"),  # 列表只能是标签（文字）
         ("f'{x}'", "formula.unsupported"),
         ("(1).real", "formula.unsupported"),
         ("min(*x)", "formula.unknown_function"),

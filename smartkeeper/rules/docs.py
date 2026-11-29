@@ -76,6 +76,8 @@ _FUNCTIONS: dict[str, str] = {
     "has": 'has("status")',
     "inside": 'inside("entry")',
     "toggled": 'toggled("group")',
+    "union": "union(a, b, …)",
+    "without": "without(a, b)",
 }
 
 # 形状和设置物的构造。形状的参数来自 skillconfig.SHAPES，设置物的来自 PLACEMENT_ARGS
@@ -103,6 +105,7 @@ _BASICS: tuple[tuple[str, str, str], ...] = (
     ("ifexp", '2 if self.job == "mage" else 1', "fh.b.ifexp"),
     ("logic", "1 < x <= 3 and not dead", "fh.b.logic"),
     ("ops", "x % 3    x // 2    x ** 2", "fh.b.ops"),
+    ("tags", '"car" in self.can_drive    self.can_drive.append("helicopter")', "fh.b.tags"),
     ("names", "hp_max", "fh.b.names"),
     ("self", "self.hp", "fh.b.self"),
     ("this", "this.level", "fh.b.this"),

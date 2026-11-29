@@ -294,6 +294,8 @@ class DerivedValue(Frozen):
     base: float
     value: float
     modifiers: tuple[str, ...] = ()  # 修正来源的说明
+    # 标签集合类的推导值（kind = tags）：标签写成文字（“bike, car”）；base、value 是 0
+    text: str | None = None
 
 
 class ExplainLine(Frozen):

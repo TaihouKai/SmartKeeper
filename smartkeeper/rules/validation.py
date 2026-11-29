@@ -993,6 +993,8 @@ def _check_sample(pack: RulePack, i: int) -> list[Problem]:
     for name, expected in sorted(sample.expected.items()):
         try:
             got = ctx.derived(name).value
+            if ctx.derived(name).text is not None:
+                continue  # 标签集合不在例题的预期值里比
         except f.FormulaError as e:
             problems.append(Problem(code=e.code, path=f"{path}.{name}", params=dict(e.params)))
             continue

@@ -349,7 +349,7 @@ function SheetDrawer({ onClose, onUse }: { onClose: () => void; onUse: (s: Skill
                 {s.derived.map((d) => (
                   <tr key={d.name}>
                     <th>{ddef(d.name)?.label || d.name}</th>
-                    <td>{withUnit(d.value, ddef(d.name)?.unit)}</td>
+                    <td>{d.text != null ? d.text || "—" : withUnit(d.value, ddef(d.name)?.unit)}</td>
                   </tr>
                 ))}
               </tbody>

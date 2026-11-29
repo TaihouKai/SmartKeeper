@@ -116,6 +116,11 @@ def field(name: str, label: str, kind: str, cls: str = "player", **kw: Any) -> d
     return out
 
 
+# 交通工具的种类（驾驶能力的标签）。载具目录和“全部种类”都从这里来，只写这一份
+VEHICLE_KINDS = ["bike", "motor", "car", "plane", "helicopter"]
+ALL_VEHICLES = "[" + ", ".join(f'"{k}"' for k in VEHICLE_KINDS) + "]"
+
+
 def derived(name: str, label: str, formula: str, unit: str | None = None) -> dict[str, Any]:
     return {"name": name, "label": label, "formula": formula, "unit": unit, "hidden": False}
 
@@ -636,6 +641,8 @@ MASTER = {
         derived("invisible", "隐形", "1 if optical_camo else 0"),
         derived("fly_altitude", "飞行高度上限", "0", "m"),
         derived("move_speed", "移动速度", "80 + agi * 10", "m/min"),
+        # 普通人都会骑自行车、摩托车，开汽车；会别的（直升机……）在技能的常驻加成里 self.can_drive.append("helicopter")
+        {**derived("can_drive", "会驾驶", '["bike", "motor", "car"]'), "kind": "tags"},
         derived("fly_multiplier", "飞行速度系数", "1"),
         derived("fly_speed", "飞行速度", "fly_multiplier * move_speed", "m/min"),
         derived("hear_multiplier", "听力系数", "1"),
@@ -1206,6 +1213,8 @@ SERVANT = {
         derived("invisible", "隐形", "1 if spirit_form or optical_camo else 0"),
         derived("fly_altitude", "飞行高度上限", "0", "m"),
         derived("move_speed", "移动速度", "(3 + lookup(class_speed, klass)) * agi * 60", "m/min"),
+        # 有骑乘技能的英灵会驾驶一切交通工具（写在这里，不写在骑乘的加成里：改过骑乘加成的卡也算）
+        {**derived("can_drive", "会驾驶", "all_vehicles if servant.ride else []"), "kind": "tags"},
         derived("fly_multiplier", "飞行速度系数", "4"),
         derived("fly_speed", "飞行速度", "fly_multiplier * move_speed", "m/min"),
         derived("hear_multiplier", "听力系数", "3"),
@@ -1575,6 +1584,7 @@ FAMILIAR = {
         derived("invisible", "隐形", "0"),
         derived("fly_altitude", "飞行高度上限", "flight", "m"),
         derived("move_speed", "移动速度", "300", "m/min"),
+        {**derived("can_drive", "会驾驶", "[]"), "kind": "tags"},
         derived("fly_multiplier", "飞行速度系数", "2"),
         derived("fly_speed", "飞行速度", "fly_multiplier * move_speed", "m/min"),
         derived("hear_multiplier", "听力系数", "1"),
@@ -1620,6 +1630,7 @@ SQUAD = {
         derived("invisible", "隐形", "0"),
         derived("fly_altitude", "飞行高度上限", "0", "m"),
         derived("move_speed", "移动速度", "(3 + 6) * rank * 60", "m/min"),
+        {**derived("can_drive", "会驾驶", "[]"), "kind": "tags"},
         derived("fly_multiplier", "飞行速度系数", "4"),
         derived("fly_speed", "飞行速度", "fly_multiplier * move_speed", "m/min"),
         derived("hear_multiplier", "听力系数", "1"),
@@ -1830,7 +1841,7 @@ PACK = {
         {"template": "master", "min": 1, "max": 1},
         {"template": "servant", "min": 1, "max": 1},
     ],
-    "formulas": [],
+    "formulas": [{"name": "all_vehicles", "formula": ALL_VEHICLES, "label": "全部交通工具"}],
     "tables": TABLES,
     # 设置里写了 enable_fly = True 的技能：默认按它的等级查飞行高度表（技能自己写了 fly_altitude 就用技能的）
     "fly_default": "lookup(fly_ceiling, this.level)",

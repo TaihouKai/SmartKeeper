@@ -179,6 +179,17 @@ class Rules(Protocol):
         self, pack: RulePack, template: str, sheet: JsonValue, peers: Peers | None = None
     ) -> list[DerivedValue]: ...
 
+    def derived_tags(
+        self,
+        pack: RulePack,
+        template: str,
+        sheet: JsonValue,
+        name: str,
+        peers: Peers | None = None,
+    ) -> frozenset[str]:
+        """标签集合类的推导值（kind = tags）；没有这个推导值是空集合。"""
+        ...
+
     def derived_value(
         self,
         pack: RulePack,

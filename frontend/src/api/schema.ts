@@ -2279,6 +2279,12 @@ export interface components {
              */
             hidden: boolean;
             /**
+             * Kind
+             * @default number
+             * @enum {string}
+             */
+            kind: "number" | "tags";
+            /**
              * Label
              * @default
              */
@@ -2299,6 +2305,8 @@ export interface components {
             modifiers: string[];
             /** Name */
             name: string;
+            /** Text */
+            text?: string | null;
             /** Value */
             value: number;
         };

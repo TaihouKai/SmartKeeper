@@ -297,7 +297,7 @@ function Stats({ template, preview }: { template: Template; preview: Preview | n
           {shown.map((d) => (
             <div key={d.name}>
               <dt>{labels.get(d.name)}</dt>
-              <dd>{withUnit(d.value, units.get(d.name))}</dd>
+              <dd>{d.text != null ? d.text || "—" : withUnit(d.value, units.get(d.name))}</dd>
             </div>
           ))}
         </dl>

@@ -310,6 +310,8 @@
       "needs_this": "{name} is this entry's own column or parameter: write this.{name}",
       "single_equals": "Use two equals signs to compare: ==",
       "syntax": "Can't read this (check operators, brackets and commas)",
+      "tag_list": "A tag set may only hold text without commas: {what}",
+      "tags_result": "A tag-set value must come out as tags (e.g. [\"bike\", \"car\"]), not a number: {value}",
       "text_arg": "{name} takes text, e.g. {name}(\"camp\")",
       "text_in_arithmetic": "Text '{value}' can't be used in arithmetic",
       "text_result": "The result is text ('{value}'); a number is needed",
@@ -1020,6 +1022,7 @@
       "peer": "<template>.field: a character on your side. Your own template name is you; another template name is the character of that template controlled by the same player. 0 if there is none",
       "self": "self.field: your own value, same as the bare name",
       "sum": "Total of the cost column in your talents group",
+      "tags": "Tag sets: [\"bike\", \"car\"] is a set of tags; \"car\" in x checks membership (1/0), not in the opposite; in bonuses .append(\"x\") adds one and .remove(\"x\") drops one",
       "target": "target.field: the target of a skill (in skill scripts)",
       "template": "The character's template name, to tell kinds of target apart",
       "text": "Text goes in quotes (single or double)",
@@ -1057,7 +1060,9 @@
       "sqrt": "Square root",
       "sum": "Sum of one column over all entries of a group",
       "toggled": "How many toggles are on in this group (toggle uses), e.g. toggled(\"gear\")",
-      "trunc": "Drop the fraction (toward zero)"
+      "trunc": "Drop the fraction (toward zero)",
+      "union": "Joins tag sets, e.g. union(self.can_drive, [\"plane\", \"helicopter\"])",
+      "without": "Removes tags from a set, e.g. without(self.can_drive, \"car\")"
     },
     "functions": "Functions",
     "open": "Formula reference",
@@ -1617,6 +1622,9 @@
     "common_fields": "Common:",
     "d": {
       "formula": "Formula",
+      "kind_hint": "Tag set: formula like [\"bike\", \"car\"]; bonuses add with self.name.append(\"x\"); test with \"x\" in name",
+      "kind_number": "Number",
+      "kind_tags": "Tag set",
       "label": "Label",
       "name": "Name (used in formulas)",
       "unit": "Unit"

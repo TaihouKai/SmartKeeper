@@ -502,6 +502,19 @@ def main() -> int:
     ok(lv("servant", 21, "servant") == 3, "英灵对英灵不受影响")
 
     print(
+        "\n15. 会驾驶的交通工具：普通人会自行车、摩托车、汽车；有骑乘的英灵全都会；没有骑乘的英灵都不会"
+    )
+    drive = lambda tpl, sheet: rules.derived_tags(pack, tpl, sheet, "can_drive")  # noqa: E731
+    ok(drive("master", sheets["master"]) == {"bike", "motor", "car"}, "御主：自行车、摩托车、汽车")
+    ok(
+        drive("servant", sheets["servant"]) == {"bike", "motor", "car", "plane", "helicopter"},
+        "有骑乘的英灵：全部交通工具",
+    )
+    base = cast(dict[str, Any], sheets["servant"])
+    lancer = {**base, "fields": {**base["fields"], "klass": "Lancer"}}
+    ok(drive("servant", lancer) == frozenset(), "没有骑乘的英灵：都不会")
+
+    print(
         "\n结果：",
         "全部通过"
         if not FAILED

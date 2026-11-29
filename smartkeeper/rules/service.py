@@ -396,6 +396,24 @@ class RulesService:
         except f.FormulaError as e:
             raise ValidationFailed(e.code, **e.params) from e
 
+    def derived_tags(
+        self,
+        pack: RulePack,
+        template: str,
+        sheet: JsonValue,
+        name: str,
+        peers: Peers | None = None,
+    ) -> frozenset[str]:
+        """标签集合类的推导值（例如会驾驶哪些交通工具）；模板里没有这个推导值是空集合。"""
+        tpl = self._tpl(pack, template)
+        if not any(d.name == name and d.kind == "tags" for d in tpl.derived):
+            return frozenset()
+        ctx = EntityContext(pack, tpl, Sheet.model_validate(sheet), peers=peers or {})
+        try:
+            return f.tag_set(ctx.derived(name).text or "")
+        except f.FormulaError as e:
+            raise ValidationFailed(e.code, **e.params) from e
+
     def describe(
         self,
         pack: RulePack,

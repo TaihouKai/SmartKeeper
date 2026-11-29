@@ -310,6 +310,8 @@
       "needs_this": "{name} 是这一条自己的列或参数，要写成 this.{name}",
       "single_equals": "比较相等要写两个等号：==",
       "syntax": "写法不对，看不懂（检查运算符、括号和逗号）",
+      "tag_list": "标签集合只能写文字，而且不能带逗号：{what}",
+      "tags_result": "标签集合类的推导值，公式要得出一组标签（例如 [\"bike\", \"car\"]），不是数字：{value}",
       "text_arg": "{name} 的参数要是文字，例如 {name}(\"营地\")",
       "text_in_arithmetic": "文字“{value}”不能参与计算",
       "text_result": "结果是文字“{value}”，这里需要数字",
@@ -1020,6 +1022,7 @@
       "peer": "<模板ID>.字段：自己这边的角色。写自己的模板名就是自己；写别的模板名，是同一个玩家控制的那个角色（例如主角卡上写同伴的模板名）。没有这种角色时按 0 算",
       "self": "self.字段：自己的，和直接写名字一样",
       "sum": "自己 talents 分组里 cost 列的总和",
+      "tags": "标签集合：[\"bike\", \"car\"] 是一组标签；\"car\" in x 看有没有（1/0），not in 相反；常驻加成里 .append(\"x\") 加一个、.remove(\"x\") 去掉一个",
       "target": "target.字段：技能作用的对象（技能脚本里用）",
       "template": "角色的模板名，可以按对象的种类区分",
       "text": "文字加引号（单双都行）",
@@ -1057,7 +1060,9 @@
       "sqrt": "平方根",
       "sum": "一个分组里所有条目某一列的和",
       "toggled": "这个分组里开着的开关有几个（开关类用途），例如 toggled(\"装备\")",
-      "trunc": "去掉小数部分（向零取整）"
+      "trunc": "去掉小数部分（向零取整）",
+      "union": "标签集合合起来，例如 union(self.can_drive, [\"plane\", \"helicopter\"])",
+      "without": "从标签集合里去掉一些，例如 without(self.can_drive, \"car\")"
     },
     "functions": "函数",
     "open": "公式速查",
@@ -1617,6 +1622,9 @@
     "common_fields": "常用：",
     "d": {
       "formula": "公式",
+      "kind_hint": "标签集合：公式写 [\"bike\", \"car\"]，常驻加成里 self.名字.append(\"x\") 加一个，公式里 \"x\" in 名字 判断有没有",
+      "kind_number": "数值",
+      "kind_tags": "标签集合",
       "label": "显示名",
       "name": "名字（公式里用的英文名）",
       "unit": "单位"

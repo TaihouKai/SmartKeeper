@@ -28,6 +28,8 @@ from smartkeeper.lang.formula import (
     parse,
     substitute,
     tables,
+    tag_set,
+    tag_text,
     to_text,
     truthy,
 )
@@ -85,6 +87,8 @@ __all__ = [
     "statements",
     "substitute",
     "tables",
+    "tag_set",
+    "tag_text",
     "to_text",
     "truthy",
 ]

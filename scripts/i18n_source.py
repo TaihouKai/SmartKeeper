@@ -2015,6 +2015,12 @@ T: dict[str, tuple[str, str]] = {
     "rules.d.label": ("显示名", "Label"),
     "rules.d.formula": ("公式", "Formula"),
     "rules.d.unit": ("单位", "Unit"),
+    "rules.d.kind_number": ("数值", "Number"),
+    "rules.d.kind_tags": ("标签集合", "Tag set"),
+    "rules.d.kind_hint": (
+        '标签集合：公式写 ["bike", "car"]，常驻加成里 self.名字.append("x") 加一个，公式里 "x" in 名字 判断有没有',
+        'Tag set: formula like ["bike", "car"]; bonuses add with self.name.append("x"); test with "x" in name',
+    ),
     "rules.help.sight_radius": (
         "视觉半径：这个角色用眼睛能看到多远（米）以内的人（要有视线；同一栋楼里要同一层）。必须填公式，例如 50 + per，或者固定值 200；0 是看不见。",
         "How far (in metres) this character can see others (line of sight needed; same floor inside a building). Required, e.g. 50 + per, or 200; 0 means blind.",
@@ -2864,6 +2870,14 @@ T: dict[str, tuple[str, str]] = {
         "{entry} 要在建筑里才能放（整栋建筑做成设置物）",
         "{entry} must be set up inside a building (the whole building becomes the placement)",
     ),
+    "codes.formula.tags_result": (
+        '标签集合类的推导值，公式要得出一组标签（例如 ["bike", "car"]），不是数字：{value}',
+        'A tag-set value must come out as tags (e.g. ["bike", "car"]), not a number: {value}',
+    ),
+    "codes.formula.tag_list": (
+        "标签集合只能写文字，而且不能带逗号：{what}",
+        "A tag set may only hold text without commas: {what}",
+    ),
     "codes.formula.text_arg": (
         '{name} 的参数要是文字，例如 {name}("营地")',
         '{name} takes text, e.g. {name}("camp")',
@@ -3051,6 +3065,10 @@ T: dict[str, tuple[str, str]] = {
         "Dice work in a check's dice and in the keeper's ad-hoc checks and free rolls. Derived values, limits, initial values, targets and result conditions are recomputed every time, so they can't roll.",
     ),
     "fh.b.arith": ("加减乘除，括号改变先后", "Arithmetic; brackets change the order"),
+    "fh.b.tags": (
+        '标签集合：["bike", "car"] 是一组标签；"car" in x 看有没有（1/0），not in 相反；常驻加成里 .append("x") 加一个、.remove("x") 去掉一个',
+        'Tag sets: ["bike", "car"] is a set of tags; "car" in x checks membership (1/0), not in the opposite; in bonuses .append("x") adds one and .remove("x") drops one',
+    ),
     "fh.b.compare": (
         "比较：< <= > >= == !=，成立得 1，不成立得 0",
         "Comparison (< <= > >= == !=): 1 if true, 0 if false",
@@ -3461,6 +3479,14 @@ T: dict[str, tuple[str, str]] = {
     "fh.fn.inside": (
         '是不是站在自己用这个条目放下的设置物里（圆形范围或整栋建筑），例如 inside("营地")',
         'Whether you stand inside a placement you set with this entry (a circle or a whole building), e.g. inside("camp")',
+    ),
+    "fh.fn.union": (
+        '标签集合合起来，例如 union(self.can_drive, ["plane", "helicopter"])',
+        'Joins tag sets, e.g. union(self.can_drive, ["plane", "helicopter"])',
+    ),
+    "fh.fn.without": (
+        '从标签集合里去掉一些，例如 without(self.can_drive, "car")',
+        'Removes tags from a set, e.g. without(self.can_drive, "car")',
     ),
     "fh.fn.toggled": (
         '这个分组里开着的开关有几个（开关类用途），例如 toggled("装备")',
