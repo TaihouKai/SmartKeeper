@@ -27,19 +27,23 @@ type Picked = {
 const FLOOR_M = 3; // 一层按 3 米算（和地图的高度说明一致）
 
 /** 点选卡片：这是哪里、走过去要多久；可以设为目的地（建筑可以选地面、楼顶或第几层），有名字的可以在行动里提到它。 */
-function PickCard({ picked, onDestination, onVia, onMention, onClose }: { picked: Picked; onDestination: (label: string, z: number, altitude?: number) => void; onVia: (label: string, z: number) => void; onMention: () => void; onClose: () => void }) {
+function PickCard({ picked, ceiling, onDestination, onVia, onMention, onClose }: { picked: Picked; ceiling: number; onDestination: (label: string, z: number, altitude?: number) => void; onVia: (label: string, z: number) => void; onMention: () => void; onClose: () => void }) {
   const { t } = useI18n();
   const f = picked.feature;
   const height = f && f.kind === "building" ? Math.max(0, f.height) : 0;
+  // 选中的角色会飞：楼外的地方可以选“停在空中，离地多少米”
+  const [air, setAir] = useState(false);
+  const [airZ, setAirZ] = useState(Math.min(50, Math.floor(ceiling)));
   const floors = Math.max(1, Math.floor(height / FLOOR_M));
   const z0 = picked.z ?? 0;
   const [where, setWhere] = useState<"ground" | "floor" | "roof">(height > 0 && z0 > 0 ? (Math.abs(z0 - height) < 0.5 ? "roof" : "floor") : "ground");
   const [floor, setFloor] = useState(Math.floor(z0 / FLOOR_M) + 1);
-  const z = where === "roof" ? height : where === "floor" ? Math.min(height, (Math.min(Math.max(floor, 1), floors) - 1) * FLOOR_M) : 0;
+  const inAir = air && ceiling > 0 && height === 0;
+  const z = inAir ? Math.max(1, Math.min(airZ, ceiling)) : where === "roof" ? height : where === "floor" ? Math.min(height, (Math.min(Math.max(floor, 1), floors) - 1) * FLOOR_M) : 0;
   const place = picked.title || f?.name || (f ? t(`map.kind.${f.kind}`) : t("kp.a_point"));
   const h = heightCode(z, height ? { height } : null);
   const heightText = t(h.key, Object.fromEntries(Object.entries(h.params).map(([k, v]) => [k, String(v)])));
-  const label = where === "ground" ? place : `${place} · ${heightText}`;
+  const label = inAir ? `${place} · ${t("map.height.air", { m: String(Math.round(z)) })}` : where === "ground" ? place : `${place} · ${heightText}`;
   // 会飞的角色：可以填飞行高度（米，相对地面）；不填是自动（能直线越过沿途楼房的最低高度）
   const canFly = picked.list.some((x) => x.fly);
   const [altitude, setAltitude] = useState("");
@@ -62,6 +66,17 @@ function PickCard({ picked, onDestination, onVia, onMention, onClose }: { picked
           </label>
           <label className="sk-inline">
             <input type="radio" checked={where === "roof"} onChange={() => setWhere("roof")} /> {t("map.height.roof")}
+          </label>
+        </div>
+      )}
+      {ceiling > 0 && height === 0 && (
+        <div className="pl-pick-height">
+          <label className="sk-inline">
+            <input type="radio" checked={!air} onChange={() => setAir(false)} /> {t("map.height.ground")}
+          </label>
+          <label className="sk-inline">
+            <input type="radio" checked={air} onChange={() => setAir(true)} /> {t("map.air")}{" "}
+            <input type="number" min={1} max={Math.floor(ceiling)} value={airZ} onFocus={() => setAir(true)} onChange={(e) => setAirZ(Number(e.target.value) || 1)} /> {t("map.air_unit", { max: String(Math.floor(ceiling)) })}
           </label>
         </div>
       )}
@@ -427,7 +442,10 @@ export function PlayPage() {
     return [...out.values()];
   }, [scene.data, t]);
   // 本回合行动：自己的角色、能用的技能和动作；行动列表（地图上设目的地、角色卡上点“使用”也往里加）
-  const own = useMemo(() => (scene.data?.entities ?? []).map((e) => ({ ref: e.ref, name: e.name })), [scene.data]);
+  const own = useMemo(
+    () => (scene.data?.entities ?? []).map((e) => ({ ref: e.ref, name: e.name, pos: e.pos ? { x: e.pos.x, y: e.pos.y, z: e.pos.z } : null, inside: e.inside, fly: e.fly_ceiling ?? 0 })),
+    [scene.data],
+  );
   const skillList = useMemo<Skill[]>(() => {
     const names = new Map(own.map((o) => [o.ref, o.name]));
     return (skills.data ?? []).map((s) => ({ ...s, owner: names.get(s.entity_id) ?? "?" }));
@@ -652,7 +670,7 @@ export function PlayPage() {
             ) : (
               <p className="sk-hint">{t("common.loading")}</p>
             )}
-            {picked && <PickCard key={`${picked.lon},${picked.lat}`} picked={picked} onDestination={useDestination} onVia={useVia} onMention={mentionPicked} onClose={() => setPicked(null)} />}
+            {picked && <PickCard key={`${picked.lon},${picked.lat}`} picked={picked} ceiling={own.find((o) => o.ref === planState.actor)?.fly ?? 0} onDestination={useDestination} onVia={useVia} onMention={mentionPicked} onClose={() => setPicked(null)} />}
           </div>
           {scene.data && (
             <ScenePanel

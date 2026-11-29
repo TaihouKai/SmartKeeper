@@ -145,6 +145,8 @@ class SpotIn(BaseModel):
     feature: str | None = None
     z: float | None = None
     point: Point | None = None
+    # 降落：落到 point 正下方的地面或楼顶（point 的高度不用）
+    land: bool | None = None
 
 
 class TargetIn(BaseModel):
@@ -693,6 +695,8 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
             return Location(pos=named.pos, inside=named.inside)
         if x.feature is not None:
             return e.feature_location(g, x.feature, x.z)
+        if x.point is not None and x.land:
+            return e.ground_below(g, x.point.x, x.point.y)
         if x.point is not None:
             return Location(pos=x.point)
         raise HTTPException(status_code=422, detail={"code": "compose.no_destination"})

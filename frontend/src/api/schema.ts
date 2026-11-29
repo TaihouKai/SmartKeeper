@@ -3588,6 +3588,11 @@ export interface components {
         };
         /** OwnOut */
         OwnOut: {
+            /**
+             * Fly Ceiling
+             * @default 0
+             */
+            fly_ceiling: number;
             /** Inside */
             inside: string | null;
             /** Name */
@@ -4765,6 +4770,8 @@ export interface components {
         SpotIn: {
             /** Feature */
             feature?: string | null;
+            /** Land */
+            land?: boolean | null;
             /** Place */
             place?: string | null;
             point?: components["schemas"]["Point"] | null;

@@ -487,6 +487,11 @@
       "unknown_preset": "That entry isn't in the rulebook",
       "uses_not_allowed": "This group is not for items; entries have no uses"
     },
+    "space": {
+      "above_ceiling": "Too high: this character flies at most {ceiling} m up",
+      "air_in_building": "That spot is inside a building; pick the roof or open air",
+      "needs_flight": "This character can't fly, so it can't stay in the air"
+    },
     "talk": {
       "busy": "You're busy and can't start a conversation",
       "not_active": "The conversation is over",
@@ -1336,11 +1341,14 @@
     "search": "Search titles, keywords or text"
   },
   "map": {
+    "air": "Hover in the air,",
+    "air_unit": "m up (max {max})",
     "aria": "Map",
     "building_size": "about {m} m tall, about {n} floors",
     "floor_unit": "floor",
     "height": {
       "above": "{m} m above ground",
+      "air": "in the air, {m} m up",
       "below": "{m} m below ground",
       "floor": "Floor {floor}",
       "ground": "Ground level",
@@ -1469,7 +1477,11 @@
     "add": "Add",
     "conflict": "The KP rejected it: {why}",
     "empty": "Pick a character below and tap actions, skills or switches; tap a spot on the map and “Use as destination” to move. You can also just write and let the KP read it.",
+    "fly": "Flight",
+    "fly_to": "Rise to",
+    "hover": "Rise to {m} m and hover",
     "instant": "A quick thing that only involves you and nobody can notice right now: you get the result as soon as you confirm, without waiting for the round.",
+    "land": "Land",
     "move": "{who} → {where}",
     "move_hint": "Move: tap a spot on the map, then “Use as destination” (for the selected character)",
     "move_via": "{who} → via {via} → {where}",
@@ -1481,6 +1493,7 @@
     "seen_wait": "Someone can see you, so this switch takes effect when the round resolves; it was added to your actions.",
     "send": "Check time & submit",
     "switches": "Switches",
+    "take_off": "Take off",
     "target": "Target",
     "text_placeholder": "Extra notes (optional): lines, how you do it, things the buttons don't cover… the KP reads them with the actions above",
     "together": "{who} (with {with})",

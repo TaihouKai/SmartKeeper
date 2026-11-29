@@ -279,6 +279,7 @@ class OwnEntity(Frozen):
     # 此刻的感知半径（米）：视觉、气息；这个通道关着（因子 <= 0）是 0。地图上画感知范围用
     sight_radius: float = 0
     presence_radius: float = 0
+    fly_ceiling: float = 0  # 此刻能飞到离地多高（米）；不能飞是 0。界面上显示“升空 / 降落”用
 
 
 class Scene(Frozen):

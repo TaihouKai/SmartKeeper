@@ -50,6 +50,7 @@ class DestinationOut(_Out):
     feature: str | None = None
     z: float | None = None
     point: Point | None = None
+    land: bool = False  # 降落：落到 point 正下方的地面或楼顶
 
 
 class ItemOut(_Out):

@@ -310,6 +310,30 @@ test("three players create characters and play two rounds without the console", 
     await expect(a.locator(".pl-plan-item")).toHaveCount(0);
     await a.locator(".pl-mp-snap input").uncheck();
   }
+  // 飞上天：给玩家 1 的角色加一条会飞的技能；行动面板出现“升空”，点了行动列表里多一条原地升空，路线问得到
+  {
+    const req = (await admin(browser)).request;
+    const state = await (await req.get(`${SERVER}/api/admin/games/${gameId}/state`)).json();
+    const detail = await (await req.get(`${SERVER}/api/admin/games/${gameId}`)).json();
+    const p1 = (detail.players as { id: string; display_name: string }[]).find((p) => p.display_name === "Player1")!;
+    const eid = (state.controls[p1.id] as string[])[0]!;
+    const skills = (state.entities[eid].sheet.groups.skills ?? []) as unknown[];
+    const wings = { name: "wings", description: "", fields: { level: 1 }, config: 'target = "self"\nenable_fly = True\nfly_altitude = 120' };
+    const r = await req.patch(`${SERVER}/api/admin/games/${gameId}/state`, { data: { ops: [{ op: "add", path: `/entities/${eid}/sheet/groups/skills`, value: [...skills, wings] }], note: "e2e" } });
+    expect(r.ok(), await r.text()).toBeTruthy();
+    await a.reload();
+    const fly = a.locator(".pl-fly");
+    await expect(fly).toBeVisible({ timeout: 15_000 });
+    await expect(fly.getByRole("button", { name: "Land" })).toHaveCount(0); // 还在地上
+    if (SHOTS) await a.locator(".pl-bar").screenshot({ path: `${SHOTS}/play-fly-row.png` });
+    const route = a.waitForResponse((x) => x.url().endsWith("/api/route") && x.ok());
+    await fly.getByRole("button", { name: "Take off" }).click();
+    await expect(a.locator(".pl-plan-item").first()).toContainText("Rise to 50 m and hover");
+    const body = (await (await route).json()) as { seconds: number; fly: boolean };
+    expect(body.fly).toBeTruthy();
+    await a.locator(".pl-plan-item").first().getByRole("button", { name: "Remove" }).click();
+    await expect(a.locator(".pl-plan-item")).toHaveCount(0);
+  }
   // 结盟：玩家 1 和玩家 2 站到一起（远离 NPC），1 提议，2 同意，双方都显示盟友
   await placePlayers(browser, gameId, { Player1: [20, -34], Player2: [22, -34], Player3: [-90, -90] });
   for (const p of [pages[0]!, pages[1]!]) {

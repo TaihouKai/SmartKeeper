@@ -348,7 +348,9 @@ class KP:
                 dest: Location | None = None
                 if it.destination is not None:
                     d = it.destination
-                    if d.point is not None:
+                    if d.point is not None and d.land:
+                        dest = self.engine.ground_below(game_id, d.point.x, d.point.y)
+                    elif d.point is not None:
                         dest = Location(pos=d.point)
                     elif d.feature is not None:
                         try:

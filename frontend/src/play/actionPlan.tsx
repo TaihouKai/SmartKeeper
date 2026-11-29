@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import type { Schemas } from "../api/client";
 
-/** 自己的一个角色。 */
-export type OwnChar = { ref: string; name: string };
+/** 自己的一个角色：此刻的位置（米）、所在的楼、能飞到离地多高（不能飞是 0）。 */
+export type OwnChar = { ref: string; name: string; pos?: { x: number; y: number; z: number } | null; inside?: string | null; fly?: number };
 
 /** 自己角色能用的一个技能或动作（行动栏里的一格）。 */
 export type Skill = Schemas["SkillView"] & { owner: string };

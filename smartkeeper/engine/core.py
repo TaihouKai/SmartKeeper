@@ -165,6 +165,8 @@ from smartkeeper.engine.timeline import (
 from smartkeeper.engine.untokened import Looks, untokened
 
 MAX_TEXT = 4000
+# 离地多高算在空中（米）：楼外、比这高的位置要会飞才能停
+AIR_TOL = 0.5
 
 
 def _now() -> str:
@@ -1436,6 +1438,9 @@ class Engine:
                         )
                 if item.destination is not None:
                     problems += self._check_location(m, item.actor, item.destination, f"items[{i}]")
+                    problems += self._check_air(
+                        self._space(g.id), item.actor, item.destination, f"items[{i}]"
+                    )
             for i, item in enumerate(intent.items):
                 if item.actor not in mine:
                     problems.append(
@@ -1501,6 +1506,9 @@ class Engine:
                     raise ValidationFailed("compose.not_yours", entity=who)
             if a.destination is not None:
                 problems = self._check_location(m, a.actor, a.destination, f"actions[{i}]")
+                space = self._space(game_id)
+                for who in dict.fromkeys((a.actor, *a.companions)):
+                    problems += self._check_air(space, who, a.destination, f"actions[{i}]")
                 for k, v in enumerate(a.via):
                     problems += self._check_location(m, a.actor, v, f"actions[{i}].via[{k}]")
                 if problems:
@@ -4842,6 +4850,48 @@ class Engine:
                 out.append(Problem(code="space.not_inside", path=path, params={"id": loc.inside}))
         return out
 
+    def _check_air(self, space: Space, eid: str, loc: Location, path: str) -> list[Problem]:
+        """楼外、离地的目的地（停在空中）：要会飞，不能高过飞行高度上限，不能落在楼体里面。"""
+        if loc.inside is not None or loc.pos.z <= AIR_TOL:
+            return []
+        if self._spatial.building_at(space.map, space.changes, loc.pos) is not None:
+            return [Problem(code="space.air_in_building", path=path, params={"entity": eid})]
+        ceiling = fly_ceiling(space, eid)
+        if ceiling <= 0:
+            return [Problem(code="space.needs_flight", path=path, params={"entity": eid})]
+        if loc.pos.z > ceiling + 1e-6:
+            return [
+                Problem(
+                    code="space.above_ceiling",
+                    path=path,
+                    params={"entity": eid, "ceiling": round(ceiling, 1)},
+                )
+            ]
+        return []
+
+    def ground_below(self, game_id: str, x: float, y: float) -> Location:
+        """(x, y) 正下方落脚的地方：有楼是楼顶（被毁的按剩下的高度，整栋没了不算），没有是地面。降落用。"""
+        space = self._space(game_id)
+        m = space.map
+        cut: dict[str, float | None] = {}
+        for c in space.changes:
+            if c.status == "destroyed":
+                # 被毁了几次取最低的；整栋没了（above_z 是 None）就一直没了
+                prev = cut.get(c.feature, math.inf)
+                cut[c.feature] = None if c.above_z is None or prev is None else min(prev, c.above_z)
+        best: tuple[float, str] | None = None
+        here = Point(x=x, y=y, z=0)
+        for fid in self._spatial.locate(m, point=here):
+            f = m.feature(fid)
+            if f is None or f.kind != "building" or not self._spatial.inside_feature(m, fid, here):
+                continue
+            top = cut.get(fid, f.height)
+            if top is not None and (best is None or top > best[0]):
+                best = (top, fid)
+        if best is None:
+            return Location(pos=here)
+        return Location(pos=Point(x=x, y=y, z=best[0]), inside=best[1])
+
     def _check_move_distance(
         self, space: Space, eid: str, to: Point, ability: str | None, seconds: int, path: str
     ) -> list[Problem]:
@@ -6429,6 +6479,7 @@ class Engine:
                     placements=seen_places,
                     sight_radius=max(0.0, me.sight_radius) if me else 0.0,
                     presence_radius=max(0.0, me.presence_radius) if me else 0.0,
+                    fly_ceiling=fly_ceiling(space, e),
                 )
             )
         changes = tuple(

@@ -354,6 +354,7 @@ class OwnOut(BaseModel):
     # 此刻的感知半径（米）：视觉、气息；没有这个通道是 0
     sight_radius: float = 0
     presence_radius: float = 0
+    fly_ceiling: float = 0  # 能飞到离地多高（米）；不能飞是 0
 
 
 class SeenOut(BaseModel):
@@ -403,6 +404,7 @@ def scene(engine: Engine, game_id: str, player_id: str) -> SceneOut:
                 inside=e.inside,
                 sight_radius=e.sight_radius,
                 presence_radius=e.presence_radius,
+                fly_ceiling=e.fly_ceiling,
                 presence=[
                     PresenceOut(
                         ref=p.ref,

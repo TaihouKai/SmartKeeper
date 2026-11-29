@@ -13,6 +13,35 @@ export type Target = { ref: string; label: string };
  * 点出来的行动不经过 KP；只有写了补充说明才交给 KP 和点好的一起解析（矛盾时 KP 驳回）。
  * 不耗时、只对自己、没人看见的开关当场生效。
  */
+/** 会飞的角色：原地升空（停在离地多少米）、降落到正下方的地面或楼顶。 */
+function FlyRow({ collecting }: { collecting: boolean }) {
+  const { t } = useI18n();
+  const { own, actor, add } = useActionPlan();
+  const me = own.find((o) => o.ref === actor);
+  const ceiling = Math.floor(me?.fly ?? 0);
+  const [height, setHeight] = useState(Math.min(50, ceiling));
+  if (!me?.pos || ceiling <= 0) return null;
+  const pos = me.pos;
+  const airborne = !me.inside && pos.z > 0.5;
+  const up = Math.max(1, Math.min(height, ceiling));
+  return (
+    <div className="pl-bar-row pl-fly">
+      <span className="pl-bar-group">{t("plan.fly")}</span>
+      <label className="sk-inline">
+        {t("plan.fly_to")} <input type="number" min={1} max={ceiling} value={height} onChange={(e) => setHeight(Number(e.target.value) || 1)} /> {t("map.air_unit", { max: String(ceiling) })}
+      </label>
+      <button type="button" className="pl-skill" disabled={!collecting} onClick={() => add({ actor, to: { to: { point: { x: pos.x, y: pos.y, z: up } }, label: t("plan.hover", { m: String(up) }) }, companions: [], params: {} })}>
+        {t("plan.take_off")}
+      </button>
+      {airborne && (
+        <button type="button" className="pl-skill" disabled={!collecting} onClick={() => add({ actor, to: { to: { point: { x: pos.x, y: pos.y, z: 0 }, land: true }, label: t("plan.land") }, companions: [], params: {} })}>
+          {t("plan.land")}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function ActionPanel({
   collecting,
   targets,
@@ -184,6 +213,7 @@ export function ActionPanel({
         <div className="pl-bar-row">
           <span className="sk-hint pl-bar-move">{t("plan.move_hint")}</span>
         </div>
+        <FlyRow key={actor} collecting={collecting} />
         {groups.map((g) => (
           <div key={g} className="pl-bar-row">
             <span className="pl-bar-group">{g}</span>

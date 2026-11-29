@@ -487,6 +487,11 @@
       "unknown_preset": "改的是规则书里没有的条目",
       "uses_not_allowed": "这个分组不是物品类，条目不能有用途"
     },
+    "space": {
+      "above_ceiling": "太高了：这个角色最多飞到离地 {ceiling} 米",
+      "air_in_building": "那个高度在楼里面，停不了：选楼顶或者楼外的空中",
+      "needs_flight": "这个角色不会飞，到不了空中"
+    },
     "talk": {
       "busy": "你的行动还在进行，不能发起对话",
       "not_active": "对话已经结束了",
@@ -1336,11 +1341,14 @@
     "search": "搜标题、关键词或正文"
   },
   "map": {
+    "air": "停在空中，离地",
+    "air_unit": "米（最高 {max}）",
     "aria": "地图",
     "building_size": "高约 {m} 米，约 {n} 层",
     "floor_unit": "层",
     "height": {
       "above": "上空 {m} 米",
+      "air": "空中离地 {m} 米",
       "below": "地下 {m} 米",
       "floor": "{floor} 层",
       "ground": "地面",
@@ -1469,7 +1477,11 @@
     "add": "加入行动",
     "conflict": "KP 驳回：{why}",
     "empty": "在下面选角色，点动作、技能或开关；在地图上点一个地方、“设为目的地”就是移动。也可以只在框里写字交给 KP。",
+    "fly": "飞行",
+    "fly_to": "升到离地",
+    "hover": "原地升空到离地 {m} 米",
     "instant": "这是几秒以内、只涉及你自己的小事，现在没人察觉得到你：确认后立即出结果，不等本回合结算。",
+    "land": "降落",
     "move": "{who} → {where}",
     "move_hint": "移动：在地图上点目的地，卡片上点“设为目的地”（给上面选中的角色）",
     "move_via": "{who} → 经过 {via} → {where}",
@@ -1481,6 +1493,7 @@
     "seen_wait": "有人看得见你，这个开关要等本回合结算才生效，已经加进行动列表。",
     "send": "看耗时并提交",
     "switches": "开关",
+    "take_off": "升空",
     "target": "对象",
     "text_placeholder": "补充说明（可以不写）：对白、怎么做、按钮没有的动作……写了会交给 KP 和上面的行动一起看",
     "together": "{who}（和 {with} 一起）",
