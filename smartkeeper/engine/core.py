@@ -908,6 +908,39 @@ class Engine:
             i += 1
         return out
 
+    def _sheet_upgrade_ops(self, pack: RulePack, state: State) -> list[PatchOp]:
+        """按现在的规则书整理各实体的卡：去掉模板里已经没有的字段，补上新加的字段的初值。
+        卡是审核通过时按当时的规则书存的；规则书改版后（加减了字段）开局，不整理就过不了状态校验。
+        已有的字段原样保留。"""
+        ops: list[PatchOp] = []
+        for eid, raw in sorted(_obj(state.get("entities")).items()):
+            ent = _obj(raw)
+            tpl = pack.template(str(ent.get("template", "")))
+            sheet = _obj(ent.get("sheet"))
+            fields = _obj(sheet.get("fields"))
+            if tpl is None or not sheet:
+                continue
+            known = {x.name for x in tpl.fields}
+            kept = {k: v for k, v in fields.items() if k in known}
+            try:
+                filled = _obj(
+                    _obj(self._rules.init_sheet(pack, tpl.name, {**sheet, "fields": kept})).get(
+                        "fields"
+                    )
+                )
+            except ValidationFailed:
+                filled = kept
+            base = f"/entities/{eid}/sheet/fields"
+            ops += [
+                PatchOp(op="remove", path=f"{base}/{k}") for k in sorted(fields) if k not in known
+            ]
+            ops += [
+                PatchOp(op="add", path=f"{base}/{k}", value=v)
+                for k, v in sorted(filled.items())
+                if k not in fields
+            ]
+        return ops
+
     def start_game(self, game_id: str, opening: Opening) -> Round:
         """开场：KP 广播起始剧情，私发开场信息，确定初始位置；开启第 1 轮。"""
         with self._lock:
@@ -926,7 +959,8 @@ class Engine:
             meta = scenario.kp_meta(g.scenario_kp)
             pack = self.rulepack(game_id)
             state = self._state(game_id)
-            ops: list[PatchOp] = []
+            # 审核通过以后规则书改了版（例如重新开始整局时）：老卡先按现在的规则书整理
+            ops: list[PatchOp] = self._sheet_upgrade_ops(pack, state)
             # 钟点：剧本的起始时刻是一天里的第几秒（公式里的 time / day 从这里算）
             start = scenario.start_clock(g.scenario_public)
             if start is not None:

@@ -176,7 +176,9 @@ def setup_table(
     kp_extra: str = "",
     npc_extra: str = "",
     broadcast: str = "It begins.",
+    start: bool = True,
 ) -> Table:
+    """建局、每个玩家交卡并通过审核；start 时再开场（每人一个开场私信，站在 y = -40 的一排）。"""
     engine, packs = make_engine(seed)
     pack = pack or load_pack(pack_name)
     pack_id = packs.create_pack(pack.world.name)
@@ -208,6 +210,14 @@ def setup_table(
         engine.submit_character(p.id, sheets_for(pack, i))
         engine.approve_character(p.id)
     t = Table(engine, packs, pack, pack_id, game.id, players, tokens)
+    if start:
+        open_game(t, broadcast)
+    return t
+
+
+def open_game(t: Table, broadcast: str = "It begins.") -> None:
+    """开场：每人一个开场私信，所有角色站在 y = -40 的一排。"""
+    players = t.players
     positions = {
         e: {"pos": {"x": float(i * 2 - 50), "y": -40.0, "z": 0.0}}
         for i, pid in enumerate(players)
@@ -220,5 +230,4 @@ def setup_table(
             "positions": positions,
         }
     )
-    engine.start_game(game.id, opening)
-    return t
+    t.engine.start_game(t.game_id, opening)
