@@ -304,6 +304,11 @@ class DriveIn(BaseModel):
     vehicle: str  # 车的 id（场景里自己的车）
 
 
+class FallIn(BaseModel):
+    entity: str
+    text: str
+
+
 class ParkIn(BaseModel):
     entity: str
 
@@ -539,6 +544,11 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
     @r.post("/vehicles/park")
     def park(p: Annotated[Player, Depends(require_player)], body: ParkIn) -> OkOut:
         e.park(p.game_id, p.id, e.entity_for_ref(p.id, body.entity))
+        return OkOut()
+
+    @r.post("/falls/respond")
+    def respond_fall(p: Annotated[Player, Depends(require_player)], body: FallIn) -> OkOut:
+        e.respond_fall(p.game_id, p.id, e.entity_for_ref(p.id, body.entity), body.text)
         return OkOut()
 
     @r.patch("/handles/{ref}")

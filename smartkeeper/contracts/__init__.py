@@ -33,6 +33,7 @@ from smartkeeper.contracts.adjudication import (
     TellIn,
     UseResult,
     VehicleGrant,
+    WreckIn,
 )
 from smartkeeper.contracts.base import Frozen, JsonDict, JsonValue
 from smartkeeper.contracts.chat import ChatMessage, ChatStore
@@ -175,6 +176,7 @@ from smartkeeper.contracts.spatial import (
     Body,
     BuildingHit,
     DocEntry,
+    FallView,
     FeatureKind,
     Handle,
     IntelFact,
@@ -252,6 +254,7 @@ __all__ = [
     "EventType",
     "ExplainLine",
     "Faces",
+    "FallView",
     "FeatureKind",
     "FieldDef",
     "Forbidden",
@@ -385,4 +388,5 @@ __all__ = [
     "Visibility",
     "World",
     "WorldInfo",
+    "WreckIn",
 ]

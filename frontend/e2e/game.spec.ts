@@ -409,6 +409,30 @@ test("three players create characters and play two rounds without the console", 
     await expect(ride.getByRole("button", { name: "Drive red car" })).toBeVisible();
     await expect(a.locator(".sk-marker-vehicle")).toHaveCount(1); // 自己停着的车在地图上
   }
+  // 坠落：玩家 1 的角色在空中失去了飞行（管理员直接标上）→ 行动栏顶上出现红框 → 写应对、交上
+  {
+    const req = (await admin(browser)).request;
+    const detail = await (await req.get(`${SERVER}/api/admin/games/${gameId}`)).json();
+    const state = await (await req.get(`${SERVER}/api/admin/games/${gameId}/state`)).json();
+    const p1 = (detail.players as { id: string; display_name: string }[]).find((p) => p.display_name === "Player1")!;
+    const eid = (state.controls[p1.id] as string[])[0]!;
+    const r = await req.patch(`${SERVER}/api/admin/games/${gameId}/state`, {
+      data: { ops: [{ op: "add", path: "/falling", value: { [eid]: { since: 0, height: 40, response: "" } } }], note: "e2e" },
+    });
+    expect(r.ok(), await r.text()).toBeTruthy();
+    await a.reload();
+    const fall = a.locator(".pl-fall");
+    await expect(fall).toContainText("is falling from 40 m!");
+    await fall.locator("textarea").fill("grab the lamp post");
+    await fall.getByRole("button", { name: "Submit response" }).click();
+    await expect(fall).toContainText("Submitted (you can change it)");
+    if (SHOTS) await fall.screenshot({ path: `${SHOTS}/play-fall.png` });
+    const after = await (await req.get(`${SERVER}/api/admin/games/${gameId}/state`)).json();
+    expect(after.falling[eid].response).toBe("grab the lamp post");
+    const clear = await req.patch(`${SERVER}/api/admin/games/${gameId}/state`, { data: { ops: [{ op: "replace", path: "/falling", value: {} }], note: "e2e" } });
+    expect(clear.ok()).toBeTruthy();
+    await a.reload();
+  }
   await pages[1]!.getByRole("button", { name: "Sheet" }).click();
   await expect(pages[1]!.locator(".pl-sheet-card h3")).toContainText("Hero 1");
   await shot(pages[1]!, "play-sheet");

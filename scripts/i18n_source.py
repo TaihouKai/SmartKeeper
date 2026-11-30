@@ -41,6 +41,35 @@ T: dict[str, tuple[str, str]] = {
     "plan.land": ("降落", "Land"),
     "sheet.items": ("物品", "Items"),
     "sheet.items_none": ("（没有）", "(none)"),
+    "fall.title": ("{who} 正从 {height} 米高处坠落！", "{who} is falling from {height} m!"),
+    "fall.hint": (
+        "写下怎么应对（例如抓住什么、让同伴接住）；KP 会据此裁定摔成什么样。不写就由 KP 判。同伴也可以在行动里救，驾驶者也可以直接“让他上车”接住。",
+        "Write how you deal with it (grab something, have an ally catch you); the KP rules on it. Leave it empty and the KP decides. Allies can help in their actions, and a driver can catch you with “Take aboard”.",
+    ),
+    "fall.placeholder": ("例如：让我的同伴抱住我落地", "e.g. my companion catches me and lands"),
+    "fall.submit": ("交上应对", "Submit response"),
+    "fall.sent": ("已交上（可以改）", "Submitted (you can change it)"),
+    "codes.fall.not_falling": ("这个角色没在坠落", "That character isn't falling"),
+    "codes.space.falling": (
+        "正在坠落，自己去不了别处（写应对，或者等人接住）",
+        "Falling; can't go anywhere by yourself (write a response or get caught)",
+    ),
+    "codes.adj.fall_unresolved": (
+        "{entity} 还在坠落：写进 landings 落到正下方，或者让人接住",
+        "{entity} is still falling: put them in landings or have someone catch them",
+    ),
+    "codes.adj.fall_needs_outcome": (
+        "坠落的角色的玩家必须有结果：{player}",
+        "The player of a falling character needs an outcome: {player}",
+    ),
+    "codes.adj.not_falling": (
+        "{entity} 没在坠落，不能写进 landings",
+        "{entity} isn't falling; can't land them",
+    ),
+    "codes.adj.bad_wreck": (
+        "没有这辆交通工具，或者没写原因：{id}",
+        "No such vehicle, or no reason given: {id}",
+    ),
     "ride.title": ("交通工具", "Vehicle"),
     "codes.adj.item_not_yours": (
         "物品只能给玩家自己的角色：{entity}",
@@ -120,7 +149,7 @@ T: dict[str, tuple[str, str]] = {
     ),
     "codes.ride.no_offer": ("没有人请你上车", "Nobody offered you a ride"),
     "codes.ride.not_riding": ("没坐在谁的车上", "Not riding with anyone"),
-    "codes.ride.in_air": ("在空中，下不了车", "You're in the air; can't get off here"),
+    "codes.ride.in_air": ("在空中停不了车", "Can't park in the air"),
     "codes.vehicle.not_found": ("找不到这辆车", "No such vehicle"),
     "codes.vehicle.taken": ("有人正在开这辆车", "Someone is driving it"),
     "codes.vehicle.cannot_drive": ("不会开 {kind}", "Can't drive a {kind}"),

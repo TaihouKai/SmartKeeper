@@ -44,6 +44,7 @@ from smartkeeper.contracts import (
     Event,
     EventLog,
     EventType,
+    FallView,
     Forbidden,
     Game,
     GameConfig,
@@ -127,6 +128,7 @@ from smartkeeper.engine import adjudication as adjv
 from smartkeeper.engine import (
     alliance,
     dicelog,
+    falls,
     intel,
     inventory,
     library,
@@ -1462,6 +1464,14 @@ class Engine:
                                 params={"entity": item.actor},
                             )
                         )
+                    if item.actor in falls.falling(self._state(g.id)):
+                        problems.append(
+                            Problem(
+                                code="space.falling",
+                                path=f"items[{i}]",
+                                params={"entity": item.actor},
+                            )
+                        )
             for i, item in enumerate(intent.items):
                 if item.actor not in mine:
                     problems.append(
@@ -1535,6 +1545,12 @@ class Engine:
                         problems.append(
                             Problem(
                                 code="space.riding", path=f"actions[{i}]", params={"entity": who}
+                            )
+                        )
+                    if who in falls.falling(space.state):
+                        problems.append(
+                            Problem(
+                                code="space.falling", path=f"actions[{i}]", params={"entity": who}
                             )
                         )
                 for k, v in enumerate(a.via):
@@ -1732,10 +1748,11 @@ class Engine:
             if problems:
                 raise ValidationFailed("use.instant_failed", problems)
             cur = self._validated(game_id, state, ops)
-            ride_ops = vehicles.sync_ops(self._space_for(self._map(game_id), cur, pack))
-            if ride_ops:
-                cur = self._validated(game_id, cur, ride_ops)
-                ops = [*ops, *ride_ops]
+            for step in (vehicles.sync_ops, self._fall_sync):
+                more = step(self._space_for(self._map(game_id), cur, pack))
+                if more:
+                    cur = self._validated(game_id, cur, more)
+                    ops = [*ops, *more]
             after = self._entity(cur, entity_id)
             sheet_after = _obj(
                 self._rules.full_sheet(pack, template, after.get("sheet"), peers_of(cur, entity_id))
@@ -1780,11 +1797,37 @@ class Engine:
         new = self._validated(game_id, state, ops)
         sync = vehicles.sync_ops(self._space_for(space.map, new, space.pack))
         if sync:
-            self._validated(game_id, new, sync)
+            new = self._validated(game_id, new, sync)
+        fall = self._fall_sync(self._space_for(space.map, new, space.pack))
+        if fall:
+            self._validated(game_id, new, fall)
         r = self.round(game_id)
         self._events.append(
-            game_id, r.no, [self._patch_event([*ops, *sync], cause="ride", actor=ENGINE)]
+            game_id,
+            r.no,
+            [self._patch_event([*ops, *sync, *fall], cause="ride", actor=ENGINE)],
         )
+
+    def _fall_sync(self, space: Space) -> list[PatchOp]:
+        """在空中停不住的开始坠落，落了地、被接住的不再坠落（见 falls）。"""
+        now = int(cast(int, space.state.get("game_seconds") or 0))
+        return falls.sync_ops(space, now)[0]
+
+    def respond_fall(self, game_id: str, player_id: str, entity_id: str, text: str) -> None:
+        """坠落的角色的玩家写下怎么应对（KP 在下一次裁定里据此判）。收集行动时随时可以改。"""
+        with self._lock:
+            space = self._ride_space(game_id)
+            if entity_id not in self.controlled(game_id, player_id):
+                raise Forbidden("ride.not_yours")
+            if entity_id not in falls.falling(space.state):
+                raise IllegalState("fall.not_falling")
+            text = text.strip()[:2000]
+            op = PatchOp(op="add", path=f"/falling/{entity_id}/response", value=text)
+            self._validated(game_id, space.state, [op])
+            r = self.round(game_id)
+            self._events.append(
+                game_id, r.no, [self._patch_event([op], cause="fall", actor=ENGINE)]
+            )
 
     def board(self, game_id: str, player_id: str, driver: str, passenger: str) -> None:
         """驾驶者带人上车（坐骑、车……）：自己的角色当场上来；盟友的角色先发邀请，那边点同意才上来。
@@ -1847,7 +1890,7 @@ class Engine:
             self._ride_commit(game_id, space, ops)
 
     def alight(self, game_id: str, player_id: str, passenger: str) -> None:
-        """下车：乘客自己的玩家、或者驾驶者的玩家都可以让他下来，留在原地。在空中下车的另说（还不行）。"""
+        """下车：乘客自己的玩家、或者驾驶者的玩家都可以让他下来，留在原地。在空中下车的开始坠落。"""
         with self._lock:
             space = self._ride_space(game_id)
             driver = vehicles.table(space.state, "rides").get(passenger)
@@ -1856,8 +1899,6 @@ class Engine:
             mine = set(self.controlled(game_id, player_id))
             if passenger not in mine and driver not in mine:
                 raise Forbidden("ride.not_yours")
-            if vehicles.airborne(space, passenger):
-                raise IllegalState("ride.in_air")
             self._ride_commit(game_id, space, [PatchOp(op="remove", path=f"/rides/{passenger}")])
 
     def drive(self, game_id: str, player_id: str, entity_id: str, vehicle_id: str) -> None:
@@ -1898,7 +1939,7 @@ class Engine:
             self._ride_commit(game_id, space, ops)
 
     def park(self, game_id: str, player_id: str, entity_id: str) -> None:
-        """从驾驶座下来：车停在原地，车上的人也下来。在空中停不了（还不行）。"""
+        """从驾驶座下来：车停在原地，车上的人也下来。在空中停不了车（车会掉下去）。"""
         with self._lock:
             space = self._ride_space(game_id)
             if entity_id not in self.controlled(game_id, player_id):
@@ -4956,10 +4997,41 @@ class Engine:
             cur = self._world.apply(cur, mv_ops)
             groups.append(("movement", mv_ops))
         # 交通工具：有人开的车跟着驾驶者，乘客跟着驾驶者（KP 另行挪了驾驶者时也一样），不在开了的乘客下来
+        wreck_ops: list[PatchOp] = []
+        cars = vehicles.vehicles_of(cur)
+        for i, w in enumerate(adj.wrecks):
+            if w.vehicle not in cars or not w.reason.strip():
+                problems.append(
+                    Problem(code="adj.bad_wreck", path=f"wrecks[{i}]", params={"id": w.vehicle})
+                )
+            elif not any(o.path == f"/vehicles/{w.vehicle}" for o in wreck_ops):
+                wreck_ops.append(PatchOp(op="remove", path=f"/vehicles/{w.vehicle}"))
+        if wreck_ops:
+            cur = self._world.apply(cur, wreck_ops)
+            groups.append(("vehicles", wreck_ops))
         ride_ops = vehicles.sync_ops(self._space_for(m, cur, pack))
         if ride_ops:
             cur = self._world.apply(cur, ride_ops)
             groups.append(("vehicles", ride_ops))
+        # 坠落：KP 写了 landings 的放到正下方；本轮开始时就在坠落的，裁定必须处理（落地、被接住）
+        land_ops, land_problems = self._landing_ops(self._space_for(m, cur, pack), adj)
+        problems += land_problems
+        if land_ops:
+            cur = self._world.apply(cur, land_ops)
+            more = vehicles.sync_ops(self._space_for(m, cur, pack))
+            cur = self._world.apply(cur, more)
+            groups.append(("vehicles", [*land_ops, *more]))
+        landed = self._space_for(m, cur, pack)
+        for eid in sorted(falls.falling(state)):
+            if eid in landed.entities and falls.unable(landed, eid):
+                problems.append(
+                    Problem(code="adj.fall_unresolved", path="landings", params={"entity": eid})
+                )
+            pid = owner.get(eid)
+            if pid is not None and pid not in outcome_players:
+                problems.append(
+                    Problem(code="adj.fall_needs_outcome", path="outcomes", params={"player": pid})
+                )
         # 设置物：本轮被触发的（扣次数、用完移除）、KP 拆除的、新放下的、到期的
         fired = triggers(
             start_space, move_acts, {mv.entity: mv.to for mv in adj.movements}, now, end
@@ -5050,6 +5122,10 @@ class Engine:
         if inside:
             cur = self._world.apply(cur, inside)
             groups.append(("placements", inside))
+        fall_ops = falls.sync_ops(self._space_for(m, cur, pack), end)[0]
+        if fall_ops:
+            cur = self._world.apply(cur, fall_ops)
+            groups.append(("falling", fall_ops))
         problems = self._world.validate(cur, pack) + self._check_map_changes(m, cur)
         if problems:
             raise ValidationFailed("adjudication.invalid_state", problems)
@@ -5096,7 +5172,32 @@ class Engine:
 
     def ground_below(self, game_id: str, x: float, y: float) -> Location:
         """(x, y) 正下方落脚的地方：有楼是楼顶（被毁的按剩下的高度，整栋没了不算），没有是地面。降落用。"""
-        space = self._space(game_id)
+        return self._ground_below(self._space(game_id), x, y)
+
+    def _landing_ops(self, space: Space, adj: Adjudication) -> tuple[list[PatchOp], list[Problem]]:
+        """KP 的 landings：坠落的实体放到正下方的地面或楼顶（坐在别人车上的同时下车）。"""
+        ops: list[PatchOp] = []
+        problems: list[Problem] = []
+        rides = vehicles.table(space.state, "rides")
+        for i, eid in enumerate(dict.fromkeys(adj.landings)):
+            if eid not in falls.falling(space.state) and not falls.unable(space, eid):
+                problems.append(
+                    Problem(code="adj.not_falling", path=f"landings[{i}]", params={"entity": eid})
+                )
+                continue
+            here = point_of(_obj(space.entities.get(eid)).get("pos"))
+            if here is None:
+                continue
+            spot = self._ground_below(space, here.x, here.y)
+            ops += [
+                PatchOp(op="replace", path=f"/entities/{eid}/pos", value=spot.pos.model_dump()),
+                PatchOp(op="replace", path=f"/entities/{eid}/inside", value=spot.inside),
+            ]
+            if eid in rides:
+                ops.append(PatchOp(op="remove", path=f"/rides/{eid}"))
+        return ops, problems
+
+    def _ground_below(self, space: Space, x: float, y: float) -> Location:
         m = space.map
         cut: dict[str, float | None] = {}
         for c in space.changes:
@@ -6753,6 +6854,12 @@ class Engine:
             "riding": ref(rides[e]) if e in rides else None,
             "ride_offer": ref(offers[e]) if e in offers else None,
         }
+        fall = falls.falling(state).get(e)
+        if fall is not None:
+            out["falling"] = FallView(
+                height=float(cast(float, fall.get("height") or 0)),
+                response=str(fall.get("response") or ""),
+            )
         d = vehicles.driving(space, e)
         if d is not None:
             label = d.vdef.label or d.vdef.kind

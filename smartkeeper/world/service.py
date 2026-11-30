@@ -42,6 +42,7 @@ OPTIONAL = (
     "vehicles",  # 交通工具：id -> Vehicle
     "rides",  # 谁坐在谁开的交通工具上：乘客实体 id -> 驾驶者实体 id
     "ride_offers",  # 等盟友同意的上车邀请：乘客实体 id -> 驾驶者实体 id
+    "falling",  # 正在坠落的：实体 id -> {since, height, response}
 )
 
 
@@ -116,6 +117,13 @@ class WorldService:
             for p, d in sorted(table.items()):
                 if p not in entities or not isinstance(d, str) or d not in entities or d == p:
                     problems.append(Problem(code="state.bad_ride", path=f"/{key}/{p}"))
+        falling = _obj(state.get("falling", {}))
+        if falling is None:
+            problems.append(Problem(code="state.type", path="/falling"))
+        else:
+            for eid in sorted(falling):
+                if eid not in entities:
+                    problems.append(Problem(code="state.unknown_entity", path=f"/falling/{eid}"))
         return problems
 
     def apply(self, state: State, ops: Sequence[PatchOp]) -> State:

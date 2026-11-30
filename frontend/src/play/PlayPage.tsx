@@ -473,6 +473,7 @@ export function PlayPage() {
       pos: e.pos ? { x: e.pos.x, y: e.pos.y, z: e.pos.z } : null,
       inside: e.inside,
       fly: e.fly_ceiling ?? 0,
+      falling: e.falling ? { height: e.falling.height, response: e.falling.response ?? "" } : null,
       ride: {
         vehicle: e.vehicle ? { id: e.vehicle.id ?? null, label: e.vehicle.label, seats: e.vehicle.seats, passengers: (e.vehicle.passengers ?? []).map(named), pending: (e.vehicle.pending ?? []).map(named) } : null,
         riding: e.riding ? named(e.riding) : null,

@@ -22,6 +22,7 @@ ENGINE_ONLY_PATHS = (
     "/vehicles",
     "/rides",
     "/ride_offers",
+    "/falling",
 )
 _ITEMS_PATH = re.compile(r"^/entities/([^/]+)/sheet/items(/|$)")
 _POS_PATH = re.compile(r"^/entities/[^/]+/(pos|inside)(/|$)")

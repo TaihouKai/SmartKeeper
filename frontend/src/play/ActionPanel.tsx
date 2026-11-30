@@ -3,7 +3,7 @@ import { api, call, type Schemas } from "../api/client";
 import { useI18n } from "../i18n";
 import { ErrorBox, formatDuration } from "../ui/components";
 import { useAction } from "../ui/hooks";
-import { choiceParts, describePlanned, toCompose, useActionPlan, type Skill } from "./actionPlan";
+import { choiceParts, describePlanned, toCompose, useActionPlan, type OwnChar, type Skill } from "./actionPlan";
 import { prettyMentions } from "./events";
 
 export type Target = { ref: string; label: string };
@@ -38,6 +38,38 @@ function FlyRow({ collecting }: { collecting: boolean }) {
           {t("plan.land")}
         </button>
       )}
+    </div>
+  );
+}
+
+/** 坠落：自己的角色在空中失去了飞行。写下怎么应对（KP 在下一次裁定里据此判摔成什么样）；不写就由 KP 判。 */
+function FallBox({ ch, collecting, onChanged }: { ch: OwnChar; collecting: boolean; onChanged: () => void }) {
+  const { t } = useI18n();
+  const act = useAction();
+  const fall = ch.falling!;
+  const [text, setText] = useState(fall.response);
+  return (
+    <div className="pl-fall" role="alert">
+      <strong>{t("fall.title", { who: ch.name, height: String(Math.round(fall.height)) })}</strong>
+      <div className="sk-hint">{t("fall.hint")}</div>
+      <textarea rows={2} value={text} placeholder={t("fall.placeholder")} onChange={(e) => setText(e.target.value)} />
+      <div className="pl-fall-foot">
+        {fall.response && <span className="sk-hint">{t("fall.sent")}</span>}
+        <button
+          type="button"
+          className="sk-primary"
+          disabled={!collecting || !text.trim() || text.trim() === fall.response}
+          onClick={() =>
+            void act.run(async () => {
+              await call(api.POST("/api/falls/respond", { body: { entity: ch.ref, text } }));
+              onChanged();
+            })
+          }
+        >
+          {t("fall.submit")}
+        </button>
+      </div>
+      <ErrorBox error={act.error} />
     </div>
   );
 }
@@ -228,6 +260,11 @@ export function ActionPanel({
 
   return (
     <div className="pl-plan">
+      {own
+        .filter((o) => o.falling)
+        .map((o) => (
+          <FallBox key={`${o.ref}:${o.falling?.response ?? ""}`} ch={o} collecting={collecting} onChanged={onChanged} />
+        ))}
       <div className="pl-plan-list">
         {plan.length === 0 && via.length === 0 && <p className="sk-hint">{t("plan.empty")}</p>}
         {via.length > 0 && (

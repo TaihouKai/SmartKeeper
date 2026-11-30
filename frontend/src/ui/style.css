@@ -552,3 +552,8 @@ tr.inactive { opacity: 0.5; }
 .pl-setup-desc { margin: 0; font-size: 12px; }
 .pl-setup-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
 .pl-setup-row input[type="number"] { width: 6em; }
+
+/* 坠落：醒目的红框，写应对 */
+.pl-fall { border: 2px solid #c0392b; background: #fdecea; border-radius: 6px; padding: 8px 10px; margin: 6px 0; }
+.pl-fall textarea { width: 100%; box-sizing: border-box; margin-top: 6px; }
+.pl-fall-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 4px; }

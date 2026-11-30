@@ -9,6 +9,7 @@ from pydantic import BaseModel, JsonValue
 
 from smartkeeper.contracts import (
     Event,
+    FallView,
     IntelFact,
     Intent,
     Location,
@@ -361,6 +362,7 @@ class OwnOut(BaseModel):
     ride_offer: str | None = None  # 谁请他上车、等他点同意
     boardable: list[str] = []  # 在开的时候：身边能带上车的人
     drivable: list[str] = []  # 身边能开的、自己的车（id）
+    falling: FallView | None = None  # 正在坠落（从多高、写下的应对）
 
 
 class VehicleOut(BaseModel):
@@ -428,6 +430,7 @@ def scene(engine: Engine, game_id: str, player_id: str) -> SceneOut:
                 ride_offer=e.ride_offer,
                 boardable=list(e.boardable),
                 drivable=list(e.drivable),
+                falling=e.falling,
                 presence=[
                     PresenceOut(
                         ref=p.ref,

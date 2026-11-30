@@ -238,6 +238,9 @@
       "unresolved_reference": "有对应不上的指代"
     },
     "adj": {
+      "bad_wreck": "没有这辆交通工具，或者没写原因：{id}",
+      "fall_needs_outcome": "坠落的角色的玩家必须有结果：{player}",
+      "fall_unresolved": "{entity} 还在坠落：写进 landings 落到正下方，或者让人接住",
       "intel_empty": "情报要有线索或字段",
       "intel_not_met": "玩家 {player} 没见过 {id}，不能得到关于它的情报",
       "intel_own_entity": "情报说的是玩家自己的实体 {id}",
@@ -250,6 +253,7 @@
       "item_needs_outcome": "物品栏变了的玩家必须有结果：{player}",
       "item_not_yours": "物品只能给玩家自己的角色：{entity}",
       "item_without_action": "这样物品对不上该玩家本轮的行动（{item}），或者他的结果没有结掉这一条",
+      "not_falling": "{entity} 没在坠落，不能写进 landings",
       "patch_items": "玩家角色的物品栏不能用 state_patch 改（用 items / items_lost）：{path}",
       "placement_needs_building": "{entry} 要在建筑里才能放（整栋建筑做成设置物）",
       "reaction_pending": "这次使用还在等对象应对",
@@ -301,6 +305,9 @@
     "copilot": {
       "failed": "助手这次没答上来（{reason}），过一会儿再试",
       "unknown_group": "规则书里没有“{name}”这个分组"
+    },
+    "fall": {
+      "not_falling": "这个角色没在坠落"
     },
     "formula": {
       "arity": "{name} 的参数个数不对（给了 {count} 个）",
@@ -437,7 +444,7 @@
       "already_riding": "已经在别人的车上了",
       "bad_passenger": "带不了这个人",
       "full": "坐满了（最多带 {seats} 人）",
-      "in_air": "在空中，下不了车",
+      "in_air": "在空中停不了车",
       "no_offer": "没有人请你上车",
       "not_ally": "只能带自己的角色和盟友",
       "not_driving": "没在开交通工具（坐骑也没骑着）",
@@ -516,6 +523,7 @@
     "space": {
       "above_ceiling": "太高了：这个角色最多飞到离地 {ceiling} 米",
       "air_in_building": "那个高度在楼里面，停不了：选楼顶或者楼外的空中",
+      "falling": "正在坠落，自己去不了别处（写应对，或者等人接住）",
       "needs_flight": "这个角色不会飞，到不了空中",
       "riding": "坐在别人的车上，跟着驾驶者走；要自己走先下车"
     },
@@ -1037,6 +1045,13 @@
       "turning_on": "这次是打开",
       "unseen": "对方没察觉到你"
     }
+  },
+  "fall": {
+    "hint": "写下怎么应对（例如抓住什么、让同伴接住）；KP 会据此裁定摔成什么样。不写就由 KP 判。同伴也可以在行动里救，驾驶者也可以直接“让他上车”接住。",
+    "placeholder": "例如：让我的同伴抱住我落地",
+    "sent": "已交上（可以改）",
+    "submit": "交上应对",
+    "title": "{who} 正从 {height} 米高处坠落！"
   },
   "fh": {
     "b": {

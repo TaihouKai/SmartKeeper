@@ -285,6 +285,14 @@ class OwnEntity(Frozen):
     ride_offer: str | None = None  # 谁请他上车、等他点同意（驾驶者的引用）
     boardable: tuple[str, ...] = ()  # 在开的时候：身边能带上车的人（自己的角色、盟友）
     drivable: tuple[str, ...] = ()  # 身边能开的、自己的车（车的 id）
+    falling: FallView | None = None  # 在空中失去了飞行、正在坠落
+
+
+class FallView(Frozen):
+    """正在坠落：从多高（米）、玩家写下的应对（还没写是空的）。"""
+
+    height: float
+    response: str = ""
 
 
 class Vehicle(Frozen):

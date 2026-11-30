@@ -238,6 +238,9 @@
       "unresolved_reference": "Some references couldn't be matched"
     },
     "adj": {
+      "bad_wreck": "No such vehicle, or no reason given: {id}",
+      "fall_needs_outcome": "The player of a falling character needs an outcome: {player}",
+      "fall_unresolved": "{entity} is still falling: put them in landings or have someone catch them",
       "intel_empty": "Intel needs a clue or fields",
       "intel_not_met": "Player {player} has not met {id}",
       "intel_own_entity": "Intel about the player's own entity {id}",
@@ -250,6 +253,7 @@
       "item_needs_outcome": "A player whose items changed needs an outcome: {player}",
       "item_not_yours": "Items go only to the player's own character: {entity}",
       "item_without_action": "The item doesn't match that player's action this round ({item}), or their outcome doesn't resolve it",
+      "not_falling": "{entity} isn't falling; can't land them",
       "patch_items": "Player characters' items can't be patched (use items / items_lost): {path}",
       "placement_needs_building": "{entry} must be set up inside a building (the whole building becomes the placement)",
       "reaction_pending": "This use is still waiting for the target's reaction",
@@ -301,6 +305,9 @@
     "copilot": {
       "failed": "Copilot couldn't answer ({reason}); try again later",
       "unknown_group": "The rulebook has no group “{name}”"
+    },
+    "fall": {
+      "not_falling": "That character isn't falling"
     },
     "formula": {
       "arity": "{name} got the wrong number of arguments ({count})",
@@ -437,7 +444,7 @@
       "already_riding": "Already riding with someone",
       "bad_passenger": "Can't take that one aboard",
       "full": "No seats left (takes {seats})",
-      "in_air": "You're in the air; can't get off here",
+      "in_air": "Can't park in the air",
       "no_offer": "Nobody offered you a ride",
       "not_ally": "Only your own characters and allies can come aboard",
       "not_driving": "Not driving anything (nor riding a mount)",
@@ -516,6 +523,7 @@
     "space": {
       "above_ceiling": "Too high: this character flies at most {ceiling} m up",
       "air_in_building": "That spot is inside a building; pick the roof or open air",
+      "falling": "Falling; can't go anywhere by yourself (write a response or get caught)",
       "needs_flight": "This character can't fly, so it can't stay in the air",
       "riding": "Riding with someone; get off before going anywhere yourself"
     },
@@ -1037,6 +1045,13 @@
       "turning_on": "being turned on",
       "unseen": "you are unseen"
     }
+  },
+  "fall": {
+    "hint": "Write how you deal with it (grab something, have an ally catch you); the KP rules on it. Leave it empty and the KP decides. Allies can help in their actions, and a driver can catch you with “Take aboard”.",
+    "placeholder": "e.g. my companion catches me and lands",
+    "sent": "Submitted (you can change it)",
+    "submit": "Submit response",
+    "title": "{who} is falling from {height} m!"
   },
   "fh": {
     "b": {

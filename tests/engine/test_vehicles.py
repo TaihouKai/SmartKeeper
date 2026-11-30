@@ -107,9 +107,9 @@ def test_a_mount_carries_your_other_character_and_they_fly_together() -> None:
     publish(t, [pid])
     assert ents(t)[leader]["pos"]["z"] == pytest.approx(40)
     assert ents(t)[comp]["pos"] == ents(t)[leader]["pos"]  # 乘客跟着到了空中
-    # 在空中不能下车（摔下来的应对还没做）
+    # 在空中停不了车
     with pytest.raises(IllegalState):
-        e.alight(g, pid, comp)
+        e.park(g, pid, leader)
 
 
 def test_getting_off_the_mount_drops_the_passengers_where_they_are() -> None:

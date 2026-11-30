@@ -177,6 +177,13 @@ class ItemLoss(Frozen):
     reason: str
 
 
+class WreckIn(Frozen):
+    """一辆交通工具被毁（击落、撞毁）：从世界状态里去掉。在空中的话车上的人开始坠落。"""
+
+    vehicle: str
+    reason: str
+
+
 class Adjudication(Frozen):
     """一回合的裁定。推进多久由引擎决定（最早结束的行动），KP 只裁定这段时间里发生的事。"""
 
@@ -196,6 +203,8 @@ class Adjudication(Frozen):
     places: tuple[PlaceNameIn, ...] = ()  # 新起名字的地点（所有玩家共用、永久有效）
     items: tuple[ItemGrant, ...] = ()  # 玩家的角色得到的东西（每样都要对应他本轮的一条行动）
     items_lost: tuple[ItemLoss, ...] = ()  # 物品栏里少了的
+    wrecks: tuple[WreckIn, ...] = ()  # 被毁的交通工具
+    landings: tuple[str, ...] = ()  # 坠落的实体：引擎把他放到正下方的地面或楼顶
     kp_notes: str | None = None
     game_over: bool = False
 

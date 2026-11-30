@@ -10,6 +10,8 @@ export type OwnChar = {
   fly?: number;
   /** 交通工具：在开的（坐骑也算）、坐在谁的车上、谁请他上车、身边能带上车的人、身边能开的自己的车 */
   ride?: Ride;
+  /** 在空中失去了飞行、正在坠落：从多高、写下的应对 */
+  falling?: { height: number; response: string } | null;
 };
 type Named = { ref: string; label: string };
 export type Ride = {

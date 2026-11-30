@@ -1176,6 +1176,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/falls/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Respond Fall */
+        post: operations["respond_fall_api_falls_respond_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/formula/validate": {
         parameters: {
             query?: never;
@@ -2700,6 +2717,26 @@ export interface components {
             /** Type */
             type: string;
         };
+        /** FallIn */
+        FallIn: {
+            /** Entity */
+            entity: string;
+            /** Text */
+            text: string;
+        };
+        /**
+         * FallView
+         * @description 正在坠落：从多高（米）、玩家写下的应对（还没写是空的）。
+         */
+        FallView: {
+            /** Height */
+            height: number;
+            /**
+             * Response
+             * @default
+             */
+            response: string;
+        };
         /**
          * FieldDef
          * @description 角色卡上的一个字段。
@@ -3713,6 +3750,7 @@ export interface components {
              * @default []
              */
             drivable: string[];
+            falling?: components["schemas"]["FallView"] | null;
             /**
              * Fly Ceiling
              * @default 0
@@ -7663,6 +7701,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    respond_fall_api_falls_respond_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FallIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
                 };
             };
             /** @description Validation Error */
