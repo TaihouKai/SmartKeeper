@@ -530,6 +530,12 @@ test("admin console login and panels render", async ({ page }) => {
   // 选中上一个测试建的局，看世界状态和 LLM 调用面板
   await page.getByRole("button", { name: "Games" }).click();
   await page.locator(".sk-chip", { hasText: "e2e" }).first().click();
+  // 这一局的经过导出成 PDF（文件名用局名）
+  const story = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export the story (PDF)" }).click();
+  const pdf = await story;
+  expect(pdf.suggestedFilename()).toMatch(/^e2e.*\.pdf$/);
+  expect(readFileSync(await pdf.path()).subarray(0, 4).toString()).toBe("%PDF");
   await page.getByRole("button", { name: "World state" }).click();
   await expect(page.locator("pre.sk-code").first()).toContainText("game_seconds");
   await page.getByRole("button", { name: "LLM calls" }).click();

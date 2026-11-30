@@ -284,7 +284,7 @@ _FONT_FILES: tuple[tuple[str, str], ...] = (
 _fonts: tuple[str, str] | None = None
 
 
-def _register_fonts() -> tuple[str, str]:
+def register_fonts() -> tuple[str, str]:
     global _fonts
     if _fonts is not None:
         return _fonts
@@ -341,7 +341,7 @@ def render(cards: Sequence[Card], words: Mapping[str, str], book: str) -> bytes:
         TableStyle,
     )
 
-    regular, bold = _register_fonts()
+    regular, bold = register_fonts()
 
     def style(name: str, **kw: Any) -> ParagraphStyle:
         base: dict[str, Any] = {

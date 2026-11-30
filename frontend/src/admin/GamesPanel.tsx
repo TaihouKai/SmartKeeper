@@ -235,7 +235,7 @@ function RuleVersion({ game, busy, onChanged }: { game: Schemas["Game"]; busy: b
 
 /** “局管理”和“回合”面板。 */
 export function GamesPanel({ selected, onSelect }: { selected: string | null; onSelect: (id: string) => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const games = usePoll(() => call(api.GET("/api/admin/games")), 30_000);
   const detail = usePoll(async () => (selected ? call(api.GET("/api/admin/games/{game_id}", { params: { path: { game_id: selected } } })) : null), 10_000, [selected]);
   const [invite, setInvite] = useState("");
@@ -298,6 +298,29 @@ export function GamesPanel({ selected, onSelect }: { selected: string | null; on
             <h3>{t("games.lifecycle")}</h3>
             <p>{t(`games.status.${d.game.status}`)} · {d.round ? t("status.round", { round: String(d.round.no) }) + " · " + t(`status.phase.${d.round.status}`) : ""}</p>
             <RuleVersion game={d.game} busy={d.round?.status === "adjudicating"} onChanged={refresh} />
+            {d.game.current_round > 0 && (
+              <div className="sk-row">
+                <button
+                  title={t("games.story_pdf_hint")}
+                  disabled={act.busy}
+                  onClick={() =>
+                    void act.run(async () => {
+                      // 这一局的经过：全部玩家每一轮的行动和结果，附一张简略地图；文件名用局名
+                      const blob = (await call(
+                        api.GET("/api/admin/games/{game_id}/story", { params: { path: { game_id: gid }, query: { lang: lang === "en" ? "en" : "zh" } }, parseAs: "blob" }),
+                      )) as Blob;
+                      const a = document.createElement("a");
+                      a.href = URL.createObjectURL(blob);
+                      a.download = `${d.game.name || "story"}.pdf`;
+                      a.click();
+                      window.setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+                    })
+                  }
+                >
+                  {t("games.story_pdf")}
+                </button>
+              </div>
+            )}
             {d.game.status === "characters" && (
               <button className="sk-primary" disabled={d.opening?.state === "running"} onClick={() => void act.run(async () => { await call(api.PATCH("/api/admin/games/{game_id}", { params: { path: { game_id: gid } }, body: { action: "start" } })); refresh(); })}>{t("games.start")}</button>
             )}

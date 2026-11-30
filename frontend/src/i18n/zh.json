@@ -1177,6 +1177,8 @@
       "running": "进行中",
       "setup": "准备中"
     },
+    "story_pdf": "导出经过（PDF）",
+    "story_pdf_hint": "把全部玩家每一轮的行动和 KP 的结果按时间排成一份故事，附一张简略地图。",
     "submitted": "已提交",
     "waiting": "未提交",
     "web_search": "允许 KP 联网查设定"
@@ -2180,6 +2182,26 @@
       "review": "待审核"
     },
     "round": "第 {round} 轮"
+  },
+  "story": {
+    "action": "行动",
+    "cast": "登场人物",
+    "date": "{m}月{d}日 {hm}",
+    "elapsed": "开局后 {t}",
+    "empty": "这一局还没有发生什么。",
+    "ended": "已结束",
+    "exported": "导出于 {d}",
+    "map": "地图",
+    "map_hint": "虚线是各玩家的角色走过的路（按开场和每轮结束时的位置连起来），空心圈是起点，实心圈是现在的位置；灰点是起了名字的地点和故事里提到的地方。",
+    "meters": "{m} 米",
+    "not_started": "还没开场",
+    "pending": "（还在等 KP 裁定）",
+    "prologue": "序幕",
+    "round": "第 {n} 轮",
+    "toggle": "{who}：{entry}",
+    "toggle_off": "{who}：{entry}（关）",
+    "toggle_on": "{who}：{entry}（开）",
+    "upto": "截至第 {n} 轮"
   },
   "talk": {
     "accept": "接受",

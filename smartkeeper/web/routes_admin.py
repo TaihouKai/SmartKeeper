@@ -39,6 +39,7 @@ from smartkeeper.contracts import (
 from smartkeeper.engine import kp_meta, public_meta, split_front_matter
 from smartkeeper.mapdata import display_geojson
 from smartkeeper.rules import export_pack, from_world_info, parse_import
+from smartkeeper.web import storypdf
 from smartkeeper.web.auth import ADMIN_COOKIE, ADMIN_COOKIE_PATH, ADMIN_SESSION_SECONDS, Auth
 from smartkeeper.web.services import Services
 
@@ -718,6 +719,20 @@ def build_admin_router(s: Services, auth: Auth) -> APIRouter:
     @guarded.patch("/games/{game_id}/state")
     def patch_state(game_id: str, body: StatePatchIn) -> dict[str, JsonValue]:
         return e.admin_patch(game_id, body.ops, body.note)
+
+    @guarded.get(
+        "/games/{game_id}/story",
+        response_class=Response,
+        responses={200: {"content": {"application/pdf": {}}}},
+    )
+    def story_pdf(game_id: str, lang: Literal["zh", "en"] = "zh") -> Response:
+        """这一局的经过导出成 PDF：全部玩家每一轮的行动和 KP 的结果，附一张简略地图。"""
+        data = storypdf.export(e, game_id, s.messages, lang)
+        return Response(
+            content=data,
+            media_type="application/pdf",
+            headers={"Content-Disposition": "attachment; filename=story.pdf"},
+        )
 
     @guarded.get("/games/{game_id}/llm-calls")
     def llm_calls(game_id: str, limit: int = 200) -> list[LLMCallRecord]:

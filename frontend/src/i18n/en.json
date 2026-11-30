@@ -1177,6 +1177,8 @@
       "running": "Running",
       "setup": "Setup"
     },
+    "story_pdf": "Export the story (PDF)",
+    "story_pdf_hint": "Every player's actions and the KP's outcomes, round by round, as one story with a simple map.",
     "submitted": "Submitted",
     "waiting": "Waiting",
     "web_search": "Allow the keeper to search the web"
@@ -2180,6 +2182,26 @@
       "review": "Awaiting review"
     },
     "round": "Round {round}"
+  },
+  "story": {
+    "action": "Action",
+    "cast": "Cast",
+    "date": "{mon} {d}, {hm}",
+    "elapsed": "{t} into the game",
+    "empty": "Nothing has happened in this game yet.",
+    "ended": "Ended",
+    "exported": "Exported {d}",
+    "map": "Map",
+    "map_hint": "Dashed lines are the paths the players' characters took (their positions after the opening and at the end of each round); hollow circles are where they started, filled ones where they are now. Grey dots are named places and places mentioned in the story.",
+    "meters": "{m} m",
+    "not_started": "Not started yet",
+    "pending": "(awaiting the KP's ruling)",
+    "prologue": "Prologue",
+    "round": "Round {n}",
+    "toggle": "{who}: {entry}",
+    "toggle_off": "{who}: {entry} (off)",
+    "toggle_on": "{who}: {entry} (on)",
+    "upto": "Up to round {n}"
   },
   "talk": {
     "accept": "Accept",
