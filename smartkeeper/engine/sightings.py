@@ -13,7 +13,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import cast
 
 from pydantic import JsonValue
@@ -103,3 +103,36 @@ def minutes_since(state: State, space: Space, side: str, target: str, now: int) 
         return 0.0
     last = stamps(state, target).get(side)
     return None if last is None else max(0.0, (now - last) / 60)
+
+
+# 死讯：谁知道这个实体已经死了。死时记在死者身上 entities.<id>.death = {at: 游戏内秒, known: [玩家]}，
+# known 是一定知道的（控制死者的、动手的那一方是玩家时）；此外死后又目击过它（看见尸体、被转告）的一方也知道。
+DEATH = "death"
+
+
+def death_ops(
+    state: State, newly_dead: Iterable[str], killers: Mapping[str, str], at: int
+) -> list[PatchOp]:
+    players = set(_obj(state.get("controls")))
+    ops: list[PatchOp] = []
+    for eid in sorted(newly_dead):
+        sides = {side_of(state, eid)}
+        if eid in killers:
+            sides.add(side_of(state, killers[eid]))
+        known: list[JsonValue] = [s for s in sorted(sides) if s in players]
+        value: dict[str, JsonValue] = {"at": at, "known": known}
+        ops.append(PatchOp(op="add", path=f"/entities/{eid}/{DEATH}", value=value))
+    return ops
+
+
+def knows_death(state: State, side: str, target: str) -> bool:
+    """这一方知不知道（已经死了的）target 死了。没有记录的（早先的对局）算知道。"""
+    rec = _obj(_obj(_obj(state.get("entities")).get(target)).get(DEATH))
+    at = rec.get("at")
+    if not isinstance(at, int) or isinstance(at, bool):
+        return True
+    known = rec.get("known")
+    if isinstance(known, list) and side in known:
+        return True
+    sec = stamps(state, target).get(side)
+    return sec is not None and sec >= at

@@ -4924,6 +4924,16 @@ class Engine:
                 cur = self._world.apply(cur, regen)
                 groups.append(("regen", regen))
             cur = self._settle_deaths(pack, cur, killers, end, groups)
+            # 这一轮死了的（伤害、死亡时的脚本、KP 直接加的死亡状态）：记下死讯，谁知道
+            gone = [
+                e
+                for e in _obj(cur.get("entities"))
+                if self._dead(cur, e) and not (e in entities and self._dead(state, e))
+            ]
+            obit = sightings.death_ops(cur, gone, killers, end)
+            if obit:
+                cur = self._world.apply(cur, obit)
+                groups.append(("death_known", obit))
         # 死亡和死亡时的脚本碰到的角色：它们的玩家要收到结果
         death_ops = [op for name, ops in groups if name in ("death", "on_death") for op in ops]
         after_entities = set(_obj(cur.get("entities")))
@@ -6853,6 +6863,12 @@ class Engine:
             SeenEntry(ref=h.ref, label=h.label, note=h.note, intel=known.get(h.entity_id, ()))
             for h in sorted(self._live_handles(player_id), key=lambda x: (x.label, x.ref))
             if h.entity_id not in mine
+            # 知道已经死了的人不再列出；不知道的照旧列着（名单少了人不能泄露死讯）
+            and not (
+                h.entity_id in _obj(state.get("entities"))
+                and self._dead(state, h.entity_id)
+                and sightings.knows_death(state, player_id, h.entity_id)
+            )
         )
         cars = tuple(
             VehicleSeen(

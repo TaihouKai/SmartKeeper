@@ -224,6 +224,7 @@ class WorldService:
                 "detected_by",
                 "summoned",
                 "seen_at",
+                "death",
             ):
                 problems.append(Problem(code="state.unknown_key", path=f"{base}/{key}"))
         template = ent.get("template")
@@ -250,6 +251,16 @@ class WorldService:
         ):
             # 各方最近一次掌握这个实体位置的游戏内秒（见 engine 的 sightings）
             problems.append(Problem(code="state.type", path=f"{base}/seen_at"))
+        death = _obj(ent.get("death"))
+        known = death.get("known") if death is not None else None
+        if ent.get("death") is not None and not (
+            death is not None
+            and isinstance(death.get("at"), int)
+            and isinstance(known, list)
+            and all(isinstance(x, str) for x in known)
+        ):
+            # 死讯：什么时候死的、一定知道的玩家（见 engine 的 sightings）
+            problems.append(Problem(code="state.type", path=f"{base}/death"))
         summoned = ent.get("summoned")
         if summoned is not None and not (
             isinstance(summoned, dict)
