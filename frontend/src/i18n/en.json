@@ -1687,11 +1687,13 @@
     "common_fields": "Common:",
     "d": {
       "formula": "Formula",
+      "hidden": "Hidden",
       "kind_hint": "Tag set: formula like [\"bike\", \"car\"]; bonuses add with self.name.append(\"x\"); test with \"x\" in name",
       "kind_number": "Number",
       "kind_tags": "Tag set",
       "label": "Label",
       "name": "Name (used in formulas)",
+      "status": "Status bar",
       "unit": "Unit"
     },
     "default_label": {
@@ -1747,6 +1749,8 @@
       "required": "Player must fill in",
       "spends": "Spend from",
       "spends_none": "nothing",
+      "status": "In status bar",
+      "status_hint": "Always shown under the character's name on the play page (e.g. HP, MP). Bounded values show as current / max; yes/no values show their name only when yes. With nothing ticked, runtime bounded values are shown",
       "unit": "Unit",
       "vital": "Vital: the character dies when it reaches 0"
     },

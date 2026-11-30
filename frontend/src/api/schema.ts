@@ -2428,6 +2428,11 @@ export interface components {
             label: string;
             /** Name */
             name: string;
+            /**
+             * Status
+             * @default false
+             */
+            status: boolean;
             /** Unit */
             unit?: string | null;
         };
@@ -2821,6 +2826,11 @@ export interface components {
              * @default true
              */
             required: boolean;
+            /**
+             * Status
+             * @default false
+             */
+            status: boolean;
             /** Unit */
             unit?: string | null;
             /**
@@ -3809,6 +3819,11 @@ export interface components {
              * @default 0
              */
             sight_radius: number;
+            /**
+             * Status
+             * @default []
+             */
+            status: components["schemas"]["StatusValue"][];
             vehicle?: components["schemas"]["RideView"] | null;
         };
         /** PackIn */
@@ -5065,6 +5080,23 @@ export interface components {
             me: "act" | "change" | "submitted" | "busy" | "idle";
             /** Start Time */
             start_time: string | null;
+        };
+        /**
+         * StatusValue
+         * @description 状态栏上的一项（规则包里标了 status 的字段或推导值）：显示名、现在的值、上限（有上下限的数值才有）、单位。
+         *     是/否的只在“是”的时候出现，值是 True。标签集合的推导值是文字。
+         */
+        StatusValue: {
+            /** Label */
+            label: string;
+            /** Max */
+            max?: number | null;
+            /** Name */
+            name: string;
+            /** Unit */
+            unit?: string | null;
+            /** Value */
+            value: number | boolean | string;
         };
         /**
          * Table

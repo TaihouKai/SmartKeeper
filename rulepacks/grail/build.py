@@ -569,6 +569,7 @@ MASTER = {
             "生命值",
             "resource",
             "runtime",
+            status=True,
             min="0",
             max="hp_max",
             initial="hp_max",
@@ -583,6 +584,7 @@ MASTER = {
             "魔力值",
             "resource",
             "runtime",
+            status=True,
             min="0",
             max="mp_max",
             initial="mp_max",
@@ -592,13 +594,21 @@ MASTER = {
             description="魔力值。在自己的据点里回复速度是平时的 3 倍",
         ),
         field(
-            "shield", "护盾值", "resource", "runtime", min="0", initial="0", description="护盾值"
+            "shield",
+            "护盾值",
+            "resource",
+            "runtime",
+            min="0",
+            initial="0",
+            description="护盾值",
+            status=True,
         ),
         field(
             "command_spells",
             "令咒",
             "number",
             "runtime",
+            status=True,
             min="0",
             max="3",
             initial="3",
@@ -1163,6 +1173,7 @@ SERVANT = {
             "生命值",
             "resource",
             "runtime",
+            status=True,
             min="0",
             max="hp_max",
             initial="hp_max",
@@ -1176,6 +1187,7 @@ SERVANT = {
             "魔力值",
             "resource",
             "runtime",
+            status=True,
             min="0",
             max="mp_max",
             initial="mp_max",
@@ -1186,7 +1198,14 @@ SERVANT = {
             description="魔力值。每天的日常消耗按分钟扣：基础 2，加上 EX/A/B 级技能各 4/2/1，开着的宝具各 1；降到 0 会消失",
         ),
         field(
-            "shield", "护盾值", "resource", "runtime", min="0", initial="0", description="护盾值"
+            "shield",
+            "护盾值",
+            "resource",
+            "runtime",
+            min="0",
+            initial="0",
+            description="护盾值",
+            status=True,
         ),
         field(
             "klass",
@@ -1218,11 +1237,11 @@ SERVANT = {
             )
             for n, label in ATTRS
         ],
-        field("spirit_form", "灵体化中", "boolean", "runtime", initial="False"),
+        field("spirit_form", "灵体化中", "boolean", "runtime", initial="False", status=True),
         # 光学隐身：技能脚本开关它（例如 self.optical_camo = 1）；开着时别人看不见你（只挡视觉，英灵照样感到气息）
         field("optical_camo", "光学隐身", "boolean", "runtime", initial="False", hidden=True),
-        field("riding", "骑乘中", "boolean", "runtime", initial="False"),
-        field("masterless", "失去御主", "boolean", "runtime", initial="False"),
+        field("riding", "骑乘中", "boolean", "runtime", initial="False", status=True),
+        field("masterless", "失去御主", "boolean", "runtime", initial="False", status=True),
         field(
             "remaining",
             "失去御主后的剩余时间",

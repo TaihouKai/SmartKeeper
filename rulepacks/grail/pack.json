@@ -36,6 +36,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -60,6 +61,7 @@
             ],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -77,6 +79,7 @@
             "choices": [],
             "required": false,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -94,6 +97,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": true,
             "per_minute": "(0 if hp_regen_blocked > 0 else max(0, 0.1 + con / 20)) - hp_drain",
             "vital": true,
             "gain_blocked": "hp_heal_blocked > 0"
@@ -111,6 +115,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": true,
             "per_minute": "(0 if mp_regen_blocked > 0 else (0.1 + ap / 20) * (3 if inside(\"据点\") else 1)) - mp_drain",
             "vital": false,
             "gain_blocked": "mp_heal_blocked > 0"
@@ -128,6 +133,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": true,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -145,6 +151,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": true,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -162,6 +169,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -179,6 +187,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -196,6 +205,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -213,6 +223,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -230,6 +241,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -247,6 +259,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -264,6 +277,7 @@
             "choices": [],
             "required": false,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -281,6 +295,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -298,6 +313,7 @@
             "choices": [],
             "required": false,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -315,6 +331,7 @@
             "choices": [],
             "required": true,
             "hidden": true,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -332,6 +349,7 @@
             "choices": [],
             "required": true,
             "hidden": true,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -815,6 +833,7 @@
             "formula": "50 + per * 10",
             "unit": "m",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -823,6 +842,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -831,6 +851,7 @@
             "formula": "0",
             "unit": "m",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -839,6 +860,7 @@
             "formula": "0",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -847,6 +869,7 @@
             "formula": "1 if optical_camo else 0",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -855,6 +878,7 @@
             "formula": "0",
             "unit": "m",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -863,6 +887,7 @@
             "formula": "80 + agi * 10",
             "unit": "m/min",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -871,6 +896,7 @@
             "formula": "[\"bike\", \"motor\", \"car\"]",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "tags"
           },
           {
@@ -879,6 +905,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -887,6 +914,7 @@
             "formula": "fly_multiplier * move_speed",
             "unit": "m/min",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -895,6 +923,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -903,6 +932,7 @@
             "formula": "(10 + per * 4) * hear_multiplier",
             "unit": "m",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -911,6 +941,7 @@
             "formula": "0 if background != \"普通人\" else 1",
             "unit": null,
             "hidden": true,
+            "status": false,
             "kind": "number"
           },
           {
@@ -919,6 +950,7 @@
             "formula": "30 + con * 4",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -927,6 +959,7 @@
             "formula": "0",
             "unit": null,
             "hidden": true,
+            "status": false,
             "kind": "number"
           },
           {
@@ -935,6 +968,7 @@
             "formula": "0",
             "unit": null,
             "hidden": true,
+            "status": false,
             "kind": "number"
           },
           {
@@ -943,6 +977,7 @@
             "formula": "0",
             "unit": null,
             "hidden": true,
+            "status": false,
             "kind": "number"
           },
           {
@@ -951,6 +986,7 @@
             "formula": "0",
             "unit": null,
             "hidden": true,
+            "status": false,
             "kind": "number"
           },
           {
@@ -959,6 +995,7 @@
             "formula": "0",
             "unit": null,
             "hidden": true,
+            "status": false,
             "kind": "number"
           },
           {
@@ -967,6 +1004,7 @@
             "formula": "0",
             "unit": null,
             "hidden": true,
+            "status": false,
             "kind": "number"
           },
           {
@@ -975,6 +1013,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -983,6 +1022,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -991,6 +1031,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -999,6 +1040,7 @@
             "formula": "0 if muggle else (10 + (max(int, per) + cha) * 2) * mp_mult",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -1007,6 +1049,7 @@
             "formula": "0 if muggle else max(int, per, cha)",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           }
         ],
@@ -1071,6 +1114,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1088,6 +1132,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1105,6 +1150,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1122,6 +1168,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1139,6 +1186,7 @@
             "choices": [],
             "required": false,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1156,6 +1204,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": true,
             "per_minute": "(0 if hp_regen_blocked > 0 else hp_max * 0.05 * lookup(class_heal, klass)) - hp_drain",
             "vital": true,
             "gain_blocked": "hp_heal_blocked > 0"
@@ -1173,6 +1222,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": true,
             "per_minute": "-(2 + 4 * count(klass_skill.level, 10) + 2 * count(klass_skill.level, 5) + count(klass_skill.level, 4) + 4 * count(personal_skill.level, 10) + 2 * count(personal_skill.level, 5) + count(personal_skill.level, 4) + toggled(\"noble_phantasm\") + servant.madness.level) / 1440 + (0 if mp_regen_blocked > 0 else servant.territory.level if inside(\"阵地作成\") else 0) - mp_drain",
             "vital": true,
             "gain_blocked": "mp_heal_blocked > 0"
@@ -1190,6 +1240,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": true,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1215,6 +1266,7 @@
             ],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1239,6 +1291,7 @@
             ],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1263,6 +1316,7 @@
             ],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1287,6 +1341,7 @@
             ],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1311,6 +1366,7 @@
             ],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1335,6 +1391,7 @@
             ],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1359,6 +1416,7 @@
             ],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1381,6 +1439,7 @@
             ],
             "required": false,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1403,6 +1462,7 @@
             ],
             "required": false,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1425,6 +1485,7 @@
             ],
             "required": false,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1447,6 +1508,7 @@
             ],
             "required": false,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1469,6 +1531,7 @@
             ],
             "required": false,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1486,6 +1549,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": true,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1503,6 +1567,7 @@
             "choices": [],
             "required": true,
             "hidden": true,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1520,6 +1585,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": true,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1537,6 +1603,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": true,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1554,6 +1621,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": "-1 if masterless else 0",
             "vital": true,
             "gain_blocked": null
@@ -1571,6 +1639,7 @@
             "choices": [],
             "required": true,
             "hidden": true,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -1895,6 +1964,7 @@
                 ],
                 "required": true,
                 "hidden": false,
+                "status": false,
                 "per_minute": null,
                 "vital": false,
                 "gain_blocked": null
@@ -1917,6 +1987,7 @@
                 ],
                 "required": false,
                 "hidden": false,
+                "status": false,
                 "per_minute": null,
                 "vital": false,
                 "gain_blocked": null
@@ -2076,6 +2147,7 @@
                 ],
                 "required": true,
                 "hidden": false,
+                "status": false,
                 "per_minute": null,
                 "vital": false,
                 "gain_blocked": null
@@ -2098,6 +2170,7 @@
                 ],
                 "required": false,
                 "hidden": false,
+                "status": false,
                 "per_minute": null,
                 "vital": false,
                 "gain_blocked": null
@@ -2311,6 +2384,7 @@
                 ],
                 "required": true,
                 "hidden": false,
+                "status": false,
                 "per_minute": null,
                 "vital": false,
                 "gain_blocked": null
@@ -2333,6 +2407,7 @@
                 ],
                 "required": true,
                 "hidden": false,
+                "status": false,
                 "per_minute": null,
                 "vital": false,
                 "gain_blocked": null
@@ -2355,6 +2430,7 @@
                 ],
                 "required": false,
                 "hidden": false,
+                "status": false,
                 "per_minute": null,
                 "vital": false,
                 "gain_blocked": null
@@ -2540,6 +2616,7 @@
             "formula": "200",
             "unit": "m",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2548,6 +2625,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2556,6 +2634,7 @@
             "formula": "150 + 30 * max(agi, int)",
             "unit": "m",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2564,6 +2643,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2572,6 +2652,7 @@
             "formula": "1 if spirit_form or optical_camo else 0",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2580,6 +2661,7 @@
             "formula": "0",
             "unit": "m",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2588,6 +2670,7 @@
             "formula": "(3 + lookup(class_speed, klass)) * agi * 60",
             "unit": "m/min",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2596,6 +2679,7 @@
             "formula": "all_vehicles if servant.ride else []",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "tags"
           },
           {
@@ -2604,6 +2688,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2612,6 +2697,7 @@
             "formula": "4",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2620,6 +2706,7 @@
             "formula": "fly_multiplier * move_speed",
             "unit": "m/min",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2628,6 +2715,7 @@
             "formula": "3",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2636,6 +2724,7 @@
             "formula": "(10 + agi * 4) * hear_multiplier",
             "unit": "m",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2644,6 +2733,7 @@
             "formula": "con * lookup(class_hp, klass)",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2652,6 +2742,7 @@
             "formula": "0",
             "unit": null,
             "hidden": true,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2660,6 +2751,7 @@
             "formula": "0",
             "unit": null,
             "hidden": true,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2668,6 +2760,7 @@
             "formula": "0",
             "unit": null,
             "hidden": true,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2676,6 +2769,7 @@
             "formula": "0",
             "unit": null,
             "hidden": true,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2684,6 +2778,7 @@
             "formula": "0",
             "unit": null,
             "hidden": true,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2692,6 +2787,7 @@
             "formula": "0",
             "unit": null,
             "hidden": true,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2700,6 +2796,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2708,6 +2805,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2716,6 +2814,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2724,6 +2823,7 @@
             "formula": "int * 30",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2732,6 +2832,7 @@
             "formula": "lookup(independent_days, servant.independent_action.level) * 1440 if servant.independent_action.level > 0 else 0",
             "unit": "min",
             "hidden": false,
+            "status": false,
             "kind": "number"
           }
         ],
@@ -2786,6 +2887,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -2803,6 +2905,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -2820,6 +2923,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -2837,6 +2941,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": true,
             "gain_blocked": null
@@ -2887,6 +2992,7 @@
             "formula": "30 + per * 10",
             "unit": "m",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2895,6 +3001,7 @@
             "formula": "0.3",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2903,6 +3010,7 @@
             "formula": "0",
             "unit": "m",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2911,6 +3019,7 @@
             "formula": "0",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2919,6 +3028,7 @@
             "formula": "0",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2927,6 +3037,7 @@
             "formula": "flight",
             "unit": "m",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2935,6 +3046,7 @@
             "formula": "300",
             "unit": "m/min",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2943,6 +3055,7 @@
             "formula": "[]",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "tags"
           },
           {
@@ -2951,6 +3064,7 @@
             "formula": "2",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2959,6 +3073,7 @@
             "formula": "fly_multiplier * move_speed",
             "unit": "m/min",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2967,6 +3082,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2975,6 +3091,7 @@
             "formula": "(10 + per * 4) * hear_multiplier",
             "unit": "m",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -2983,6 +3100,7 @@
             "formula": "per",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           }
         ],
@@ -3017,6 +3135,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -3041,6 +3160,7 @@
             ],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -3058,6 +3178,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -3075,6 +3196,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": true,
             "gain_blocked": null
@@ -3092,6 +3214,7 @@
             "choices": [],
             "required": true,
             "hidden": false,
+            "status": false,
             "per_minute": null,
             "vital": false,
             "gain_blocked": null
@@ -3191,6 +3314,7 @@
             "formula": "100 + rank * 10",
             "unit": "m",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -3199,6 +3323,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -3207,6 +3332,7 @@
             "formula": "0",
             "unit": "m",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -3215,6 +3341,7 @@
             "formula": "0",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -3223,6 +3350,7 @@
             "formula": "0",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -3231,6 +3359,7 @@
             "formula": "0",
             "unit": "m",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -3239,6 +3368,7 @@
             "formula": "(3 + 6) * rank * 60",
             "unit": "m/min",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -3247,6 +3377,7 @@
             "formula": "[]",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "tags"
           },
           {
@@ -3255,6 +3386,7 @@
             "formula": "4",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -3263,6 +3395,7 @@
             "formula": "fly_multiplier * move_speed",
             "unit": "m/min",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -3271,6 +3404,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -3279,6 +3413,7 @@
             "formula": "(10 + rank * 4) * hear_multiplier",
             "unit": "m",
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -3287,6 +3422,7 @@
             "formula": "size * rank * 10",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -3295,6 +3431,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -3303,6 +3440,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -3311,6 +3449,7 @@
             "formula": "1",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -3319,6 +3458,7 @@
             "formula": "ceil(hp / (rank * 10))",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -3327,6 +3467,7 @@
             "formula": "rank",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           },
           {
@@ -3335,6 +3476,7 @@
             "formula": "rank",
             "unit": null,
             "hidden": false,
+            "status": false,
             "kind": "number"
           }
         ],

@@ -59,8 +59,8 @@ export function blankTemplate(name: string, t: T): Template {
     alias_from: "",
     name_hint: "",
     fields: [
-      { name: "appearance", label: defaultLabel(t, "appearance"), description: "", kind: "text", cls: "player", required: true, hidden: false, choices: [], vital: false },
-      { name: HP_FIELD, label: defaultLabel(t, HP_FIELD), description: "", kind: "resource", cls: "runtime", min: "0", initial: "10", required: true, hidden: false, choices: [], vital: true },
+      { name: "appearance", label: defaultLabel(t, "appearance"), description: "", kind: "text", cls: "player", required: true, hidden: false, status: false, choices: [], vital: false },
+      { name: HP_FIELD, label: defaultLabel(t, HP_FIELD), description: "", kind: "resource", cls: "runtime", min: "0", initial: "10", required: true, hidden: false, status: true, choices: [], vital: true },
     ],
     groups: [],
     damage_taken: "",
@@ -75,6 +75,7 @@ export function blankTemplate(name: string, t: T): Template {
       unit: DEFAULT_UNIT[n] ?? null,
       kind: "number" as const,
       hidden: false,
+      status: false,
     })),
   };
 }

@@ -272,6 +272,17 @@ class PlacementSeen(Frozen):
     mine: bool = False
 
 
+class StatusValue(Frozen):
+    """状态栏上的一项（规则包里标了 status 的字段或推导值）：显示名、现在的值、上限（有上下限的数值才有）、单位。
+    是/否的只在“是”的时候出现，值是 True。标签集合的推导值是文字。"""
+
+    name: str
+    label: str
+    value: float | bool | str
+    max: float | None = None
+    unit: str | None = None
+
+
 class OwnEntity(Frozen):
     ref: str
     name: str
@@ -289,6 +300,7 @@ class OwnEntity(Frozen):
     boardable: tuple[str, ...] = ()  # 在开的时候：身边能带上车的人（自己的角色、盟友）
     drivable: tuple[str, ...] = ()  # 身边能开的、自己的车（车的 id）
     falling: FallView | None = None  # 在空中失去了飞行、正在坠落
+    status: tuple[StatusValue, ...] = ()  # 状态栏（生命值、魔力值之类），按规则包里的顺序
 
 
 class FallView(Frozen):

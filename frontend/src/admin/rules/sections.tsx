@@ -196,6 +196,12 @@ export function DerivedSection({ tpl, onChange, validate, base }: { tpl: Templat
                 <FormulaInput value={d.formula} validate={v} placeholder={required ? t(`rules.ph.formula_${d.name}`) : t("rules.ph.formula")} onChange={(x) => ded.update(i, { ...d, formula: x })} onExpand={() => wb.open(`${base}.derived[${i}].formula`)} />
                 <input className="sk-small" value={d.unit ?? ""} placeholder={required ? t(`rules.ph.unit_${d.name}`) : ""} onChange={(e) => ded.update(i, { ...d, unit: e.target.value || null })} />
                 <span className="sk-side-actions">
+                  <label className="sk-inline" title={t("rules.f.hidden")}>
+                    <input type="checkbox" checked={d.hidden ?? false} onChange={(e) => ded.update(i, { ...d, hidden: e.target.checked })} /> {t("rules.d.hidden")}
+                  </label>
+                  <label className="sk-inline" title={t("rules.f.status_hint")}>
+                    <input type="checkbox" checked={d.status ?? false} onChange={(e) => ded.update(i, { ...d, status: e.target.checked })} /> {t("rules.d.status")}
+                  </label>
                   {!required && (
                     <select className="sk-small" value={d.kind ?? "number"} title={t("rules.d.kind_hint")} onChange={(e) => ded.update(i, { ...d, kind: e.target.value as "number" | "tags" })}>
                       <option value="number">{t("rules.d.kind_number")}</option>
@@ -210,7 +216,7 @@ export function DerivedSection({ tpl, onChange, validate, base }: { tpl: Templat
             </div>
           );
         })}
-        <button onClick={() => ded.add({ name: "", label: "", formula: "", hidden: false, kind: "number" })}>{t("rules.add_derived")}</button>
+        <button onClick={() => ded.add({ name: "", label: "", formula: "", hidden: false, status: false, kind: "number" })}>{t("rules.add_derived")}</button>
       </div>
       <BudgetsPanel tpl={tpl} onChange={onChange} validate={v} base={base} />
     </>

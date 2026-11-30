@@ -152,7 +152,7 @@ from smartkeeper.engine.placements import (
 )
 from smartkeeper.engine.repo import Repo
 from smartkeeper.engine.saves import remap_players
-from smartkeeper.engine.sheetview import build_sheet_views, visible_sheet
+from smartkeeper.engine.sheetview import build_sheet_views, status_of, visible_sheet
 from smartkeeper.engine.space import (
     CLOCK_KEY,
     EMPTY_MAP,
@@ -6807,6 +6807,7 @@ class Engine:
         mine = space.controls.get(player_id, [])
         handles = {h.entity_id: h for h in self._live_handles(player_id)}
         anon = self.anon_presence(game_id, player_id)
+        pack = self.rulepack(game_id)
         own: list[OwnEntity] = []
         corpses: set[str] = set()  # 此刻看得见的尸体：看见了就知道他死了
         for e in mine:
@@ -6854,10 +6855,11 @@ class Engine:
                 for plid in perceived_placements(space, e)
             )
             me = space.bodies.get(e)
+            tpl = pack.template(str(ent.get("template", "")))
             own.append(
                 OwnEntity(
                     ref=h_own.ref,
-                    name=self._entity_name(state, e, self.rulepack(game_id)),
+                    name=self._entity_name(state, e, pack),
                     pos=point_of(ent.get("pos")),
                     inside=inside if isinstance(inside, str) else None,
                     presence=tuple(presence),
@@ -6865,6 +6867,9 @@ class Engine:
                     sight_radius=max(0.0, me.sight_radius) if me else 0.0,
                     presence_radius=max(0.0, me.presence_radius) if me else 0.0,
                     fly_ceiling=fly_ceiling(space, e),
+                    status=status_of(self._rules, pack, tpl, ent, peers_of(state, e))
+                    if tpl
+                    else (),
                     **self._ride_view(game_id, space, player_id, e, mine),
                 )
             )

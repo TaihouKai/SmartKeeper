@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, call, withGame, type Schemas } from "../api/client";
 import { useI18n } from "../i18n";
 import { IntelFacts } from "./intel";
+import { statusLow, statusText } from "./status";
 import { MapView, featureCenter, heightCode, type DisplayMap, type MarkerView, type Pick, type PlaceView, type RouteView, type SightArea, type SphereView } from "../map";
 import { MapPanel, type Shown } from "./MapPanel";
 import type { PlaceTarget } from "./PlaceText";
@@ -176,6 +177,15 @@ function ScenePanel({
           <h4>
             {e.name} <span className="sk-hint">{t("play.presence")}</span>
           </h4>
+          {(e.status ?? []).length > 0 && (
+            <p className="pl-status">
+              {(e.status ?? []).map((x) => (
+                <span key={x.name} className={statusLow(x) ? "pl-status-item pl-status-low" : "pl-status-item"}>
+                  {statusText(x)}
+                </span>
+              ))}
+            </p>
+          )}
           {e.presence.length === 0 && <p className="sk-hint">{t("play.nobody")}</p>}
           {(e.placements ?? []).length > 0 && (
             <p className="sk-hint">

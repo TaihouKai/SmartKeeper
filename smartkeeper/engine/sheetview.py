@@ -1,4 +1,4 @@
-"""玩家看到的自己实体的角色卡，以及每个可见数值的变更历史。"""
+"""玩家看到的自己实体的角色卡、状态栏，以及每个可见数值的变更历史。"""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from smartkeeper.contracts import (
     SheetChange,
     SheetView,
     State,
+    StatusValue,
     ValidationFailed,
     World,
 )
@@ -36,6 +37,59 @@ def visible_sheet(tpl: EntityTemplate, sheet: JsonValue) -> dict[str, JsonValue]
     groups = _obj(out.get("groups"))
     out["groups"] = {k: v for k, v in groups.items() if k not in hidden_groups}
     return out
+
+
+def status_of(
+    rules: Rules,
+    pack: RulePack,
+    tpl: EntityTemplate,
+    ent: dict[str, JsonValue],
+    peers: dict[str, JsonValue | None],
+) -> tuple[StatusValue, ...]:
+    """状态栏：模板里标了 status 的字段和推导值（隐藏的不算），按模板里的顺序。
+    模板一项都没标时，显示运行中的、有上下限的数值（生命值、魔力值之类）。算不出来的项跳过。"""
+    fields = [f for f in tpl.fields if f.status and not f.hidden]
+    derived = [d for d in tpl.derived if d.status and not d.hidden]
+    if not fields and not derived:
+        fields = [
+            f for f in tpl.fields if f.kind == "resource" and f.cls == "runtime" and not f.hidden
+        ]
+    sheet = ent.get("sheet")
+    stored = _obj(_obj(sheet).get("fields"))
+    out: list[StatusValue] = []
+    for fd in fields:
+        label = fd.label or fd.name
+        raw = stored.get(fd.name)
+        if fd.kind == "boolean":
+            if raw is True or (isinstance(raw, int | float) and raw != 0):
+                out.append(StatusValue(name=fd.name, label=label, value=True))
+        elif fd.kind == "text":
+            if isinstance(raw, str) and raw:
+                out.append(StatusValue(name=fd.name, label=label, value=raw))
+        elif fd.kind in ("number", "resource"):
+            try:
+                value = rules.derived_value(pack, tpl.name, sheet, fd.name, peers)
+                top = (
+                    rules.formula_value(pack, tpl.name, sheet, fd.max, peers)
+                    if fd.kind == "resource" and fd.max
+                    else None
+                )
+            except ValidationFailed:
+                continue
+            out.append(StatusValue(name=fd.name, label=label, value=value, max=top, unit=fd.unit))
+    if derived:
+        try:
+            got = {d.name: d for d in rules.derive(pack, tpl.name, sheet, peers)}
+        except ValidationFailed:
+            got = {}
+        for dd in derived:
+            d = got.get(dd.name)
+            if d is not None:
+                value: float | str = d.text if d.text is not None else d.value
+                out.append(
+                    StatusValue(name=dd.name, label=dd.label or dd.name, value=value, unit=dd.unit)
+                )
+    return tuple(out)
 
 
 def _numbers(

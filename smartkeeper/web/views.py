@@ -17,6 +17,7 @@ from smartkeeper.contracts import (
     Point,
     RideView,
     RulePack,
+    StatusValue,
     Talk,
 )
 from smartkeeper.engine import Engine
@@ -364,6 +365,7 @@ class OwnOut(BaseModel):
     boardable: list[str] = []  # 在开的时候：身边能带上车的人
     drivable: list[str] = []  # 身边能开的、自己的车（id）
     falling: FallView | None = None  # 正在坠落（从多高、写下的应对）
+    status: list[StatusValue] = []  # 状态栏（生命值、魔力值之类）
 
 
 class VehicleOut(BaseModel):
@@ -433,6 +435,7 @@ def scene(engine: Engine, game_id: str, player_id: str) -> SceneOut:
                 boardable=list(e.boardable),
                 drivable=list(e.drivable),
                 falling=e.falling,
+                status=list(e.status),
                 presence=[
                     PresenceOut(
                         ref=p.ref,

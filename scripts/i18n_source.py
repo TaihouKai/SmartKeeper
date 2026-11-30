@@ -1967,6 +1967,14 @@ T: dict[str, tuple[str, str]] = {
     "rules.f.choices": ("可选值", "Choices"),
     "rules.f.required": ("玩家必须填写", "Player must fill in"),
     "rules.f.hidden": ("对玩家隐藏", "Hidden"),
+    "rules.f.status": ("显示在状态栏", "In status bar"),
+    "rules.f.status_hint": (
+        "游戏页上角色名下面一直显示这一项（例如生命值、魔力值）。有上下限的显示成“当前 / 上限”，"
+        "是/否的只在“是”的时候显示名字。一项都没勾时，显示运行中的有上下限的数值",
+        "Always shown under the character's name on the play page (e.g. HP, MP). Bounded values show as "
+        "current / max; yes/no values show their name only when yes. With nothing ticked, runtime bounded "
+        "values are shown",
+    ),
     "rules.f.description": ("给玩家看的说明（可不填）", "Description for players (optional)"),
     "rules.ph.field_description": (
         "例如 运动能力、近战格斗能力、力气",
@@ -2170,6 +2178,8 @@ T: dict[str, tuple[str, str]] = {
     "rules.d.label": ("显示名", "Label"),
     "rules.d.formula": ("公式", "Formula"),
     "rules.d.unit": ("单位", "Unit"),
+    "rules.d.hidden": ("隐藏", "Hidden"),
+    "rules.d.status": ("状态栏", "Status bar"),
     "rules.d.kind_number": ("数值", "Number"),
     "rules.d.kind_tags": ("标签集合", "Tag set"),
     "rules.d.kind_hint": (

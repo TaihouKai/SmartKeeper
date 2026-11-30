@@ -80,6 +80,9 @@ class FieldDef(Frozen):
     choices: tuple[str, ...] = ()
     required: bool = True
     hidden: bool = False  # 对玩家隐藏
+    # 状态栏：游戏页上角色名下面一直显示（例如生命值、魔力值）。有上下限的显示成“当前 / 上限”；
+    # 是/否的只在“是”的时候显示名字（例如“骑乘中”）。隐藏的字段不显示
+    status: bool = False
     # 运行值的自然变化：每分钟变化多少（公式；正数恢复、负数消耗），按上下限截断；空表示不变
     per_minute: str | None = None
     vital: bool = False  # 运行值：降到 0（或以下）时角色死亡
@@ -159,6 +162,7 @@ class DerivedDef(Frozen):
     formula: str
     unit: str | None = None
     hidden: bool = False
+    status: bool = False  # 状态栏：同 FieldDef.status
     # number：数值（默认）；tags：标签集合（例如会驾驶哪些交通工具），公式写 ["bike", "car"]，加成里 .append("x")
     kind: Literal["number", "tags"] = "number"
 

@@ -6,7 +6,7 @@ import { FormulaInput, moved } from "../ui/components";
 type Field = Schemas["FieldDef"];
 
 export function blankField(): Field {
-  return { name: "", label: "", description: "", kind: "number", cls: "player", required: true, hidden: false, choices: [], vital: false };
+  return { name: "", label: "", description: "", kind: "number", cls: "player", required: true, hidden: false, status: false, choices: [], vital: false };
 }
 
 export type Scope = "any_entity" | "dice" | "script" | "config" | "check" | "damage" | "stealth" | "search" | "bonus";
@@ -200,6 +200,9 @@ export function FieldCard({
             )}
             <label className="sk-inline">
               <input type="checkbox" checked={f.hidden ?? false} onChange={(e) => onChange({ ...f, hidden: e.target.checked })} /> {t("rules.f.hidden")}
+            </label>
+            <label className="sk-inline" title={t("rules.f.status_hint")}>
+              <input type="checkbox" checked={f.status ?? false} onChange={(e) => onChange({ ...f, status: e.target.checked })} /> {t("rules.f.status")}
             </label>
           </div>
         </div>
