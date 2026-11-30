@@ -799,13 +799,14 @@ MASTER = {
                 preset(
                     "警戒结界",
                     "alert_field",
-                    "在脚下布置看不见的结界：投入 X 点魔力，半径 (50 + 魔术能力) × X 米，持续 10 × X 分钟；有人闯入时你会知道。",
+                    "在脚下布置看不见的结界：投入 X 点魔力，半径 (50 + 魔术能力) × X ÷ 4 米，持续 10 × X 分钟；"
+                    "布下时已经在结界里的人和之后闯入的人，你都会知道。",
                     """
                     target = "none"
                     range = 1
                     visible = False
                     requires = not silenced
-                    placement = placement(radius=(50 + ap) * this.mp_spent, perceive=0, duration=this.mp_spent * 10, notify=True)
+                    placement = placement(radius=(50 + ap) * this.mp_spent / 4, perceive=0, duration=this.mp_spent * 10, notify=True, present=True)
                     """,
                     when=NOT_MUGGLE,
                 ),
@@ -1545,12 +1546,12 @@ SERVANT = {
                 preset(
                     "警戒结界",
                     "caster_alert",
-                    "花 3 分钟布置一个半径 250 米的结界，任何实体闯入都会通知你。",
+                    "花 3 分钟布置一个半径 250 米的结界：布下时已经在结界里的和之后闯入的任何实体，都会通知你。",
                     """
                     target = "none"
                     range = 1
                     cast_time = 3
-                    placement = placement(radius=250, perceive=0, notify=True)
+                    placement = placement(radius=250, perceive=0, notify=True, present=True)
                     """,
                     when='klass == "Caster"',
                 ),

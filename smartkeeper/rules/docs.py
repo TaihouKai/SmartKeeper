@@ -95,6 +95,7 @@ _PLACEMENT_ARGS: dict[str, tuple[str, str]] = {
     "duration": ("duration=None", "doc.p.duration"),
     "notify": ("notify=True", "doc.p.notify"),
     "building": ("building=False", "doc.p.building"),
+    "present": ("present=False", "doc.p.present"),
 }
 
 # 公式和骰子的写法（例子）

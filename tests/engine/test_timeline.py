@@ -480,8 +480,8 @@ def test_param_spends_a_resource_once_per_attempt() -> None:
 # ---------------- 设置物 ----------------
 
 
-def trap_pack() -> RulePack:
-    """skills 分组允许设置物；人人都有一个固定条目 trap：半径 5 米，感知系数 0.2，触发 1 次，通知设置者。"""
+def trap_pack(placement: str = "placement(radius=5, perceive=0.2, charges=1)") -> RulePack:
+    """skills 分组允许设置物；人人都有一个固定条目 trap：默认半径 5 米，感知系数 0.2，触发 1 次，通知设置者。"""
     pack = load_pack("single")
     tpl = pack.templates[0]
     g = tpl.groups[0]
@@ -489,7 +489,7 @@ def trap_pack() -> RulePack:
         "name": "trap",
         "description": "a hidden snare",
         "fields": {"level": 1},
-        "config": 'target = "none"\nplacement = placement(radius=5, perceive=0.2, charges=1)',
+        "config": f'target = "none"\nplacement = {placement}',
     }
     g = g.model_copy(update={"placements": True, "presets": (GroupPreset.model_validate(trap),)})
     tpl = tpl.model_copy(update={"groups": (g, *tpl.groups[1:])})

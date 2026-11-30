@@ -3533,6 +3533,11 @@ T: dict[str, tuple[str, str]] = {
         "持续多少分钟；不写表示一直存在，直到被移除",
         "Minutes it lasts; unset means until removed",
     ),
+    "doc.p.present": (
+        "True：布下时就在范围里的人也算触发（例如警戒结界）；不写是 False，只算之后从外面进来的",
+        "True: whoever is already inside when it is placed also triggers it (e.g. an alarm ward); "
+        "default False, only those who come in later",
+    ),
     "doc.p.notify": (
         "被触发时是否通知施术者：True / False，不写是 True",
         "Whether the owner is told when it triggers: True / False, default True",

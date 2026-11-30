@@ -98,6 +98,8 @@ class PlacementSpec(Frozen):
     charges: str = ""  # 可触发次数；空表示无限
     duration: str = ""  # 持续多少秒；空表示一直存在，直到被移除
     notify_owner: bool = True  # 被触发时是否通知设置者
+    # 布下时就在范围里的人也算触发（例如警戒结界：罩住的人都知道）；否则只算之后从外面进来的
+    present: bool = False
 
 
 class ParamDef(Frozen):

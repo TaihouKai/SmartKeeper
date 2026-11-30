@@ -26,6 +26,7 @@ class Placement(Frozen):
     charges: int | None = None  # 剩余可触发次数；None 表示无限
     expires_at: int | None = None  # 游戏内秒；None 表示一直存在
     notify_owner: bool = True
+    present: bool = False  # 布下时就在范围里的人也算触发（在布下之后的那一轮开头算一次）
     created_at: int = 0
     known_by: tuple[str, ...] = ()  # 触发过它的实体：从此知道它在那里，不管感知系数
     # 整栋建筑：设置物就是这栋建筑（地物 id），在建筑里就算在范围内，radius 不用

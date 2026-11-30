@@ -3076,6 +3076,7 @@ class Engine:
                 charges=charges,
                 expires_at=end + duration if duration is not None else None,
                 notify_owner=spec.notify_owner,
+                present=spec.present,
                 created_at=end,
             )
             ops.append(

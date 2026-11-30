@@ -711,6 +711,7 @@
       "notify": "Whether the owner is told when it triggers: True / False, default True",
       "perceive": "Others notice it within their perception radius × this; 0 means never. Default 1",
       "placement_radius": "Trigger radius in metres; required; may be a formula",
+      "present": "True: whoever is already inside when it is placed also triggers it (e.g. an alarm ward); default False, only those who come in later",
       "radius_m": "Radius in metres (a number)",
       "runtime_field": "Name of a runtime value (number or resource) on the receiver, e.g. hp, mp",
       "summon_count": "How many",

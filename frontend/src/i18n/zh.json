@@ -711,6 +711,7 @@
       "notify": "被触发时是否通知施术者：True / False，不写是 True",
       "perceive": "别人发现它的距离 = 那人的感知半径 × 这个数；0 表示发现不了。不写是 1",
       "placement_radius": "触发范围（米），必填，可以写公式",
+      "present": "True：布下时就在范围里的人也算触发（例如警戒结界）；不写是 False，只算之后从外面进来的",
       "radius_m": "半径（米），数字",
       "runtime_field": "对象身上的运行值（数值或资源）的名字，例如 hp、mp",
       "summon_count": "召唤几个",

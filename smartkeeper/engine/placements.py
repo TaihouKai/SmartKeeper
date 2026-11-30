@@ -3,6 +3,7 @@
 - 发现：设置者总能看到自己放的；别人按“感知半径 × 设置物的感知系数”，和实体之间的感知同一套算法（含视线）。
 - 触发：本轮有人从范围外走进范围内（圆形按三维距离，整栋建筑的按进没进建筑）就算触发一次；设置者和设置者的玩家控制的实体不触发。
   按进入的先后排序，剩余次数用完后面的就不算了。本轮新放下的设置物从下一轮起才会被触发。
+  设了 present 的（例如警戒结界）：布下时就在范围里的活人也算，在布下之后那一轮的开头（布下的时刻）触发一次。
 """
 
 from __future__ import annotations
@@ -13,7 +14,16 @@ from typing import cast
 
 from pydantic import JsonValue
 
-from smartkeeper.contracts import USE_SEP, Activity, Body, Location, Placement, Point, Track
+from smartkeeper.contracts import (
+    DEAD_TAG,
+    USE_SEP,
+    Activity,
+    Body,
+    Location,
+    Placement,
+    Point,
+    Track,
+)
 from smartkeeper.engine.space import Space
 from smartkeeper.engine.timeline import straight_track, track_of
 
@@ -24,6 +34,12 @@ def _obj(v: JsonValue) -> dict[str, JsonValue]:
 
 def placements_of(raw: JsonValue) -> dict[str, Placement]:
     return {pid: Placement.model_validate(p) for pid, p in _obj(raw).items()}
+
+
+def _alive(space: Space, eid: str) -> bool:
+    statuses = _obj(_obj(space.entities.get(eid)).get("sheet")).get("statuses")
+    listed = cast(list[JsonValue], statuses) if isinstance(statuses, list) else []
+    return DEAD_TAG not in {str(_obj(x).get("tag")) for x in listed}
 
 
 def _dist(a: Point, b: Point) -> float:
@@ -113,6 +129,16 @@ def triggers(
             entered = space.spatial.enters(space.map, tr, p.pos, p.radius, p.building)
             if entered is not None:
                 hits.append((entered, eid))
+        if p.present and p.created_at == now:
+            # 布下的时刻（就是这一轮的开头）已经在范围里的活人：这时触发
+            moving = {eid for _, eid in hits}
+            for eid, body in sorted(space.bodies.items()):
+                if eid in moving or eid == p.owner or not _alive(space, eid):
+                    continue
+                if owner_player is not None and space.owner.get(eid) == owner_player:
+                    continue
+                if contains(space, p, body.pos):
+                    hits.append((float(now), eid))
         hits.sort()
         names = [eid for _, eid in hits]
         if p.charges is not None:

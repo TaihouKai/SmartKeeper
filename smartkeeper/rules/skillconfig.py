@@ -60,7 +60,7 @@ HIT_VARS = (*CONFIG_VARS, "level", "opp_level", "opposed")
 SCRIPT_VARS = (*HIT_VARS, "saved", "reacting", "boost", "turning_on", "ally")
 # 设置物的参数：radius 必填（building=True 时不用：设置者所在的整栋建筑就是设置物）；
 # perceive 是别人发现它的距离系数；duration 按分钟
-PLACEMENT_ARGS = ("radius", "perceive", "charges", "duration", "notify", "building")
+PLACEMENT_ARGS = ("radius", "perceive", "charges", "duration", "notify", "building", "present")
 
 
 def _err(code: str, s: f.Setting, **params: str) -> f.FormulaError:
@@ -199,6 +199,7 @@ def read_config(text: str, script: str = "") -> SkillConfig:
                     charges=args.get("charges", ""),
                     duration=f"({dur}) * 60" if dur else "",  # 设置里按分钟，设置物按秒
                     notify_owner=_bool(s, args["notify"]) if "notify" in args else True,
+                    present=_bool(s, args["present"]) if "present" in args else False,
                 )
             continue
         if kind == "reactions":
