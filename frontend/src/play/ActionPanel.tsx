@@ -42,19 +42,24 @@ function FlyRow({ collecting }: { collecting: boolean }) {
   );
 }
 
-/** 等待：选中的角色原地待 X 分钟、什么也不做（例如等结界、等人，让时间往前走）。 */
+/** 等待：选中的角色原地待一段时间（秒或分钟）、什么也不做（例如等同伴飞到、等结界，让时间往前走）。 */
 function WaitRow({ collecting }: { collecting: boolean }) {
   const { t } = useI18n();
   const { actor, add } = useActionPlan();
-  const [minutes, setMinutes] = useState(10);
-  const m = Math.max(1, Math.round(minutes) || 1);
+  const [amount, setAmount] = useState(10);
+  const [unit, setUnit] = useState<1 | 60>(60);
+  const seconds = Math.max(1, Math.round(amount * unit) || 1);
   return (
     <div className="pl-bar-row pl-wait">
       <span className="pl-bar-group">{t("plan.wait_group")}</span>
       <label className="sk-inline">
-        {t("plan.wait_for")} <input type="number" min={1} value={minutes} onChange={(e) => setMinutes(Number(e.target.value) || 1)} /> {t("plan.minutes")}
+        {t("plan.wait_for")} <input type="number" min={1} value={amount} onChange={(e) => setAmount(Number(e.target.value) || 1)} />
+        <select value={unit} aria-label={t("plan.wait_unit")} onChange={(e) => setUnit(Number(e.target.value) === 1 ? 1 : 60)}>
+          <option value={1}>{t("plan.seconds")}</option>
+          <option value={60}>{t("plan.minutes")}</option>
+        </select>
       </label>
-      <button type="button" className="pl-skill" disabled={!collecting || !actor} onClick={() => add({ actor, companions: [], params: {}, waitMinutes: m })}>
+      <button type="button" className="pl-skill" disabled={!collecting || !actor} onClick={() => add({ actor, companions: [], params: {}, waitSeconds: seconds })}>
         {t("plan.wait_add")}
       </button>
     </div>
@@ -261,6 +266,7 @@ export function ActionPanel({
           <strong>{t("kp.estimate", { total: formatDuration(t, echo.total_seconds) })}</strong> <span className="sk-hint">{t("kp.confirm_hint")}</span>
         </p>
         {echo.instant && <p className="pl-note">{t("plan.instant")}</p>}
+        {(echo.replaces ?? []).length > 0 && <div className="sk-warn">{t("plan.replaces", { who: (echo.replaces ?? []).join(t("intel.list_sep")) })}</div>}
         {echo.conflict && <div className="sk-warn">{t("plan.conflict", { why: echo.conflict })}</div>}
         {echo.unresolved.length > 0 && (
           <div className="sk-warn">

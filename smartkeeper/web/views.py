@@ -223,6 +223,8 @@ class ActionEcho(BaseModel):
     total_seconds: int  # 各实体按顺序做完自己的条目，取最长的那个
     conflict: str = ""  # 补充文字和界面上点的行动矛盾（KP 写的原因）：不能提交
     instant: bool = False  # 确认后当场出结果（几秒以内、只涉及自己、没人察觉）
+    # 确认后会被取消的、还没做完的行动：这些自己的角色有进行中的行动，这次又给了他们新的安排
+    replaces: list[str] = []
 
 
 def echo(
@@ -241,6 +243,7 @@ def echo(
         f = m.feature(fid)
         return named.get(fid) or (f.name if f else "")
 
+    busy = engine.activities(game_id)
     items: list[EchoItem] = []
     for it in intent.items:
         targets: list[EchoTarget] = []
@@ -283,6 +286,7 @@ def echo(
         conflict=intent.conflict,
         instant=engine.instant_ok_intent(game_id, player_id, intent),
         total_seconds=engine.intent_seconds(game_id, intent),
+        replaces=[label(e) for e in dict.fromkeys(it.actor for it in intent.items) if e in busy],
     )
 
 

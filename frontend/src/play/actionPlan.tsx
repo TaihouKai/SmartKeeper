@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import type { Schemas } from "../api/client";
+import { formatDuration } from "../ui/components";
 
 /** 自己的一个角色：此刻的位置（米）、所在的楼、能飞到离地多高（不能飞是 0）。 */
 export type OwnChar = {
@@ -46,8 +47,8 @@ export type Planned = {
   entry?: string;
   target?: { ref: string; label: string };
   params: Record<string, number>;
-  /** 原地待着、什么也不做的分钟数 */
-  waitMinutes?: number;
+  /** 原地待着、什么也不做的秒数 */
+  waitSeconds?: number;
 };
 
 type Ctx = {
@@ -127,7 +128,7 @@ export function toCompose(p: Planned): Schemas["ComposeItemIn"] {
     entry: p.entry ?? null,
     target: p.target ? { ref: p.target.ref } : null,
     params: p.params,
-    wait_seconds: Math.round((p.waitMinutes ?? 0) * 60),
+    wait_seconds: Math.round(p.waitSeconds ?? 0),
   };
 }
 
@@ -153,6 +154,6 @@ export function describePlanned(p: Planned, own: OwnChar[], skills: Skill[], t: 
     const base = p.target ? t("plan.use_on", { who: name(p.actor), skill: p.entry, target: p.target.label }) : t("plan.use", { who: name(p.actor), skill: p.entry });
     parts.push(chosen ? t("plan.with_params", { action: base, params: chosen }) : base);
   }
-  if (p.waitMinutes) parts.push(t("plan.wait", { who: name(p.actor), m: String(p.waitMinutes) }));
+  if (p.waitSeconds) parts.push(t("plan.wait", { who: name(p.actor), time: formatDuration(t, p.waitSeconds) }));
   return parts.join(t("intel.list_sep"));
 }

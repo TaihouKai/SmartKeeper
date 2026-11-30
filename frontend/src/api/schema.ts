@@ -1923,6 +1923,11 @@ export interface components {
             items: components["schemas"]["EchoItem"][];
             /** Parse Id */
             parse_id: string;
+            /**
+             * Replaces
+             * @default []
+             */
+            replaces: string[];
             /** Text */
             text: string;
             /** Total Seconds */

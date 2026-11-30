@@ -469,6 +469,8 @@ class Contexts:
         m = self.e.map_data(g)
         known = self.e.known_places(g, player_id)
         by_feature = self.e.feature_place_names(g, player_id)
+        acts = self.e.activities(g)
+        now, _ = self.e.round_window(g)
 
         def where(pos: Point | None, inside: str | None) -> JsonValue:
             """此刻在哪：所在的建筑（我知道名字的地点优先）和坐标。"""
@@ -483,14 +485,29 @@ class Contexts:
                 }
             return out
 
+        def ongoing(eid: str) -> JsonValue:
+            """还没做完的行动（前几轮确认的）：还剩多久、最后去哪、要用的技能。没有是 None。"""
+            act = acts.get(eid)
+            if act is None:
+                return None
+            dest = next((s.to for s in reversed(act.steps) if s.to is not None), None)
+            return {
+                "left_seconds": max(0, act.end - now),
+                "going_to": where(dest.pos, dest.inside) if dest is not None else None,
+                "entries": [s.entry for s in act.steps if s.entry],
+            }
+
         for ent in scene.entities:
             refs[ent.ref] = self.e.entity_for_ref(player_id, ent.ref)
+            busy = ongoing(refs[ent.ref])
             own.append(
                 {
                     "ref": ent.ref,
                     "name": ent.name,
                     "mine": True,
                     "at": where(ent.pos, ent.inside),
+                    # 还没做完的行动：不给这个角色写条目就照常继续，写了就取消它
+                    **({"ongoing": busy} if busy is not None else {}),
                     # 能主动用的技能：行动用到其中一个时 entry 填它的名字（原样照抄）
                     "skills": [
                         {

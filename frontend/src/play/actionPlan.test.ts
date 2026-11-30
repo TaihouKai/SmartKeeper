@@ -17,9 +17,9 @@ describe("companionsFor", () => {
 
 describe("waiting", () => {
   it("sends the minutes as seconds and reads as a wait", () => {
-    const p = { key: "k", actor: "a", companions: [], params: {}, waitMinutes: 10 };
-    expect(toCompose(p).wait_seconds).toBe(600);
-    const t = (k: string, v?: Record<string, string>) => `${k}:${v?.who ?? ""}:${v?.m ?? ""}`;
-    expect(describePlanned(p, [{ ref: "a", name: "A" }], [], t)).toBe("plan.wait:A:10");
+    const p = { key: "k", actor: "a", companions: [], params: {}, waitSeconds: 2 };
+    expect(toCompose(p).wait_seconds).toBe(2);
+    const t = (k: string, v?: Record<string, string>) => `${k}:${v?.who ?? ""}:${v?.time ?? v?.s ?? ""}`;
+    expect(describePlanned(p, [{ ref: "a", name: "A" }], [], t)).toBe("plan.wait:A:time.s::2");
   });
 });
