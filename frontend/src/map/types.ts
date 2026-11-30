@@ -36,6 +36,8 @@ export interface MarkerView {
   own: boolean;
   /** 只感到气息、没看见：画成模糊的标记 */
   sensed?: boolean;
+  /** 尸体：灰色、名字划掉 */
+  dead?: boolean;
   /** 自己停着的车：另一种样式，点了不算 @ 谁 */
   vehicle?: boolean;
 }

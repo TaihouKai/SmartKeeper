@@ -529,6 +529,7 @@
     },
     "talk": {
       "busy": "You're busy and can't start a conversation",
+      "dead": "They are dead",
       "not_active": "The conversation is over",
       "not_now": "You can't start a conversation now",
       "not_perceived": "You can't see them right now (talking needs sight)",
@@ -1564,6 +1565,7 @@
   },
   "play": {
     "close": "Close",
+    "dead": "(dead)",
     "fly_altitude": "Flight altitude (m)",
     "fly_altitude_auto": "auto",
     "fly_altitude_hint": "Cruise altitude above ground; leave empty for the lowest altitude that clears the buildings on the way. It can't exceed your flight ceiling",

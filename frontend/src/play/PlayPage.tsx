@@ -167,6 +167,8 @@ function ScenePanel({
   const pending = (allies.data?.incoming.length ?? 0) > 0;
   // 有提议或盟友时展开（有人等我回应时更要看见）
   const anyAlliance = pending || (allies.data?.outgoing.length ?? 0) + (allies.data?.allies.length ?? 0) > 0;
+  // 知道已经死了的人不列在“见过的人”里（数据里还在：能 @，旧消息里的名字照样认得）
+  const seenAlive = scene.seen.filter((s) => !s.dead);
   return (
     <div className="pl-scene">
       {scene.entities.map((e) => (
@@ -187,16 +189,19 @@ function ScenePanel({
                   @{p.label}
                 </button>
                 {p.sensed && <span className="sk-hint"> {t("play.sensed")}</span>}
+                {p.dead && <span className="sk-hint"> {t("play.dead")}</span>}
                 {p.note && <span className="sk-hint"> {p.note}</span>}
                 {!p.sensed && <span className="pl-person-actions">
-                  {canTalk && (
+                  {canTalk && !p.dead && (
                     <button type="button" className="sk-link" onClick={() => onTalk(e.ref, p.ref)}>
                       {t("play.talk")}
                     </button>
                   )}
-                  <button type="button" className="sk-link" onClick={() => propose(p.ref)}>
-                    {t("alliance.propose")}
-                  </button>
+                  {!p.dead && (
+                    <button type="button" className="sk-link" onClick={() => propose(p.ref)}>
+                      {t("alliance.propose")}
+                    </button>
+                  )}
                   <button type="button" className="sk-link" onClick={() => rename(p.ref, p.label, p.note)}>
                     {t("play.rename")}
                   </button>
@@ -206,11 +211,11 @@ function ScenePanel({
           </ul>
         </section>
       ))}
-      {scene.seen.length > 0 && (
+      {seenAlive.length > 0 && (
         <section className="pl-scene-block">
           <h4>{t("play.seen")}</h4>
           <ul className="pl-people">
-            {scene.seen.map((s) => (
+            {seenAlive.map((s) => (
               <li key={s.ref}>
                 <button type="button" className="pl-person" onClick={() => onPick({ kind: "entity", ref: s.ref, label: s.label })} title={t("play.mention_hint")}>
                   @{s.label}
@@ -583,7 +588,7 @@ export function PlayPage() {
     // 自己停着的车（只有自己看得见；有人在开的跟着驾驶者，不另画）
     for (const v of s.vehicles ?? []) if (!v.driver) out.set(`vehicle:${v.id}`, { ref: `vehicle:${v.id}`, label: v.label, lon: v.pos.lon, lat: v.pos.lat, z: v.pos.z, own: true, vehicle: true });
     for (const e of s.entities) {
-      for (const p of e.presence) out.set(p.ref, { ref: p.ref, label: p.label, lon: p.pos.lon, lat: p.pos.lat, z: p.pos.z, own: false, sensed: p.sensed });
+      for (const p of e.presence) out.set(p.ref, { ref: p.ref, label: p.label, lon: p.pos.lon, lat: p.pos.lat, z: p.pos.z, own: false, sensed: p.sensed, dead: p.dead });
       for (const x of e.placements ?? []) out.set(x.ref, { ref: x.ref, label: x.label || t("play.placement_unknown"), lon: x.pos.lon, lat: x.pos.lat, z: x.pos.z, own: x.mine });
     }
     return [...out.values()];

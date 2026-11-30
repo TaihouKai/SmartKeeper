@@ -4077,6 +4077,11 @@ export interface components {
         };
         /** PresenceOut */
         PresenceOut: {
+            /**
+             * Dead
+             * @default false
+             */
+            dead: boolean;
             /** Inside */
             inside: string | null;
             /** Label */
@@ -4748,6 +4753,11 @@ export interface components {
         };
         /** SeenOut */
         SeenOut: {
+            /**
+             * Dead
+             * @default false
+             */
+            dead: boolean;
             /**
              * Intel
              * @default []

@@ -1251,6 +1251,7 @@ T: dict[str, tuple[str, str]] = {
     "play.use_destination": ("设为目的地", "Use as destination"),
     "play.use_via": ("经过这里", "Pass through here"),
     "play.sensed": ("（只感到气息）", "(presence only)"),
+    "play.dead": ("（已死亡）", "(dead)"),
     "play.fly_altitude": ("飞行高度（米）", "Flight altitude (m)"),
     "play.fly_altitude_auto": ("自动", "auto"),
     "play.fly_altitude_hint": (
@@ -2810,6 +2811,7 @@ T: dict[str, tuple[str, str]] = {
     "codes.talk.partner_busy": ("对方正在和别人说话", "They're already talking to someone"),
     "codes.talk.not_active": ("对话已经结束了", "The conversation is over"),
     "codes.talk.self": ("不能和自己对话", "You can't talk to yourself"),
+    "codes.talk.dead": ("对方已经死了", "They are dead"),
     "codes.move.cannot_move": (
         "这个角色不能移动（速度是 0）",
         "This character can't move (speed 0)",

@@ -124,3 +124,10 @@
   border-style: dashed;
   font-style: italic;
 }
+/* 尸体：灰底、名字划掉 */
+.sk-marker.sk-marker-dead {
+  background: #c9cdd2;
+  color: #555;
+  border-color: #777;
+  text-decoration: line-through;
+}

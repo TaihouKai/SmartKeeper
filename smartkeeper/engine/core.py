@@ -2605,6 +2605,8 @@ class Engine:
             # 当面交谈要看得见对方（只感到气息不够）
             if to_entity not in space.sees(from_entity):
                 raise ValidationFailed("talk.not_perceived")
+            if self._dead(space.state, to_entity):
+                raise ValidationFailed("talk.dead")
             for t in self.active_talks(g.id):
                 if {t.a_entity, t.b_entity} & {from_entity, to_entity}:
                     raise IllegalState("talk.partner_busy")
@@ -6806,6 +6808,7 @@ class Engine:
         handles = {h.entity_id: h for h in self._live_handles(player_id)}
         anon = self.anon_presence(game_id, player_id)
         own: list[OwnEntity] = []
+        corpses: set[str] = set()  # 此刻看得见的尸体：看见了就知道他死了
         for e in mine:
             ent = _obj(space.entities.get(e))
             presence: list[PresenceEntry] = []
@@ -6813,6 +6816,11 @@ class Engine:
                 if other in mine:
                     continue
                 b = space.bodies[other]
+                dead = self._dead(state, other)
+                if dead and other in anon:
+                    continue  # 尸体没有气息
+                if dead:
+                    corpses.add(other)
                 if other in anon:
                     # 只感到气息：匿名编号，不给代号和备注（不能借它们认出是谁）
                     ref, label = anon[other]
@@ -6822,7 +6830,14 @@ class Engine:
                     continue
                 h = handles.get(other) or self._handles.ensure(player_id, other)
                 presence.append(
-                    PresenceEntry(ref=h.ref, label=h.label, note=h.note, pos=b.pos, inside=b.inside)
+                    PresenceEntry(
+                        ref=h.ref,
+                        label=h.label,
+                        note=h.note,
+                        pos=b.pos,
+                        inside=b.inside,
+                        dead=dead,
+                    )
                 )
             presence.sort(key=lambda x: (x.label, x.ref))
             h_own = handles.get(e) or self._handles.ensure(player_id, e)
@@ -6859,16 +6874,23 @@ class Engine:
             if c.public or player_id in c.known_by
         )
         known = self.player_intel(game_id, player_id)
+
+        def known_dead(eid: str) -> bool:
+            """知道他死了：此刻看得见尸体，或者有死讯（见 sightings）。"""
+            if eid not in _obj(state.get("entities")) or not self._dead(state, eid):
+                return False
+            return eid in corpses or sightings.knows_death(state, player_id, eid)
+
         seen = tuple(
-            SeenEntry(ref=h.ref, label=h.label, note=h.note, intel=known.get(h.entity_id, ()))
+            SeenEntry(
+                ref=h.ref,
+                label=h.label,
+                note=h.note,
+                intel=known.get(h.entity_id, ()),
+                dead=known_dead(h.entity_id),
+            )
             for h in sorted(self._live_handles(player_id), key=lambda x: (x.label, x.ref))
             if h.entity_id not in mine
-            # 知道已经死了的人不再列出；不知道的照旧列着（名单少了人不能泄露死讯）
-            and not (
-                h.entity_id in _obj(state.get("entities"))
-                and self._dead(state, h.entity_id)
-                and sightings.knows_death(state, player_id, h.entity_id)
-            )
         )
         cars = tuple(
             VehicleSeen(

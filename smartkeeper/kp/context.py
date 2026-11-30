@@ -504,14 +504,27 @@ class Contexts:
                         if x.entity_id == refs[ent.ref]
                     ],
                     "present": [
-                        {"ref": x.ref, "label": x.label, "note": x.note} for x in ent.presence
+                        {
+                            "ref": x.ref,
+                            "label": x.label,
+                            "note": x.note,
+                            **({"dead": True} if x.dead else {}),
+                        }
+                        for x in ent.presence
                     ],
                 }
             )
         seen: list[JsonValue] = []
         for s in scene.seen:
             refs[s.ref] = self.e.entity_for_ref(player_id, s.ref)
-            seen.append({"ref": s.ref, "label": s.label, "note": s.note})
+            seen.append(
+                {
+                    "ref": s.ref,
+                    "label": s.label,
+                    "note": s.note,
+                    **({"dead": True} if s.dead else {}),
+                }
+            )
         user = "\n".join(
             [
                 section("可指代的对象：玩家自己控制的实体（及各自的在场列表）", dumps(own)),

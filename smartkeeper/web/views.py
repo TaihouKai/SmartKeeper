@@ -334,6 +334,7 @@ class PresenceOut(BaseModel):
     inside: str | None
     # 只感到气息（没看见）：ref 和 label 是每轮换一套的匿名编号
     sensed: bool = False
+    dead: bool = False  # 看见的是尸体
 
 
 class PlacementOut(BaseModel):
@@ -381,6 +382,7 @@ class SeenOut(BaseModel):
     label: str
     note: str
     intel: list[IntelFact] = []  # 我知道的关于他的事
+    dead: bool = False  # 我知道他已经死了：“见过的人”里不列，但还能 @
 
 
 class ChangeOut(BaseModel):
@@ -439,6 +441,7 @@ def scene(engine: Engine, game_id: str, player_id: str) -> SceneOut:
                         pos=lonlat(m, p.pos),
                         inside=p.inside,
                         sensed=p.sensed,
+                        dead=p.dead,
                     )
                     for p in e.presence
                 ],
@@ -455,7 +458,10 @@ def scene(engine: Engine, game_id: str, player_id: str) -> SceneOut:
         map_changes=[
             ChangeOut(feature=c.feature, status=c.status, above_z=c.above_z) for c in s.map_changes
         ],
-        seen=[SeenOut(ref=x.ref, label=x.label, note=x.note, intel=list(x.intel)) for x in s.seen],
+        seen=[
+            SeenOut(ref=x.ref, label=x.label, note=x.note, intel=list(x.intel), dead=x.dead)
+            for x in s.seen
+        ],
         places=[
             PlaceOut(
                 id=pid,

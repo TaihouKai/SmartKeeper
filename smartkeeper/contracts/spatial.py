@@ -195,6 +195,7 @@ class PresenceEntry(Frozen):
     inside: str | None = None
     # 只感到气息（没看见）：ref 和 label 是每轮换一套的匿名编号，不是代号
     sensed: bool = False
+    dead: bool = False  # 看见的是尸体（尸体没有气息，只感到气息的不会是死人）
 
 
 class IntelValue(Frozen):
@@ -227,6 +228,8 @@ class SeenEntry(Frozen):
     label: str
     note: str = ""
     intel: tuple[IntelFact, ...] = ()  # 我知道的关于他的事（同一个字段、同一个条目只留最新的）
+    # 我知道他已经死了（不知道的照旧是 False：不泄露死讯）。界面上“见过的人”不列，但还能 @、旧消息里照样认得
+    dead: bool = False
 
 
 class DocEntry(Frozen):
