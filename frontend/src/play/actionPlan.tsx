@@ -14,6 +14,11 @@ export type OwnChar = {
   falling?: { height: number; response: string } | null;
 };
 type Named = { ref: string; label: string };
+
+/** 能勾“和他一起走”的自己的角色：坐在车上的跟着驾驶者走（带上车的人不用勾，勾了也走不了），坠落中的哪也去不了。 */
+export function companionsFor(actor: string, own: OwnChar[]): OwnChar[] {
+  return own.filter((o) => o.ref !== actor && !o.ride?.riding && !o.falling);
+}
 export type Ride = {
   vehicle: { id: string | null; label: string; seats: number; passengers: Named[]; pending: Named[] } | null;
   riding: Named | null;
@@ -77,9 +82,18 @@ export function usePlanState(own: OwnChar[], skills: Skill[]): Ctx {
   const update = useCallback((key: string, p: Partial<Planned>) => setPlan((xs) => xs.map((x) => (x.key === key ? { ...x, ...p } : x))), []);
   const remove = useCallback((key: string) => setPlan((xs) => xs.filter((x) => x.key !== key)), []);
   const clear = useCallback(() => setPlan([]), []);
+  // 勾了“一起走”之后又上了车（或开始坠落）的人不再算同伴：跟着驾驶者走，勾选框也不再显示
+  const live = useMemo(
+    () =>
+      plan.map((p) => {
+        const ok = new Set(companionsFor(p.actor, own).map((o) => o.ref));
+        return p.companions.every((c) => ok.has(c)) ? p : { ...p, companions: p.companions.filter((c) => ok.has(c)) };
+      }),
+    [plan, own],
+  );
   return useMemo(
-    () => ({ own, skills, plan, actor, setActor, configuring, setConfiguring, via, addVia, clearVia, add, update, remove, clear }),
-    [own, skills, plan, actor, configuring, via, addVia, clearVia, add, update, remove, clear],
+    () => ({ own, skills, plan: live, actor, setActor, configuring, setConfiguring, via, addVia, clearVia, add, update, remove, clear }),
+    [own, skills, live, actor, configuring, via, addVia, clearVia, add, update, remove, clear],
   );
 }
 

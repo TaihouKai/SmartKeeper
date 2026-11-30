@@ -3,7 +3,7 @@ import { api, call, type Schemas } from "../api/client";
 import { useI18n } from "../i18n";
 import { ErrorBox, formatDuration } from "../ui/components";
 import { useAction } from "../ui/hooks";
-import { choiceParts, describePlanned, toCompose, useActionPlan, type OwnChar, type Skill } from "./actionPlan";
+import { choiceParts, companionsFor, describePlanned, toCompose, useActionPlan, type OwnChar, type Skill } from "./actionPlan";
 import { prettyMentions } from "./events";
 
 export type Target = { ref: string; label: string };
@@ -280,9 +280,7 @@ export function ActionPanel({
             <span className="pl-plan-no">{i + 1}.</span>
             <span className="pl-plan-text">{describePlanned(p, own, skills, t)}</span>
             {p.to &&
-              own
-                .filter((o) => o.ref !== p.actor)
-                .map((o) => (
+              companionsFor(p.actor, own).map((o) => (
                   <label key={o.ref} className="sk-inline pl-plan-with">
                     <input
                       type="checkbox"
