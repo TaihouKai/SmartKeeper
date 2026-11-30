@@ -78,6 +78,10 @@ def test_chapters_hold_each_players_actions_and_outcomes() -> None:
         Round(game_id="g", no=2, status="collecting", started_second=60),
     ]
     at = storypdf.clock(datetime(2031, 2, 3, 23, 0), WORDS)
+    check: dict[str, JsonValue] = {"who": "Ann", "what": "Spot", "kind": "check", "rolls": [4]}
+    check |= {"total": 9, "result": "失败", "success": False}
+    dmg: dict[str, JsonValue] = {"who": "Ogre", "what": "Club", "kind": "effect", "op": "damage"}
+    dmg |= {"rolls": [3, 5], "total": 8.5}
     pro, one, two = storypdf.collect(
         events=log.events,
         rounds=rounds,
@@ -85,6 +89,7 @@ def test_chapters_hold_each_players_actions_and_outcomes() -> None:
         cast_names={"p1": "Ann", "p2": "Bob"},
         at=at,
         words=WORDS,
+        rolls={1: [("p1", check), (None, dmg)]},
     )
     assert pro.public == ["Night falls."]
     assert beats(pro) == [("Ann", "result", "You wake up.")]
@@ -93,10 +98,13 @@ def test_chapters_hold_each_players_actions_and_outcomes() -> None:
     assert beats(one) == [
         ("Ann", "instant", "Ann：cloak（开）"),
         ("Ann", "action", "walk to Church"),
+        ("Ann", "dice", "Ann·Spot：掷出 4，共 9，失败"),  # 掷骰在结果前面
         ("Ann", "result", "You reach Church."),
         ("Bob", "action", "greet the priest"),
         ("Bob", "result", "The priest nods."),
+        ("NPC", "dice", "Ogre·Club的伤害：掷出 3、5，共 8.5"),
     ]
+    assert one.parts[-1].color == -1
     assert one.public == ["Bells ring at Church."]
     # 还没裁定的一轮
     assert beats(two) == [("Bob", "action", "leave"), ("Bob", "pending", WORDS["story.pending"])]
@@ -144,8 +152,10 @@ def test_admin_exports_the_story_of_a_played_game(site: Site) -> None:
         echo = c.post("/api/action/parse", json={"text": "我四处看看"}).json()
         assert c.post("/api/action", json={"parse_id": echo["parse_id"]}).status_code == 200
     e = site.services.engine
-    story = storypdf.build(e, game_id, WORDS, date(2026, 1, 1))
+    story = storypdf.build(e, site.services.rules, game_id, WORDS, date(2026, 1, 1))
     assert [c[1] for c in story.cast] == ["P0", "P1"]
+    # 角色卡和玩家自己导出的一样
+    assert [(p, c.name) for p, c in story.cards] == [("P0", "Hero 0"), ("P1", "Hero 1")]
     one = next(c for c in story.chapters if c.title == "第 1 轮")
     kinds = beats(one)
     assert ("P0", "action", "我四处看看") in kinds
@@ -155,4 +165,5 @@ def test_admin_exports_the_story_of_a_played_game(site: Site) -> None:
     assert r.status_code == 200
     assert r.headers["content-type"] == "application/pdf"
     assert r.content.startswith(b"%PDF")
+    assert b"/Outlines" in r.content  # 书签（目录）
     assert players[0].get(f"/api/admin/games/{game_id}/story").status_code == 403

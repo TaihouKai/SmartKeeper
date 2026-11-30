@@ -323,19 +323,18 @@ def _p(text: str) -> str:
     return escape(text).replace("\n", "<br/>")
 
 
-def render(cards: Sequence[Card], words: Mapping[str, str], book: str) -> bytes:
+def card_flowables(
+    cards: Sequence[Card], words: Mapping[str, str], book: str, width: float
+) -> list[list[Any]]:
+    """每张卡排成一串 flowable（第一个是卡的标题）。导出角色卡和导出一局的经过共用。"""
     from reportlab.lib import colors
-    from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
-    from reportlab.pdfgen.canvas import Canvas
     from reportlab.platypus import (
         CondPageBreak,
         Flowable,
         KeepTogether,
-        PageBreak,
         Paragraph,
-        SimpleDocTemplate,
         Spacer,
         Table,
         TableStyle,
@@ -363,10 +362,6 @@ def render(cards: Sequence[Card], words: Mapping[str, str], book: str) -> bytes:
     small = style("small", fontSize=8.5, leading=12)
     use_s = style("use", fontSize=9, leading=13, leftIndent=10)
     effect_s = style("effect", fontSize=8.5, leading=12, textColor=colors.HexColor(MUTED))
-
-    page_w, _page_h = A4
-    margin = 16 * mm
-    width = page_w - 2 * margin
 
     def heading(text: str) -> list[Flowable]:
         rule = Table([[""]], colWidths=[width], rowHeights=[2])
@@ -455,10 +450,10 @@ def render(cards: Sequence[Card], words: Mapping[str, str], book: str) -> bytes:
             line += f"　{_p(e.text)}"
         return Paragraph(line, small)
 
-    story: list[Flowable] = []
-    for i, c in enumerate(cards):
-        if i:
-            story.append(PageBreak())
+    out: list[list[Any]] = []
+    for c in cards:
+        story: list[Flowable] = []
+        out.append(story)
         story.append(Paragraph(_p(c.name), title))
         story.append(Paragraph(_p(f"{c.kind} · {book}" if book else c.kind), sub))
         if c.facts:
@@ -480,6 +475,24 @@ def render(cards: Sequence[Card], words: Mapping[str, str], book: str) -> bytes:
                 story.append(KeepTogether([*first, auto_entry(sec.auto[0])]))
                 story += [auto_entry(e) for e in sec.auto[1:]]
                 story.append(Spacer(1, 4))
+    return out
+
+
+def render(cards: Sequence[Card], words: Mapping[str, str], book: str) -> bytes:
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.units import mm
+    from reportlab.pdfgen.canvas import Canvas
+    from reportlab.platypus import PageBreak, SimpleDocTemplate, Spacer
+
+    regular, _bold = register_fonts()
+    page_w, _page_h = A4
+    margin = 16 * mm
+    story: list[Any] = []
+    for i, flows in enumerate(card_flowables(cards, words, book, page_w - 2 * margin)):
+        if i:
+            story.append(PageBreak())
+        story += flows
 
     def footer(canvas: Canvas, doc: Any) -> None:
         canvas.saveState()

@@ -1031,6 +1031,12 @@ T: dict[str, tuple[str, str]] = {
     "story.not_started": ("还没开场", "Not started yet"),
     "story.exported": ("导出于 {d}", "Exported {d}"),
     "story.meters": ("{m} 米", "{m} m"),
+    "story.contents": ("目录", "Contents"),
+    "story.overview": ("人物和地图", "Cast and map"),
+    "story.cards": ("角色卡", "Character sheets"),
+    "story.story": ("经过", "What happened"),
+    "story.dice": ("掷骰", "Roll"),
+    "story.npcs": ("NPC", "NPCs"),
     "story.empty": ("这一局还没有发生什么。", "Nothing has happened in this game yet."),
     "games.story_pdf": ("导出经过（PDF）", "Export the story (PDF)"),
     "games.story_pdf_hint": (

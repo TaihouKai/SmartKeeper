@@ -4719,6 +4719,40 @@ class Engine:
                 )
         return out
 
+    def round_rolls(
+        self, game_id: str, round_no: int
+    ) -> list[tuple[str | None, dict[str, JsonValue]]]:
+        """管理员看的：发布了的这一轮谁掷了什么骰（和玩家看到的同样写法，见 dicelog）。
+        返回 (玩家 id, 一行)，NPC 掷的玩家 id 是 None。没发布的轮次没有（还会重跑）。"""
+        adjs = self._events.view_for(game_id, KP, types=["adjudication"], round_no=round_no)
+        if not adjs:
+            return []
+        adj = Adjudication.model_validate(adjs[-1].payload["adjudication"])
+        pack = self.rulepack(game_id)
+        snap = self._repo.get_round(game_id, round_no).snapshot
+        state = snap if snap is not None else self._state(game_id)
+        attempt = self.current_attempt(game_id, round_no)
+        listed = {u.seq for u in adj.uses}
+
+        def label(check: str) -> str:
+            try:
+                return self._rules.check_spec(pack, check).label or check
+            except (ValidationFailed, NotFound):
+                return check
+
+        controls = _obj(state.get("controls"))
+        owned: dict[str, list[str]] = {
+            pid: [str(x) for x in _list(ents)] for pid, ents in controls.items()
+        }
+        taken = {e for ents in owned.values() for e in ents}
+        out: list[tuple[str | None, dict[str, JsonValue]]] = []
+        groups: list[tuple[str | None, list[str]]] = [*owned.items()]
+        groups.append((None, [e for e in _obj(state.get("entities")) if e not in taken]))
+        for pid, ents in groups:
+            mine = {e: self._entity_name(state, e, pack) for e in ents}
+            out += [(pid, row) for row in dicelog.own_rolls(attempt, listed, mine, label)]
+        return out
+
     def _remote_sensing(
         self, game_id: str, round_no: int, adj: Adjudication, controls: Mapping[str, set[str]]
     ) -> set[str]:

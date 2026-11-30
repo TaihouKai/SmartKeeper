@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import copy
+
 import pytest
 
 from smartkeeper.contracts import (
@@ -419,6 +421,33 @@ def test_players_see_their_own_rolls_when_the_round_is_published(small: Table) -
     assert mine[0].visibility.players == (p0,)
     feedback = next(x for x in e.view_for(g, p0) if x.type == "feedback")
     assert mine[0].seq < feedback.seq  # 先看到骰子，再看到 KP 的描写
+
+
+def test_admin_sees_every_roll_of_a_published_round(small: Table) -> None:
+    """管理员导出经过用：发布了的一轮里每个玩家的角色和 NPC 掷的骰，归到各自的玩家（NPC 是 None）。"""
+    t = closed(small)
+    e, g = t.engine, t.game_id
+    p0, p1 = t.players
+    ent = t.entities(p0)[0]
+    npc = copy.deepcopy(e.world_state(g)["entities"][t.entities(p1)[0]])  # type: ignore[index]
+    npc["sheet"]["name"] = "Guard"  # type: ignore[index]
+    e.admin_patch(g, [PatchOp(op="add", path="/entities/npc_guard", value=npc)])
+    check = t.pack.checks[0].name
+    e.begin_plan(g)
+    mine = e.run_check(g, ent, check, against=10)
+    guard = e.run_check(g, "npc_guard", check, against=10)
+    assert e.round_rolls(g, 1) == []  # 还没发布
+    adj = t.simple_adjudication()
+    e.apply_adjudication(g, adj)
+    for o in adj.outcomes:
+        e.set_feedback_draft(g, o.player_id, "fb")
+    e.publish_round(g)
+    rows = e.round_rolls(g, 1)
+    assert [(pid, r["total"]) for pid, r in rows] == [
+        (p0, mine.roll.total),
+        (None, guard.roll.total),
+    ]
+    assert rows[1][1]["who"] == "Guard"
 
 
 def test_hidden_rolls_are_not_shown_to_the_player() -> None:

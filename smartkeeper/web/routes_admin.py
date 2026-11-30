@@ -727,7 +727,7 @@ def build_admin_router(s: Services, auth: Auth) -> APIRouter:
     )
     def story_pdf(game_id: str, lang: Literal["zh", "en"] = "zh") -> Response:
         """这一局的经过导出成 PDF：全部玩家每一轮的行动和 KP 的结果，附一张简略地图。"""
-        data = storypdf.export(e, game_id, s.messages, lang)
+        data = storypdf.export(e, s.rules, game_id, s.messages, lang)
         return Response(
             content=data,
             media_type="application/pdf",

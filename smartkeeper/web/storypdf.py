@@ -24,13 +24,14 @@ from xml.sax.saxutils import escape
 
 from pydantic import JsonValue
 
-from smartkeeper.contracts import KP, Event, MapData, MapFeature, Player, Round
+from smartkeeper.contracts import KP, Event, MapData, MapFeature, NotFound, Player, Round, Rules
 from smartkeeper.engine import Engine, split_front_matter
-from smartkeeper.web.sheetpdf import ACCENT, INK, LINE, MUTED, PANEL, register_fonts
+from smartkeeper.web import sheetpdf
+from smartkeeper.web.sheetpdf import ACCENT, INK, LINE, MUTED, PANEL, Card, register_fonts
 
 # ---------------- 要印的内容 ----------------
 
-BeatKind = Literal["action", "instant", "result", "pending"]
+BeatKind = Literal["action", "instant", "dice", "result", "pending"]
 
 
 @dataclass
@@ -45,7 +46,7 @@ class Part:
 
     player: str
     cast: str  # 他的角色名
-    color: int  # 第几个玩家（地图上的颜色）
+    color: int  # 第几个玩家（地图上的颜色）；NPC 是 -1
     beats: list[Beat] = field(default_factory=list[Beat])
 
 
@@ -80,6 +81,7 @@ class Story:
     cast: list[tuple[int, str, str]]  # (颜色, 玩家, 角色)
     chapters: list[Chapter]
     sketch: Sketch | None
+    cards: list[tuple[str, Card]] = field(default_factory=list[tuple[str, Card]])  # (玩家, 角色卡)
 
 
 _MENTION = re.compile(r"@\[([^\]]*)\]\(([^)]*)\)")
@@ -148,6 +150,51 @@ def _controls(state: Mapping[str, JsonValue], pid: str) -> list[str]:
     return [str(x) for x in cast(list[Any], raw)] if isinstance(raw, list) else []
 
 
+def _num(x: object) -> str:
+    return f"{round(x, 2):g}" if isinstance(x, int | float) else "?"
+
+
+def dice_line(row: Mapping[str, JsonValue], words: Mapping[str, str]) -> str:
+    """一次掷骰写成一行（和玩家界面上同样的写法：谁、什么检定、点数、总数、结果、命中没有）。"""
+    rolls = row.get("rolls")
+    p = {
+        "who": str(row.get("who") or ""),
+        "what": str(row.get("what") or "") or words["dice.unnamed"],
+        "dice": words["dice.sep"].join(_num(x) for x in cast(list[Any], rolls))
+        if isinstance(rolls, list)
+        else "",
+        "total": _num(row.get("total")),
+    }
+
+    def fill(key: str, extra: Mapping[str, str] | None = None) -> str:
+        out = words[key]
+        for k, v in {**p, **(extra or {})}.items():
+            out = out.replace("{" + k + "}", v)
+        return out
+
+    if row.get("kind") == "effect":
+        return fill("dice.damage" if row.get("op") == "damage" else "dice.effect")
+    result, success, hit = row.get("result"), row.get("success"), row.get("hit")
+    tail = (
+        fill("dice.result", {"result": str(result)})
+        if result
+        else words["dice.success"]
+        if success is True
+        else words["dice.failure"]
+        if success is False
+        else ""
+    )
+    tail += words["dice.hit"] if hit is True else words["dice.miss"] if hit is False else ""
+    if row.get("against"):
+        tail += fill("dice.against", {"result": str(row.get("against"))})
+    kind = row.get("kind")
+    key = "dice.defense" if kind == "defense" else "dice.save" if kind == "save" else "dice.check"
+    return fill(key, {"tail": tail})
+
+
+type Rolls = Mapping[int, Sequence[tuple[str | None, Mapping[str, JsonValue]]]]
+
+
 def collect(
     *,
     events: Sequence[Event],
@@ -156,9 +203,11 @@ def collect(
     cast_names: Mapping[str, str],
     at: Callable[[int], str],
     words: Mapping[str, str],
+    rolls: Rolls | None = None,
 ) -> list[Chapter]:
     """按轮整理：序幕（第 0 轮的开场广播、开场私信），然后每一轮的公开消息和每个玩家的戏份。
-    events 是全部事件（KP 视角），cast_names：玩家 -> 他的角色名。"""
+    events 是全部事件（KP 视角），cast_names：玩家 -> 他的角色名；
+    rolls：轮次 -> (玩家 id 或 None 表示 NPC, 一次掷骰)，掷骰放在结果前面。"""
     order = {p.id: i for i, p in enumerate(players)}
     by_round: dict[int, list[Event]] = {}
     for e in events:
@@ -217,8 +266,16 @@ def collect(
                     .replace("{entry}", str(e.payload.get("entry") or ""))
                 )
                 beats.setdefault(to, []).append((e.seq, Beat("instant", line)))
-        for pid in sorted(beats, key=lambda x: order[x]):
-            got = [b for _, b in sorted(beats[pid], key=lambda x: x[0])]
+        dice: dict[str | None, list[Beat]] = {}
+        for pid, row in (rolls or {}).get(no, ()):
+            if pid is None or pid in order:
+                dice.setdefault(pid, []).append(Beat("dice", dice_line(row, words)))
+        who: set[str] = set(beats) | {x for x in dice if x is not None}
+        for pid in sorted(who, key=order.__getitem__):
+            got = [b for _, b in sorted(beats.get(pid, []), key=lambda x: x[0])]
+            # 掷骰（裁定时掷的）放在这一轮的结果前面
+            at_result = next((i for i, b in enumerate(got) if b.kind == "result"), len(got))
+            got[at_result:at_result] = dice.get(pid, [])
             if got and got[-1].kind != "result" and (r is None or r.status != "published"):
                 got.append(Beat("pending", words["story.pending"]))
             p = players[order[pid]]
@@ -227,6 +284,8 @@ def collect(
                     player=p.display_name, cast=cast_names.get(pid, ""), color=order[pid], beats=got
                 )
             )
+        if dice.get(None):
+            ch.parts.append(Part(player=words["story.npcs"], cast="", color=-1, beats=dice[None]))
         if ch.public or ch.parts:
             chapters.append(ch)
     return chapters
@@ -355,8 +414,9 @@ def _clamp(lo: float, hi: float, mlo: float, mhi: float) -> tuple[float, float]:
 
 def words_for(messages: Mapping[str, Mapping[str, str]], lang: str) -> dict[str, str]:
     table = messages.get(lang) or messages.get("zh") or {}
-    keys = [k for k in (messages.get("zh") or {}) if k.startswith("story.")] + ["pdf.page"]
-    return {k: table.get(k, k) for k in keys}
+    keys = [k for k in (messages.get("zh") or {}) if k.startswith(("story.", "dice."))]
+    # 角色卡那部分要的字（pdf.*、技能效果的 ex.*）
+    return sheetpdf.words_for(messages, lang) | {k: table.get(k, k) for k in keys}
 
 
 def _title(scenario_public: str) -> str:
@@ -364,7 +424,7 @@ def _title(scenario_public: str) -> str:
     return next((ln[2:].strip() for ln in body.splitlines() if ln.startswith("# ")), "")
 
 
-def build(e: Engine, game_id: str, words: Mapping[str, str], today: date) -> Story:
+def build(e: Engine, rules: Rules, game_id: str, words: Mapping[str, str], today: date) -> Story:
     g = e.game(game_id)
     players = e.players(game_id)
     events = e.view_for(game_id, KP)
@@ -372,9 +432,29 @@ def build(e: Engine, game_id: str, words: Mapping[str, str], today: date) -> Sto
     now = e.world_state(game_id)
     cast_names = {p.id: "、".join(_name(now, x) for x in _controls(now, p.id)) for p in players}
     at = clock(start_time(g.scenario_public), words)
+    rolls = {r.no: e.round_rolls(game_id, r.no) for r in rounds if r.status == "published"}
     chapters = collect(
-        events=events, rounds=rounds, players=players, cast_names=cast_names, at=at, words=words
+        events=events,
+        rounds=rounds,
+        players=players,
+        cast_names=cast_names,
+        at=at,
+        words=words,
+        rolls=rolls,
     )
+    # 角色卡：和玩家自己导出的一样（他提交的那套卡，数值按现在的钟点算）
+    pack = e.rulepack(game_id)
+    cards: list[tuple[str, Card]] = []
+    for p in players:
+        if not cast_names[p.id]:
+            continue
+        try:
+            subs = e.submitted_character(p.id)
+        except NotFound:
+            continue
+        sheets = [(x.template, x.sheet.model_dump(mode="json", by_alias=True)) for x in subs]
+        built = sheetpdf.build_cards(rules, pack, sheets, e.sheet_clock(game_id), words)
+        cards += [(p.display_name, c) for c in built]
     # 地图：开场后、每轮发布后、现在的位置
     states: list[Mapping[str, JsonValue]] = []
     opened = next((x.seq for x in events if x.type == "round_opened"), None)
@@ -408,7 +488,7 @@ def build(e: Engine, game_id: str, words: Mapping[str, str], today: date) -> Sto
         x
         for x in (
             _title(g.scenario_public),
-            e.rulepack(game_id).world.name,
+            pack.world.name,
             upto,
             words["story.exported"].replace("{d}", today.isoformat()),
         )
@@ -423,12 +503,19 @@ def build(e: Engine, game_id: str, words: Mapping[str, str], today: date) -> Sto
         ],
         chapters=chapters,
         sketch=sk,
+        cards=cards,
     )
 
 
-def export(e: Engine, game_id: str, messages: Mapping[str, Mapping[str, str]], lang: str) -> bytes:
+def export(
+    e: Engine,
+    rules: Rules,
+    game_id: str,
+    messages: Mapping[str, Mapping[str, str]],
+    lang: str,
+) -> bytes:
     words = words_for(messages, lang)
-    return render(build(e, game_id, words, date.today()), words)
+    return render(build(e, rules, game_id, words, date.today()), words)
 
 
 # ---------------- 排版 ----------------
@@ -479,12 +566,14 @@ def render(story: Story, words: Mapping[str, str]) -> bytes:
         CondPageBreak,
         Flowable,
         KeepTogether,
+        PageBreak,
         Paragraph,
         SimpleDocTemplate,
         Spacer,
         Table,
         TableStyle,
     )
+    from reportlab.platypus.tableofcontents import TableOfContents
 
     regular, bold = register_fonts()
 
@@ -499,6 +588,9 @@ def render(story: Story, words: Mapping[str, str]) -> bytes:
         return ParagraphStyle(name, **(base | kw))
 
     title_s = style("title", fontName=bold, fontSize=22, leading=28)
+    part_s = style(
+        "part", fontName=bold, fontSize=18, leading=24, textColor=colors.HexColor(ACCENT)
+    )
     sub_s = style("sub", fontSize=9, textColor=colors.HexColor(MUTED), spaceAfter=10)
     h2 = style("h2", fontName=bold, fontSize=13, leading=17, textColor=colors.HexColor(ACCENT))
     when_s = style("when", fontSize=8.5, leading=11, textColor=colors.HexColor(MUTED))
@@ -518,7 +610,20 @@ def render(story: Story, words: Mapping[str, str]) -> bytes:
     margin = 16 * mm
     width = page_w - 2 * margin
 
-    def heading(text: str, when: str = "") -> list[Flowable]:
+    # 目录：记下的标题排完时记下页码（要排两遍才知道页码，见 multiBuild），同时加 PDF 书签
+    marks: dict[int, tuple[int, str, str]] = {}  # id(标题) -> (层级, 文字, 书签名)
+
+    def mark(f: Flowable, level: int, text: str) -> Flowable:
+        marks[id(f)] = (level, text, f"sk{len(marks)}")
+        return f
+
+    def part(text: str) -> list[Flowable]:
+        """一大节：另起一页，大标题。"""
+        rule = Table([[""]], colWidths=[width], rowHeights=[3])
+        rule.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 1.6, colors.HexColor(ACCENT))]))
+        return [PageBreak(), mark(Paragraph(_p(text), part_s), 0, text), rule, Spacer(1, 8)]
+
+    def heading(text: str, when: str = "", level: int | None = None) -> list[Flowable]:
         rule = Table([[""]], colWidths=[width], rowHeights=[2])
         rule.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.8, colors.HexColor(ACCENT))]))
         head: Flowable = Paragraph(_p(text), h2)
@@ -538,10 +643,12 @@ def render(story: Story, words: Mapping[str, str]) -> bytes:
                 )
             )
             head = row
+        if level is not None:
+            mark(head, level, text)
         return [CondPageBreak(40 * mm), Spacer(1, 10), head, rule, Spacer(1, 6)]
 
     def swatch(i: int) -> str:
-        return f'<font color="{color_of(i)}">■</font> '
+        return f'<font color="{color_of(i) if i >= 0 else MUTED}">■</font> '
 
     class MapSketch(Flowable):
         """静态地图：地物铺底，各玩家的路、起点（空心）、现在的位置（实心，标名字），地点的名字。"""
@@ -686,12 +793,23 @@ def render(story: Story, words: Mapping[str, str]) -> bytes:
             c.setLineWidth(0.6)
             c.rect(0, 0, w, h, stroke=1, fill=0)
 
+    toc = TableOfContents()
+    toc.dotsMinLevel = 0
+    toc.levelStyles = [
+        style("toc0", fontName=bold, fontSize=11, leading=20, leftIndent=0, firstLineIndent=0),
+        style("toc1", fontSize=9.5, leading=15, leftIndent=16, firstLineIndent=0),
+    ]
     out: list[Flowable] = [
         Paragraph(_p(story.title), title_s),
         Paragraph(_p(story.subtitle), sub_s),
+        Spacer(1, 6),
+        Paragraph(_p(words["story.contents"]), h2),
+        Spacer(1, 4),
+        toc,
     ]
+    out += part(words["story.overview"])
     if story.cast:
-        out += heading(words["story.cast"])
+        out += heading(words["story.cast"], level=1)
         rows = [
             [
                 Paragraph(swatch(i) + f"<b>{_p(player)}</b>", legend_s),
@@ -713,17 +831,25 @@ def render(story: Story, words: Mapping[str, str]) -> bytes:
         )
         out.append(t)
     if story.sketch is not None:
-        out += heading(words["story.map"])
+        out += heading(words["story.map"], level=1)
         out.append(MapSketch(story.sketch, width, page_h * 0.5))
         out.append(Spacer(1, 4))
         out.append(Paragraph(_p(words["story.map_hint"]), small))
         if story.sketch.attribution:
             out.append(Paragraph(_p(story.sketch.attribution), small))
+    if story.cards:
+        out += part(words["story.cards"])
+        for n, (player, card) in enumerate(story.cards):
+            flows: list[Flowable] = sheetpdf.card_flowables([card], words, player, width)[0]
+            mark(flows[0], 1, f"{card.name}（{player}）")
+            if n:
+                out.append(PageBreak())
+            out += flows
+    out += part(words["story.story"])
     if not story.chapters:
-        out.append(Spacer(1, 12))
         out.append(Paragraph(_p(words["story.empty"]), public_s))
     for ch in story.chapters:
-        out += heading(ch.title, ch.when)
+        out += heading(ch.title, ch.when, level=1)
         for text in ch.public:
             box = Table([[Paragraph(_p(text), public_s)]], colWidths=[width])
             box.setStyle(
@@ -738,14 +864,15 @@ def render(story: Story, words: Mapping[str, str]) -> bytes:
                 )
             )
             out += [box, Spacer(1, 6)]
-        for part in ch.parts:
-            head = swatch(part.color) + f"<b>{_p(part.player)}</b>"
-            if part.cast:
-                head += f'  <font size="9" color="{MUTED}">{_p(part.cast)}</font>'
+        for pt in ch.parts:
+            head = swatch(pt.color) + f"<b>{_p(pt.player)}</b>"
+            if pt.cast:
+                head += f'  <font size="9" color="{MUTED}">{_p(pt.cast)}</font>'
             flow: list[Flowable] = [Paragraph(head, who_s)]
-            for b in part.beats:
-                if b.kind == "action":
-                    tag = f'<font color="{ACCENT}">{_p(words["story.action"])}</font>　'
+            for b in pt.beats:
+                if b.kind in ("action", "dice"):
+                    word = words["story.action" if b.kind == "action" else "story.dice"]
+                    tag = f'<font color="{ACCENT}">{_p(word)}</font>　'
                     flow.append(Paragraph(tag + _p(b.text), action_s))
                 elif b.kind == "instant":
                     flow.append(Paragraph(_p(b.text), instant_s))
@@ -768,8 +895,19 @@ def render(story: Story, words: Mapping[str, str]) -> bytes:
         canvas.drawCentredString(page_w / 2, 9 * mm, f"{title} · {text}")
         canvas.restoreState()
 
+    class Doc(SimpleDocTemplate):
+        def afterFlowable(self, flowable: Flowable) -> None:
+            m = marks.get(id(flowable))
+            if m is None:
+                return
+            level, text, key = m
+            c = self.canv
+            c.bookmarkPage(key)
+            c.addOutlineEntry(text, key, level=level, closed=False)
+            self.notify("TOCEntry", (level, text, self.page, key))
+
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(
+    doc = Doc(
         buf,
         pagesize=A4,
         leftMargin=margin,
@@ -778,5 +916,5 @@ def render(story: Story, words: Mapping[str, str]) -> bytes:
         bottomMargin=16 * mm,
         title=title,
     )
-    doc.build(out, onFirstPage=footer, onLaterPages=footer)
+    doc.multiBuild(out, onFirstPage=footer, onLaterPages=footer)
     return buf.getvalue()
