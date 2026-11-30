@@ -1,14 +1,22 @@
 import { useState } from "react";
 import { useI18n } from "../i18n";
 
-/** 面板上的一个自己的角色：此刻的视觉、气息感知半径（米，0 是没有这个通道）。 */
-export type PanelEntity = { ref: string; name: string; sight: number; presence: number };
-export type Shown = Record<string, { sight?: boolean; presence?: boolean }>;
-type Channel = "sight" | "presence";
+/** 面板上的一个自己的角色：此刻的视觉、气息感知半径（米，0 是没有这个通道），他放的设置物里最大的球形范围（米，没有是 0）。 */
+export type PanelEntity = { ref: string; name: string; sight: number; presence: number; placements: number };
+/** 各角色打开了哪些范围。设置物没设过算开着（放了结界就想看到它罩着哪里）。 */
+export type Shown = Record<string, { sight?: boolean; presence?: boolean; placements?: boolean }>;
+export type Channel = "sight" | "presence" | "placements";
+const CHANNELS = ["sight", "presence", "placements"] as const;
 
-const HELP = ["person", "pin", "snap", "landmark", "place", "route", "sight", "sphere"] as const;
+/** 这个范围开着没有。 */
+export function isShown(shown: Shown, ref: string, ch: Channel): boolean {
+  const v = shown[ref]?.[ch];
+  return ch === "placements" ? v !== false : Boolean(v);
+}
 
-/** 叠在地图左下角的操作面板：每个自己的角色两个开关（视觉、气息的感知范围），一个“吸附到路”开关，一个“?”按钮看操作说明。 */
+const HELP = ["person", "pin", "snap", "landmark", "place", "route", "sight", "sphere", "placement"] as const;
+
+/** 叠在地图左下角的操作面板：每个自己的角色三个开关（视觉、气息的感知范围，自己放的设置物的范围），一个“吸附到路”开关，一个“?”按钮看操作说明。 */
 export function MapPanel({ entities, shown, onToggle, snap, onSnap }: { entities: PanelEntity[]; shown: Shown; onToggle: (ref: string, ch: Channel) => void; snap: boolean; onSnap: () => void }) {
   const { t } = useI18n();
   const [help, setHelp] = useState(false);
@@ -30,6 +38,7 @@ export function MapPanel({ entities, shown, onToggle, snap, onSnap }: { entities
               <th />
               <th>{t("map.panel.sight")}</th>
               <th>{t("map.panel.presence")}</th>
+              <th>{t("map.panel.placements")}</th>
             </tr>
           </thead>
           <tbody>
@@ -38,12 +47,12 @@ export function MapPanel({ entities, shown, onToggle, snap, onSnap }: { entities
                 <td className="pl-mp-name" title={e.name}>
                   {e.name}
                 </td>
-                {(["sight", "presence"] as const).map((ch) => {
+                {CHANNELS.map((ch) => {
                   const r = e[ch];
-                  const on = Boolean(shown[e.ref]?.[ch]) && r > 0;
+                  const on = isShown(shown, e.ref, ch) && r > 0;
                   return (
                     <td key={ch}>
-                      <label className={`sk-toggle sk-toggle-${ch}`} title={r > 0 ? t("map.panel.range", { m: String(Math.round(r)) }) : t("map.panel.none")}>
+                      <label className={`sk-toggle sk-toggle-${ch}`} title={r > 0 ? t("map.panel.range", { m: String(Math.round(r)) }) : t(ch === "placements" ? "map.panel.no_placements" : "map.panel.none")}>
                         <input type="checkbox" role="switch" checked={on} disabled={r <= 0} onChange={() => onToggle(e.ref, ch)} />
                         <span className="sk-toggle-track" />
                       </label>

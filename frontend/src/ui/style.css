@@ -433,6 +433,7 @@ tr.inactive { opacity: 0.5; }
 .sk-toggle input:checked + .sk-toggle-track::after { transform: translateX(16px); }
 .sk-toggle-sight input:checked + .sk-toggle-track { background: #12a39a; border-color: #12a39a; }
 .sk-toggle-presence input:checked + .sk-toggle-track { background: #9b4dca; border-color: #9b4dca; }
+.sk-toggle-placements input:checked + .sk-toggle-track { background: #d0841b; border-color: #d0841b; }
 .sk-toggle input:disabled + .sk-toggle-track { opacity: 0.4; border-style: dashed; }
 .sk-toggle input:disabled + .sk-toggle-track::after { background: color-mix(in srgb, var(--fg) 50%, var(--card)); box-shadow: none; }
 .sk-toggle input:disabled { cursor: not-allowed; }

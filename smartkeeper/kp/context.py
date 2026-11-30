@@ -639,6 +639,20 @@ class Contexts:
                 if it.id is not None:
                     declared[it.id] = (str(x.payload.get("text", "")), it.model_dump(mode="json"))
 
+        # 谁坐在谁的交通工具上（乘客 -> 驾驶者）：每个实体的那一行都写明，免得照前几轮的叙述以为谁还被谁载着
+        raw_rides = state.get("rides")
+        ride_map = cast(dict[str, JsonValue], raw_rides) if isinstance(raw_rides, dict) else {}
+        rides = {k: v for k, v in ride_map.items() if isinstance(v, str)}
+
+        def ride_note(eid: str) -> str:
+            driver = rides.get(eid)
+            if driver is not None:
+                return f"坐在 {driver} 开的交通工具上，跟着驾驶者移动"
+            carried = sorted(p for p, d in rides.items() if d == eid)
+            if carried:
+                return f"载着 {carried}，乘客跟着他移动"
+            return "不在任何交通工具上，也没载着谁（没有人带着他移动）"
+
         # 本轮行动
         acting: list[str] = []
         actors: set[str] = set()
@@ -656,13 +670,16 @@ class Contexts:
             for eid in ents:
                 act = acts.get(eid)
                 if act is None:
-                    lines.append(f"- 实体 {eid}：这一轮没有安排行动（留在原地，没做什么）。")
+                    lines.append(
+                        f"- 实体 {eid}：这一轮没有安排行动（留在原地，没做什么）；{ride_note(eid)}。"
+                    )
                     continue
                 actors.add(eid)
                 left = act.end - end
                 status = "本轮内做完" if left <= 0 else f"本轮结束时还没做完，还剩 {left} 秒"
                 lines.append(
-                    f"- 实体 {eid}：进行中的行动，第 {act.start} 秒开始，第 {act.end} 秒结束（{status}）"
+                    f"- 实体 {eid}：进行中的行动，第 {act.start} 秒开始，第 {act.end} 秒结束（{status}）；"
+                    + ride_note(eid)
                 )
                 for st in act.steps:
                     text, item = declared.get(st.item, ("", None))

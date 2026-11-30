@@ -1417,6 +1417,8 @@
       "pin_do": "Drop a pin: what it is, how long to get there, go there",
       "place": "Name tags",
       "place_do": "Places in the story; names in messages are tappable too",
+      "placement": "Orange dome",
+      "placement_do": "Range of your own wards and traps (a sphere around it; ones covering a whole building aren't drawn)",
       "route": "Blue lines",
       "route_do": "Routes: solid is under way, dashed is planned",
       "sight": "Teal volume",
@@ -1437,7 +1439,9 @@
     "no_webgl": "This browser can't show the 3D map (WebGL is unavailable). Try another browser or turn on hardware acceleration; chat and actions still work.",
     "panel": {
       "help": "How to use the map",
+      "no_placements": "Nothing placed with a round range",
       "none": "No such sense",
+      "placements": "Placed",
       "presence": "Presence",
       "range": "{m} m radius",
       "sight": "Sight",

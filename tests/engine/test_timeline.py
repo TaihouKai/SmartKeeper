@@ -522,6 +522,8 @@ def test_placed_trap_triggers_once_and_tells_its_owner() -> None:
     assert traps["pl_1_1"]["radius"] == 5 and traps["pl_1_1"]["charges"] == 1  # type: ignore[index]
     # 设置者自己看得到；p1 在 30 米外，发现距离 90 × 0.2 = 18 米，看不到
     assert [x.mine for x in e.scene(g, p0).entities[0].placements] == [True]
+    mine = e.scene(g, p0).entities[0].placements[0]
+    assert mine.radius == 5 and mine.building is None  # 球形的范围：地图上画成圆罩
     # 第二轮：p1 走过陷阱，被触发；设置者开了通知，也必须有结果
     wait(t, p0, 300)
     e.close_round(g)

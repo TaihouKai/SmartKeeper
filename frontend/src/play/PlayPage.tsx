@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { IntelFacts } from "./intel";
 import { statusLow, statusText } from "./status";
 import { MapView, featureCenter, heightCode, type DisplayMap, type MarkerView, type Pick, type PlaceView, type RouteView, type SightArea, type SphereView } from "../map";
-import { MapPanel, type Shown } from "./MapPanel";
+import { MapPanel, isShown, type Channel, type Shown } from "./MapPanel";
 import type { PlaceTarget } from "./PlaceText";
 import { ErrorBox, LangSwitch, formatDuration, formatGameTime } from "../ui/components";
 import { useAction, usePoll } from "../ui/hooks";
@@ -312,6 +312,11 @@ function ScenePanel({
   );
 }
 
+/** 自己放的、范围是球的设置物（整栋楼的不算）：球心和半径。 */
+function ownSpheres(placements: Schemas["PlacementOut"][]): { lon: number; lat: number; z: number; radius: number }[] {
+  return placements.filter((x) => x.mine && !x.building && x.radius > 0).map((x) => ({ lon: x.pos.lon, lat: x.pos.lat, z: x.pos.z, radius: x.radius }));
+}
+
 /** 角色卡：从顶栏打开的侧栏。数值、条目、状态、改动记录。 */
 function SheetDrawer({ onClose, onUse }: { onClose: () => void; onUse: (s: Skill) => void }) {
   const { t } = useI18n();
@@ -534,7 +539,7 @@ export function PlayPage() {
   );
   // 地图上显示哪些角色的哪种感知范围（操作面板上的开关）
   const [shown, setShown] = useState<Shown>({});
-  const toggleSphere = (ref: string, ch: "sight" | "presence") => setShown((x) => ({ ...x, [ref]: { ...x[ref], [ch]: !x[ref]?.[ch] } }));
+  const toggleSphere = (ref: string, ch: Channel) => setShown((x) => ({ ...x, [ref]: { ...x[ref], [ch]: !isShown(x, ref, ch) } }));
   // 点地图吸附到路：每个浏览器记住自己的选择（存不了就每次默认关）
   const [snap, setSnap] = useState(() => {
     try {
@@ -552,12 +557,13 @@ export function PlayPage() {
       }
       return !v;
     });
-  // 气息不受墙挡：以角色为球心的圆罩
+  // 气息不受墙挡：以角色为球心的圆罩；自己放的设置物（整栋楼的除外）也是以它为球心的球
   const spheres = useMemo<SphereView[]>(
     () =>
-      (scene.data?.entities ?? []).flatMap((e) =>
-        e.pos && shown[e.ref]?.presence ? [{ lon: e.pos.lon, lat: e.pos.lat, z: e.pos.z, radius: e.presence_radius ?? 0, kind: "presence" as const }] : [],
-      ),
+      (scene.data?.entities ?? []).flatMap((e) => [
+        ...(e.pos && isShown(shown, e.ref, "presence") ? [{ lon: e.pos.lon, lat: e.pos.lat, z: e.pos.z, radius: e.presence_radius ?? 0, kind: "presence" as const }] : []),
+        ...(isShown(shown, e.ref, "placements") ? ownSpheres(e.placements ?? []).map((x) => ({ ...x, kind: "placement" as const })) : []),
+      ]),
     [scene.data, shown],
   );
   // 视觉要有视线：问服务器按楼和楼层算好的看得到的地面；角色挪了位置再问一次
@@ -565,7 +571,7 @@ export function PlayPage() {
   useEffect(() => {
     let alive = true;
     for (const e of scene.data?.entities ?? []) {
-      if (!e.pos || !shown[e.ref]?.sight || !(e.sight_radius ?? 0)) continue;
+      if (!e.pos || !isShown(shown, e.ref, "sight") || !(e.sight_radius ?? 0)) continue;
       const key = `${e.pos.lon},${e.pos.lat},${e.pos.z},${e.inside ?? ""},${e.sight_radius},${scene.data?.map_changes.length ?? 0}`;
       if (sightOf[e.ref]?.key === key) continue;
       void call(api.GET("/api/viewshed", { params: { query: { ref: e.ref } } }))
@@ -578,8 +584,11 @@ export function PlayPage() {
       alive = false;
     };
   }, [scene.data, shown]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sightAreas = useMemo<SightArea[]>(() => (scene.data?.entities ?? []).filter((e) => shown[e.ref]?.sight && sightOf[e.ref]).map((e) => sightOf[e.ref]!.area), [scene.data, shown, sightOf]);
-  const panelEntities = useMemo(() => (scene.data?.entities ?? []).map((e) => ({ ref: e.ref, name: e.name, sight: e.sight_radius ?? 0, presence: e.presence_radius ?? 0 })), [scene.data]);
+  const sightAreas = useMemo<SightArea[]>(() => (scene.data?.entities ?? []).filter((e) => isShown(shown, e.ref, "sight") && sightOf[e.ref]).map((e) => sightOf[e.ref]!.area), [scene.data, shown, sightOf]);
+  const panelEntities = useMemo(
+    () => (scene.data?.entities ?? []).map((e) => ({ ref: e.ref, name: e.name, sight: e.sight_radius ?? 0, presence: e.presence_radius ?? 0, placements: Math.max(0, ...ownSpheres(e.placements ?? []).map((x) => x.radius)) })),
+    [scene.data],
+  );
   const placeViews = useMemo<PlaceView[]>(() => (scene.data?.places ?? []).map((p) => ({ id: p.id, name: p.name, lon: p.pos.lon, lat: p.pos.lat, feature: p.feature, radius: p.radius })), [scene.data]);
   const markers = useMemo<MarkerView[]>(() => {
     const s = scene.data;

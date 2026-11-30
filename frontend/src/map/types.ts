@@ -72,12 +72,12 @@ export interface SightArea {
   slabs: { base: number; top: number; polygons: [number, number][][][] }[];
 }
 
-/** 一个角色的感知范围：以他为球心、半径 radius 米的球，地图上画成半透明的圆罩。 */
+/** 一个球形的范围：角色的气息感知（以他为球心），或自己放的设置物（结界、陷阱）的范围。半径 radius 米，地图上画成半透明的圆罩。 */
 export interface SphereView {
   lon: number;
   lat: number;
   /** 球心离地面的高度（米） */
   z: number;
   radius: number;
-  kind: "sight" | "presence";
+  kind: "sight" | "presence" | "placement";
 }

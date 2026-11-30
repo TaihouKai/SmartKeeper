@@ -6851,6 +6851,7 @@ class Engine:
                     pos=places[plid].pos,
                     radius=places[plid].radius,
                     mine=places[plid].owner == e,
+                    building=places[plid].building if places[plid].owner == e else None,
                 )
                 for plid in perceived_placements(space, e)
             )

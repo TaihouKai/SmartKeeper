@@ -4037,6 +4037,8 @@ export interface components {
         };
         /** PlacementOut */
         PlacementOut: {
+            /** Building */
+            building?: string | null;
             /** Label */
             label: string;
             /** Mine */

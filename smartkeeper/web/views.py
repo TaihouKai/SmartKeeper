@@ -344,6 +344,7 @@ class PlacementOut(BaseModel):
     pos: LonLatPoint
     radius: float
     mine: bool
+    building: str | None = None  # 整栋建筑的设置物（自己放的才有）：范围就是这栋楼，不是球
 
 
 class OwnOut(BaseModel):
@@ -450,7 +451,12 @@ def scene(engine: Engine, game_id: str, player_id: str) -> SceneOut:
                 ],
                 placements=[
                     PlacementOut(
-                        ref=x.ref, label=x.label, pos=lonlat(m, x.pos), radius=x.radius, mine=x.mine
+                        ref=x.ref,
+                        label=x.label,
+                        pos=lonlat(m, x.pos),
+                        radius=x.radius,
+                        mine=x.mine,
+                        building=x.building,
                     )
                     for x in e.placements
                 ],

@@ -45,6 +45,7 @@ const COLORS = {
   landmark: "#7a5c2e",
   sight: "#12a39a",
   presence: "#9b4dca",
+  placement: "#d0841b",
 };
 
 /** 不加载任何底图瓦片：地图组件只用本局的静态地物，完全离线。 */
@@ -192,7 +193,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       // 感知范围：一叠半透明的圆盘拼成的圆罩，地面上再描一圈边
       m.addSource("spheres", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       m.addSource("sphere-rims", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-      const tint: maplibregl.ExpressionSpecification = ["match", ["get", "kind"], "presence", COLORS.presence, COLORS.sight];
+      const tint: maplibregl.ExpressionSpecification = ["match", ["get", "kind"], "presence", COLORS.presence, "placement", COLORS.placement, COLORS.sight];
       m.addLayer({
         id: "sphere",
         type: "fill-extrusion",

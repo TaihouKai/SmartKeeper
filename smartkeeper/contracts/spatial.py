@@ -270,6 +270,8 @@ class PlacementSeen(Frozen):
     pos: Point
     radius: float
     mine: bool = False
+    # 整栋建筑的设置物：就是这栋楼（地物 id），范围不是球。只告诉放的人
+    building: str | None = None
 
 
 class StatusValue(Frozen):
