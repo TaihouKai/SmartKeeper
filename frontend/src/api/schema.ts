@@ -2277,6 +2277,11 @@ export interface components {
              * @default []
              */
             via: components["schemas"]["SpotIn"][];
+            /**
+             * Wait Seconds
+             * @default 0
+             */
+            wait_seconds: number;
         };
         /**
          * ComposeOut

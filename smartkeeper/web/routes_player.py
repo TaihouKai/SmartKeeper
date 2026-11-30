@@ -166,6 +166,7 @@ class ComposeItemIn(BaseModel):
     entry: str | None = None
     target: TargetIn | None = None
     params: dict[str, float] = {}
+    wait_seconds: int = 0  # 原地待着、什么也不做的时间（秒）
 
 
 class ComposeIn(BaseModel):
@@ -670,6 +671,7 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
                 entry=a.entry or None,
                 target=target(a.target) if a.target is not None else None,
                 params=a.params,
+                wait_seconds=a.wait_seconds,
             )
             for a in body.actions
         ]

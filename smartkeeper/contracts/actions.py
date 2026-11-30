@@ -44,7 +44,7 @@ class ActionItem(Frozen):
 
 class ComposedAction(Frozen):
     """玩家在界面上点出来的一条行动（不经过 KP 解析）：actor 去 destination（companions 和他一起走），
-    和/或者用 entry 这个技能（对 target，参数 params）。都是实体 id。"""
+    和/或者用 entry 这个技能（对 target，参数 params），和/或者原地待 wait_seconds 秒什么也不做。都是实体 id。"""
 
     actor: str
     destination: Location | None = None
@@ -54,6 +54,7 @@ class ComposedAction(Frozen):
     entry: str | None = None
     target: TargetRef | None = None
     params: dict[str, float] = {}
+    wait_seconds: int = 0  # 原地待着、什么也不做的时间（秒）；0 是不等
 
 
 class Step(Frozen):

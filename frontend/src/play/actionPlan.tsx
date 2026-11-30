@@ -46,6 +46,8 @@ export type Planned = {
   entry?: string;
   target?: { ref: string; label: string };
   params: Record<string, number>;
+  /** 原地待着、什么也不做的分钟数 */
+  waitMinutes?: number;
 };
 
 type Ctx = {
@@ -125,6 +127,7 @@ export function toCompose(p: Planned): Schemas["ComposeItemIn"] {
     entry: p.entry ?? null,
     target: p.target ? { ref: p.target.ref } : null,
     params: p.params,
+    wait_seconds: Math.round((p.waitMinutes ?? 0) * 60),
   };
 }
 
@@ -150,5 +153,6 @@ export function describePlanned(p: Planned, own: OwnChar[], skills: Skill[], t: 
     const base = p.target ? t("plan.use_on", { who: name(p.actor), skill: p.entry, target: p.target.label }) : t("plan.use", { who: name(p.actor), skill: p.entry });
     parts.push(chosen ? t("plan.with_params", { action: base, params: chosen }) : base);
   }
+  if (p.waitMinutes) parts.push(t("plan.wait", { who: name(p.actor), m: String(p.waitMinutes) }));
   return parts.join(t("intel.list_sep"));
 }

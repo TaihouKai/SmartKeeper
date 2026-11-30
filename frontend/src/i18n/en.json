@@ -289,6 +289,9 @@
       "draft_too_big": "The character sheet is too large to save",
       "invalid": "The character sheet is invalid"
     },
+    "compose": {
+      "bad_wait": "The wait can't be negative"
+    },
     "config": {
       "bad_arg": "Bad argument {arg} for {name}",
       "bad_call": "{name} can't be {call}(…)",
@@ -1541,6 +1544,7 @@
     "hover": "Rise to {m} m and hover",
     "instant": "A quick thing that only involves you and nobody can notice right now: you get the result as soon as you confirm, without waiting for the round.",
     "land": "Land",
+    "minutes": "min",
     "move": "{who} → {where}",
     "move_hint": "Move: tap a spot on the map, then “Use as destination” (for the selected character)",
     "move_via": "{who} → via {via} → {where}",
@@ -1559,6 +1563,11 @@
     "use": "{who}: {skill}",
     "use_on": "{who}: {skill} → {target}",
     "via_pending": "Via: {via} (pick the destination on the map; they are used with “Use as destination”)",
+    "wait": "{who}: wait {m} min",
+    "wait_add": "Wait",
+    "wait_for": "Stay put and do nothing for",
+    "wait_group": "Wait",
+    "waiting": "Waiting",
     "waits_for": "Starts after “{what}” is done",
     "when": {
       "before": "before setting off",

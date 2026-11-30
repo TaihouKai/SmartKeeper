@@ -1623,6 +1623,11 @@ class Engine:
                         params=dict(a.params),
                     )
                 )
+            if a.wait_seconds < 0:
+                raise ValidationFailed("compose.bad_wait", seconds=a.wait_seconds)
+            if a.wait_seconds > 0:
+                # 没有动作、没有目的地、没有技能，只有耗时：原地待着（玩家写的那句话在声明原文里）
+                items.append(ActionItem(actor=a.actor, verb="", act_seconds=a.wait_seconds))
         if not items:
             raise ValidationFailed("action.empty")
         return self.plan_intent(game_id, Intent(items=tuple(items)))

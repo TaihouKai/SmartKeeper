@@ -42,6 +42,25 @@ function FlyRow({ collecting }: { collecting: boolean }) {
   );
 }
 
+/** 等待：选中的角色原地待 X 分钟、什么也不做（例如等结界、等人，让时间往前走）。 */
+function WaitRow({ collecting }: { collecting: boolean }) {
+  const { t } = useI18n();
+  const { actor, add } = useActionPlan();
+  const [minutes, setMinutes] = useState(10);
+  const m = Math.max(1, Math.round(minutes) || 1);
+  return (
+    <div className="pl-bar-row pl-wait">
+      <span className="pl-bar-group">{t("plan.wait_group")}</span>
+      <label className="sk-inline">
+        {t("plan.wait_for")} <input type="number" min={1} value={minutes} onChange={(e) => setMinutes(Number(e.target.value) || 1)} /> {t("plan.minutes")}
+      </label>
+      <button type="button" className="pl-skill" disabled={!collecting || !actor} onClick={() => add({ actor, companions: [], params: {}, waitMinutes: m })}>
+        {t("plan.wait_add")}
+      </button>
+    </div>
+  );
+}
+
 /** 坠落：自己的角色在空中失去了飞行。写下怎么应对（KP 在下一次裁定里据此判摔成什么样）；不写就由 KP 判。 */
 function FallBox({ ch, collecting, onChanged }: { ch: OwnChar; collecting: boolean; onChanged: () => void }) {
   const { t } = useI18n();
@@ -194,7 +213,7 @@ export function ActionPanel({
   // 开关：按一下就当场切换（没人看见时）；有人看见时放进本回合的行动，等结算
   const doFlip = (s: Skill) =>
     void flip.run(async () => {
-      const out = await call(api.POST("/api/action/compose", { body: { actions: [{ actor: s.entity_id, entry: s.name, params: {}, companions: [], via: [] }], text: "", summary: "" } }));
+      const out = await call(api.POST("/api/action/compose", { body: { actions: [{ actor: s.entity_id, entry: s.name, params: {}, companions: [], via: [], wait_seconds: 0 }], text: "", summary: "" } }));
       if (out.instant) {
         setNote("");
         onChanged();
@@ -217,6 +236,7 @@ export function ActionPanel({
             <li key={i}>
               <b>{it.actor_label}</b>
               {it.verb && <> · {it.verb}</>}
+              {!it.verb && !it.destination && !it.entry && it.act_seconds > 0 && <> · {t("plan.waiting")}</>}
               {it.targets.length > 0 && <> → {it.targets.map((x) => (x.kind === "entity" ? `@${x.label}` : x.label || t("kp.a_point"))).join(", ")}</>}
               {it.destination && <> ⇒ {it.destination_label || t("kp.a_point")}</>}
               {it.when !== "after" && <span className="sk-hint"> （{t(`plan.when.${it.when}`)}）</span>}
@@ -319,6 +339,7 @@ export function ActionPanel({
           <span className="sk-hint pl-bar-move">{t("plan.move_hint")}</span>
         </div>
         <FlyRow key={actor} collecting={collecting} />
+        <WaitRow collecting={collecting} />
         <RideRow collecting={collecting} onChanged={onChanged} />
         {groups.map((g) => (
           <div key={g} className="pl-bar-row">

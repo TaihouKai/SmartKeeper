@@ -289,6 +289,9 @@
       "draft_too_big": "角色卡太大了，存不下",
       "invalid": "角色卡没有通过校验"
     },
+    "compose": {
+      "bad_wait": "等待的时间不能是负数"
+    },
     "config": {
       "bad_arg": "{name} 的参数 {arg} 不对",
       "bad_call": "{name} 不能写成 {call}(…)",
@@ -1541,6 +1544,7 @@
     "hover": "原地升空到离地 {m} 米",
     "instant": "这是几秒以内、只涉及你自己的小事，现在没人察觉得到你：确认后立即出结果，不等本回合结算。",
     "land": "降落",
+    "minutes": "分钟",
     "move": "{who} → {where}",
     "move_hint": "移动：在地图上点目的地，卡片上点“设为目的地”（给上面选中的角色）",
     "move_via": "{who} → 经过 {via} → {where}",
@@ -1559,6 +1563,11 @@
     "use": "{who}：{skill}",
     "use_on": "{who}：{skill} → {target}",
     "via_pending": "途经：{via}（在地图上点目的地，“设为目的地”时一起用上）",
+    "wait": "{who}：原地等待 {m} 分钟",
+    "wait_add": "等待",
+    "wait_for": "原地待着，什么也不做",
+    "wait_group": "等待",
+    "waiting": "原地等待",
     "waits_for": "等「{what}」做完再开始",
     "when": {
       "before": "出发前做",

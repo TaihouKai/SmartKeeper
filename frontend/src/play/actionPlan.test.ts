@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { companionsFor, type OwnChar, type Ride } from "./actionPlan";
+import { companionsFor, describePlanned, toCompose, type OwnChar, type Ride } from "./actionPlan";
 
 const ride = (riding: boolean): Ride => ({ vehicle: null, riding: riding ? { ref: "a", label: "A" } : null, offer: null, boardable: [], drivable: [] });
 
@@ -12,5 +12,14 @@ describe("companionsFor", () => {
       { ref: "d", name: "D" },
     ];
     expect(companionsFor("a", own).map((o) => o.ref)).toEqual(["d"]);
+  });
+});
+
+describe("waiting", () => {
+  it("sends the minutes as seconds and reads as a wait", () => {
+    const p = { key: "k", actor: "a", companions: [], params: {}, waitMinutes: 10 };
+    expect(toCompose(p).wait_seconds).toBe(600);
+    const t = (k: string, v?: Record<string, string>) => `${k}:${v?.who ?? ""}:${v?.m ?? ""}`;
+    expect(describePlanned(p, [{ ref: "a", name: "A" }], [], t)).toBe("plan.wait:A:10");
   });
 });

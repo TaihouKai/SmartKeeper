@@ -213,3 +213,15 @@ def test_a_skill_out_of_range_is_refused_when_composed() -> None:
             ComposedAction(actor=a, entry="poke", target=them),
         ],
     )
+
+
+def test_waiting_is_an_item_that_only_takes_time() -> None:
+    t, a, _ = table()
+    e, g = t.engine, t.game_id
+    p0 = t.players[0]
+    intent = e.compose_intent(g, p0, [ComposedAction(actor=a, wait_seconds=600)])
+    [it] = intent.items
+    assert (it.actor, it.verb, it.act_seconds, it.destination, it.entry) == (a, "", 600, None, None)
+    e.declare_action(p0, "wait", intent)
+    with pytest.raises(ValidationFailed):
+        e.compose_intent(g, p0, [ComposedAction(actor=a, wait_seconds=-5)])
