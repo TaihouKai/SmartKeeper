@@ -27,7 +27,7 @@ T: dict[str, tuple[str, str]] = {
     "common.hide": ("收起", "Hide"),
     "map.aria": ("地图", "Map"),
     "map.height.roof": ("楼顶", "Rooftop"),
-    "map.height.floor": ("{floor} 层", "Floor {floor}"),
+    "map.height.floor": ("{floor} 层（离地 {m} 米）", "Floor {floor} ({m} m up)"),
     "map.height.above": ("上空 {m} 米", "{m} m above ground"),
     "map.height.below": ("地下 {m} 米", "{m} m below ground"),
     "map.height.ground": ("地面", "Ground level"),

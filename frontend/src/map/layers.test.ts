@@ -34,7 +34,7 @@ describe("applyChanges", () => {
 describe("heightCode", () => {
   it("describes heights", () => {
     expect(heightCode(30, { height: 30 }).key).toBe("map.height.roof");
-    expect(heightCode(7, { height: 30 })).toEqual({ key: "map.height.floor", params: { floor: 3 } });
+    expect(heightCode(7, { height: 30 })).toEqual({ key: "map.height.floor", params: { floor: 3, m: 7 } });
     expect(heightCode(100)).toEqual({ key: "map.height.above", params: { m: 100 } });
     expect(heightCode(0).key).toBe("map.height.ground");
     expect(heightCode(-6)).toEqual({ key: "map.height.below", params: { m: 6 } });

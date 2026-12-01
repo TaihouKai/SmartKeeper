@@ -40,7 +40,7 @@ export function heightCode(
 ): { key: string; params: Record<string, number> } {
   if (building && Math.abs(z - building.height) < 0.5) return { key: "map.height.roof", params: {} };
   if (building && z >= 0 && z < building.height) {
-    return { key: "map.height.floor", params: { floor: Math.floor(z / 3) + 1 } };
+    return { key: "map.height.floor", params: { floor: Math.floor(z / 3) + 1, m: Math.round(z) } };
   }
   if (z < 0) return { key: "map.height.below", params: { m: Math.round(-z) } };
   if (z < 0.5) return { key: "map.height.ground", params: {} };

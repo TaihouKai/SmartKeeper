@@ -330,8 +330,9 @@ test("three players create characters and play two rounds without the console", 
     await a.mouse.down();
     await a.mouse.move(t0.x + t0.width / 2 + 40, t0.y + t0.height / 2 + 10, { steps: 5 });
     await a.mouse.move(t0.x + t0.width / 2 + 80, t0.y + t0.height / 2 + 20, { steps: 5 });
-    for (let i = 0; i < 5; i++) await a.keyboard.press("r");
+    // 先开始等（升到 5 米的那次请求可能在按键时就发出去了，松手后不会再发）
     const route = a.waitForResponse((x) => x.url().endsWith("/api/route") && x.ok() && JSON.stringify(x.request().postDataJSON()).includes('"z":5'));
+    for (let i = 0; i < 5; i++) await a.keyboard.press("r");
     await a.mouse.up();
     const menu = a.locator(".pl-ghost-menu");
     await expect(menu).toBeVisible();

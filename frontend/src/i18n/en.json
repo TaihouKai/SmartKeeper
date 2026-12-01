@@ -1407,7 +1407,7 @@
     "height": {
       "above": "{m} m above ground",
       "below": "{m} m below ground",
-      "floor": "Floor {floor}",
+      "floor": "Floor {floor} ({m} m up)",
       "ground": "Ground level",
       "roof": "Rooftop"
     },
