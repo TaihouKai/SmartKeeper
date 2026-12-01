@@ -1402,6 +1402,7 @@
     "aria": "Map",
     "building_size": "about {m} m tall, about {n} floors",
     "drag_hint": "Drag to where you want to go; while holding the mouse, R raises and F lowers (1 m per press); release, then pick “Waypoint” or “Destination”. Esc cancels",
+    "drag_stop_hint": "Drag to move this stop; the route is recalculated (flyers: R / F raise and lower while holding). Esc cancels",
     "floor_unit": "floor",
     "height": {
       "above": "{m} m above ground",
@@ -1412,7 +1413,7 @@
     },
     "help": {
       "drag": "Drag your name tag",
-      "drag_do": "Move: drag to where to go; R / F raise and lower while holding; release and pick waypoint or destination. The next leg starts at the previous stop",
+      "drag_do": "Move: drag to where to go; R / F raise and lower while holding; release and pick waypoint or destination. The next leg starts at the previous stop. Planned stops (numbers, ⚑) can be dragged too; the route follows",
       "landmark": "Brown dots",
       "landmark_do": "Named features; hover for the name",
       "person": "Tap a person",

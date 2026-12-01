@@ -75,6 +75,8 @@ export interface RouteView {
   labels?: string[];
   planned: boolean;
   ghost?: boolean;
+  /** 计划里的停靠点能拖（挪到别处，路线跟着重算）：拖动时目标名牌的 ref、名牌上的名字、飞行高度上限 */
+  drag?: { ref: string; label: string; ceiling: number };
 }
 
 export type Pick =

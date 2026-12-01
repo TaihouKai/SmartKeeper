@@ -342,6 +342,25 @@ test("three players create characters and play two rounds without the console", 
     await menu.getByRole("button", { name: "Waypoint", exact: true }).click();
     await expect(menu).toHaveCount(0);
     await expect(a.locator(".pl-plan-item").first()).toContainText("(waypoint)");
+    // 计划里的停靠点也能拖：拖开以后它挪到新的地方，进它的那一段重新问服务器（还是一条行动）
+    const stop = a.locator(".sk-route-stop-drag").first();
+    await expect(stop).toBeVisible();
+    const s0 = (await stop.boundingBox())!;
+    const again = a.waitForResponse((x) => x.url().endsWith("/api/route") && x.ok());
+    await a.mouse.move(s0.x + s0.width / 2, s0.y + s0.height / 2);
+    await a.mouse.down();
+    await a.mouse.move(s0.x + s0.width / 2 + 30, s0.y + s0.height / 2 + 20, { steps: 4 });
+    await a.mouse.move(s0.x + s0.width / 2 + 60, s0.y + s0.height / 2 + 40, { steps: 4 });
+    await a.mouse.up();
+    await again;
+    await expect
+      .poll(async () => {
+        const b = await a.locator(".sk-route-stop-drag").first().boundingBox();
+        return b ? Math.hypot(b.x - s0.x, b.y - s0.y) : 0;
+      })
+      .toBeGreaterThan(30);
+    await expect(a.locator(".pl-plan-item")).toHaveCount(1);
+    await expect(a.locator(".pl-travel")).toHaveCount(0); // 拖停靠点不算点地图
     await a.locator(".pl-plan-item").first().getByRole("button", { name: "Remove" }).click();
     await expect(a.locator(".pl-plan-item")).toHaveCount(0);
   }

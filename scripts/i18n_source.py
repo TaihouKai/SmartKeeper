@@ -1415,10 +1415,14 @@ T: dict[str, tuple[str, str]] = {
     "map.panel.no_placements": ("没有放下范围是球形的设置物", "Nothing placed with a round range"),
     "map.help.person": ("点人物", "Tap a person"),
     "map.help.person_do": ("在行动里 @ 他", "@ them in your action"),
+    "map.drag_stop_hint": (
+        "按住拖到别处，路线跟着重算（会飞的按着鼠标时 R 升高、F 降低）；Esc 取消",
+        "Drag to move this stop; the route is recalculated (flyers: R / F raise and lower while holding). Esc cancels",
+    ),
     "map.help.drag": ("拖自己的名牌", "Drag your name tag"),
     "map.help.drag_do": (
-        "移动：拖到要去的地方，按着鼠标时 R 升高、F 降低；松手选路径点或终点。下一段从上一个停靠点接着走",
-        "Move: drag to where to go; R / F raise and lower while holding; release and pick waypoint or destination. The next leg starts at the previous stop",
+        "移动：拖到要去的地方，按着鼠标时 R 升高、F 降低；松手选路径点或终点。下一段从上一个停靠点接着走。计划里的停靠点（编号、⚑）也能拖，路线跟着重算",
+        "Move: drag to where to go; R / F raise and lower while holding; release and pick waypoint or destination. The next leg starts at the previous stop. Planned stops (numbers, ⚑) can be dragged too; the route follows",
     ),
     "map.help.pin": ("点别的地方", "Tap elsewhere"),
     "map.help.pin_do": (

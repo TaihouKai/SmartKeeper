@@ -660,6 +660,19 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
         el.className = r.planned ? "sk-route-stop sk-route-planned" : "sk-route-stop";
         el.textContent = label;
         el.title = label === "⚑" ? t("map.route_end") : t("map.route_via", { n: label });
+        const drag = r.drag;
+        if (drag && i === r.stops.length - 1) {
+          // 计划里的停靠点：按住拖到别处（和拖名牌一样：R / F 升降、拖不进楼里），松手后这一站换到那里
+          el.classList.add("sk-route-stop-drag");
+          el.title = `${el.title}\n${tRef.current("map.drag_stop_hint")}`;
+          el.addEventListener("mousedown", (ev) => ev.stopPropagation());
+          el.addEventListener("click", (ev) => ev.stopPropagation());
+          el.addEventListener("pointerdown", (ev) => {
+            if (ev.button !== 0) return;
+            ev.stopPropagation();
+            startDrag(m, { ref: drag.ref, label: drag.label, lon: s[0], lat: s[1], z: s[2], own: true, drag: { ceiling: drag.ceiling, z0: s[2] } }, ev, () => undefined);
+          });
+        }
         const mk = new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([s[0], s[1]]).addTo(m);
         lifted.push({ mk, at: s });
         return mk;

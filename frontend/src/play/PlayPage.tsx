@@ -492,7 +492,7 @@ export function PlayPage() {
   const collecting = status.data?.game_status === "running" && (status.data.me === "act" || status.data.me === "change" || status.data.me === "submitted");
   // 路线：正在走的（服务器给的剩余路线）和行动列表里还没提交的移动（问服务器会怎么走）
   // 计划里的每一段从这个角色的上一个停靠点出发：上一个停靠点变了（删了、插了一条）就重新问
-  const legKey = (p: Planned) => `${p.key}|${JSON.stringify(lastStop(planState.plan, p.actor, p.key)?.to ?? null)}`;
+  const legKey = (p: Planned) => `${p.key}|${JSON.stringify(lastStop(planState.plan, p.actor, p.key)?.to ?? null)}|${JSON.stringify(p.to?.to ?? null)}`;
   const [plannedRoutes, setPlannedRoutes] = useState<Record<string, { coords: [number, number, number][]; stops: [number, number, number][] }>>({});
   useEffect(() => {
     let alive = true;
@@ -510,11 +510,39 @@ export function PlayPage() {
       alive = false;
     };
   }, [planState.plan]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 拖名牌：拖动中、松手后的目标；问服务器从这个角色计划里最后一个停靠点到这里怎么走（只认最后一次问的）
+  // 拖名牌（加一站）或拖计划里的停靠点（挪一站）：拖动中、松手后的目标。问服务器经过它的几段怎么走（只认最后一次问的）：
+  // 加一站是“这个角色最后一站 -> 这里”；挪一站是“上一站 -> 这里”和“这里 -> 下一站”
   const [dragging, setDragging] = useState<GhostView | null>(null);
   const [dropped, setDropped] = useState<GhostView | null>(null);
-  const [ghostRoute, setGhostRoute] = useState<{ key: string; coords: [number, number, number][]; seconds: number; fly: boolean } | { key: string; error: unknown } | null>(null);
+  type Leg = { coords: [number, number, number][]; seconds: number; fly: boolean } | { error: unknown };
+  const [ghostRoute, setGhostRoute] = useState<{ key: string; legs: Leg[] } | null>(null);
   const ghostNow = dragging ?? dropped;
+  const STOP = "stop:";
+  // 正在挪的那一站（计划里的条目）和它的角色；不是挪站时是 null
+  const moving = ghostNow?.ref.startsWith(STOP) ? (planState.plan.find((p) => p.key === ghostNow.ref.slice(STOP.length)) ?? null) : null;
+  const nextStop = (p: Planned) => {
+    const mine = planState.plan.filter((q) => q.actor === p.actor && q.to);
+    return mine[mine.findIndex((q) => q.key === p.key) + 1] ?? null;
+  };
+  // 经过目标 to 的几段：[起点, 终点]（null 是现在的位置）
+  const legsThrough = (g: GhostView, to: Schemas["SpotIn"]): { actor: string; start: Schemas["SpotIn"] | null; to: Schemas["SpotIn"] }[] => {
+    if (!g.ref.startsWith(STOP)) return [{ actor: g.ref, start: lastStop(planState.plan, g.ref)?.to ?? null, to }];
+    const p = planState.plan.find((q) => q.key === g.ref.slice(STOP.length));
+    if (!p) return [];
+    const next = nextStop(p);
+    return [{ actor: p.actor, start: lastStop(planState.plan, p.actor, p.key)?.to ?? null, to }, ...(next?.to ? [{ actor: p.actor, start: to, to: next.to.to }] : [])];
+  };
+  const fetchLegs = async (g: GhostView): Promise<Leg[]> => {
+    const to = ghostSpot(g);
+    if (!to) return [];
+    return Promise.all(
+      legsThrough(g, to).map((body) =>
+        call(api.POST("/api/route", { body }))
+          .then((r): Leg => ({ coords: r.points.map((q) => [q.lon, q.lat, q.z] as [number, number, number]), seconds: r.seconds, fly: r.fly }))
+          .catch((error: unknown): Leg => ({ error })),
+      ),
+    );
+  };
   const ghostSpot = (g: GhostView): Schemas["SpotIn"] | null => {
     const o = map.data?.origin;
     if (!o) return null;
@@ -524,22 +552,25 @@ export function PlayPage() {
   const ghostKey = ghostNow ? `${ghostNow.ref}|${ghostNow.lon.toFixed(7)}|${ghostNow.lat.toFixed(7)}|${ghostNow.z}` : "";
   useEffect(() => {
     if (!ghostNow) return;
-    const to = ghostSpot(ghostNow);
-    if (!to) return;
     let alive = true;
-    const body = { actor: ghostNow.ref, to, start: lastStop(planState.plan, ghostNow.ref)?.to ?? null };
-    void call(api.POST("/api/route", { body }))
-      .then((r) => {
-        if (alive) setGhostRoute({ key: ghostKey, coords: r.points.map((q) => [q.lon, q.lat, q.z] as [number, number, number]), seconds: r.seconds, fly: r.fly });
-      })
-      .catch((error: unknown) => {
-        if (alive) setGhostRoute({ key: ghostKey, error });
-      });
+    void fetchLegs(ghostNow).then((legs) => {
+      if (alive) setGhostRoute({ key: ghostKey, legs });
+    });
     return () => {
       alive = false;
     };
   }, [ghostKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const onGhost = useCallback((g: GhostView | null, done: boolean) => {
+  // 拖完一站：先问一遍经过它的几段，都走得通才换过去；走不通就留在原处，说明原因
+  const moveStop = (g: GhostView) =>
+    void err.run(async () => {
+      const p = planState.plan.find((q) => q.key === g.ref.slice(STOP.length));
+      const to = ghostSpot(g);
+      if (!p || !to) return;
+      const bad = (await fetchLegs(g)).find((x) => "error" in x);
+      if (bad && "error" in bad) throw bad.error;
+      planState.update(p.key, { to: { to, label: stopLabel(g), z: g.z } });
+    });
+  const onGhost = (g: GhostView | null, done: boolean) => {
     if (!g) {
       setDragging(null);
       setDropped(null);
@@ -547,12 +578,13 @@ export function PlayPage() {
     }
     if (done) {
       setDragging(null);
-      setDropped(g);
+      if (g.ref.startsWith(STOP)) moveStop(g);
+      else setDropped(g);
     } else {
       setDropped(null);
       setDragging(g);
     }
-  }, []);
+  };
   const routes = useMemo<RouteView[]>(
     () => [
       ...(scene.data?.entities ?? [])
@@ -563,13 +595,21 @@ export function PlayPage() {
         }),
       ...planState.plan
         .filter((p) => plannedRoutes[legKey(p)])
+        // 正在挪的那一站：进出它的两段换成正在拖的预览
+        .filter((p) => !moving || !dragging || (p.key !== moving.key && p.key !== nextStop(moving)?.key))
         .map((p) => {
           const n = planState.plan.filter((q) => q.actor === p.actor && q.to).findIndex((q) => q.key === p.key) + 1;
-          return { ...plannedRoutes[legKey(p)]!, labels: [p.stop === "end" ? "⚑" : String(n)], planned: true };
+          const who = own.find((o) => o.ref === p.actor);
+          return {
+            ...plannedRoutes[legKey(p)]!,
+            labels: [p.stop === "end" ? "⚑" : String(n)],
+            planned: true,
+            drag: collecting && who ? { ref: `${STOP}${p.key}`, label: who.name, ceiling: who.fly ?? 0 } : undefined,
+          };
         }),
-      ...(ghostRoute && "coords" in ghostRoute && ghostRoute.key === ghostKey ? [{ coords: ghostRoute.coords, stops: [], planned: true, ghost: true }] : []),
+      ...(ghostRoute && ghostRoute.key === ghostKey ? ghostRoute.legs.flatMap((x) => ("coords" in x ? [{ coords: x.coords, stops: [], planned: true, ghost: true }] : [])) : []),
     ],
-    [scene.data, planState.plan, plannedRoutes, ghostRoute, ghostKey], // eslint-disable-line react-hooks/exhaustive-deps
+    [scene.data, planState.plan, plannedRoutes, ghostRoute, ghostKey, moving, dragging, own, collecting], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // 地图上显示哪些角色的哪种感知范围（操作面板上的开关）
   const [shown, setShown] = useState<Shown>({});
@@ -730,26 +770,26 @@ export function PlayPage() {
     addStop(planState.actor, { to: spotOf(picked, z), label, z }, kind);
     setPicked(null);
   };
+  // 停靠点的叫法：附近的地名（楼顶的楼名、吸附到的路名）加高度
+  const stopLabel = (g: GhostView) => {
+    const h = heightCode(g.z, null);
+    const height = g.roof ? t("map.height.roof") : g.z > 0.5 ? t(h.key, h.params) : "";
+    return [g.place || t("kp.a_point"), height].filter(Boolean).join(" · ");
+  };
   // 拖名牌放下的目标：设成这个角色的下一个停靠点
   const dropStop = (kind: "via" | "end") => {
     if (!dropped) return;
     const to = ghostSpot(dropped);
     if (!to) return;
-    const h = heightCode(dropped.z, null);
-    const height = dropped.roof ? t("map.height.roof") : dropped.z > 0.5 ? t(h.key, h.params) : "";
-    const label = [dropped.place || t("kp.a_point"), height].filter(Boolean).join(" · ");
-    addStop(dropped.ref, { to, label, z: dropped.z }, kind);
+    addStop(dropped.ref, { to, label: stopLabel(dropped), z: dropped.z }, kind);
     setDropped(null);
   };
-  const ghostOk = ghostRoute !== null && ghostRoute.key === ghostKey && "coords" in ghostRoute;
+  const leg0 = ghostRoute && ghostRoute.key === ghostKey ? ghostRoute.legs[0] : undefined;
+  const ghostOk = leg0 !== undefined && "coords" in leg0;
   const ghostMenu = dropped ? (
     <div className="pl-ghost-menu">
       <span className="sk-hint">
-        {ghostRoute?.key !== ghostKey
-          ? t("common.loading")
-          : "coords" in ghostRoute
-            ? t(ghostRoute.fly ? "play.travel_fly" : "play.travel_walk", { time: formatDuration(t, ghostRoute.seconds) })
-            : describeError(lang, ghostRoute.error)}
+        {leg0 === undefined ? t("common.loading") : "coords" in leg0 ? t(leg0.fly ? "play.travel_fly" : "play.travel_walk", { time: formatDuration(t, leg0.seconds) }) : describeError(lang, leg0.error)}
       </span>
       <button type="button" className="sk-primary" disabled={!ghostOk} title={t("plan.stop_via_hint")} onClick={() => dropStop("via")}>
         {t("plan.stop_via")}

@@ -199,3 +199,9 @@
 .sk-ghost-menu:empty {
   display: none;
 }
+/* 计划里的停靠点：按住拖到别处 */
+.sk-route-stop.sk-route-stop-drag {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
