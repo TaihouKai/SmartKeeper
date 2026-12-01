@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useI18n } from "../i18n";
-import { applyChanges, circle, sphereSlices } from "./layers";
+import { applyChanges, circle, heightCode, sphereSlices } from "./layers";
+import { buildingUnder, footprints, ghostHeight } from "./drag";
 import { nearestRoad, roadSegments } from "./snap";
 import { stackLabels } from "./declutter";
-import type { DisplayMap, FeatureKind, MapChangeView, MarkerView, Pick, PlaceView, RouteView, SightArea, SphereView } from "./types";
+import type { DisplayMap, FeatureKind, GhostView, MapChangeView, MarkerView, Pick, PlaceView, RouteView, SightArea, SphereView } from "./types";
 import "./map.css";
 
 export interface MapViewProps {
@@ -29,9 +31,19 @@ export interface MapViewProps {
   sightAreas?: SightArea[];
   /** 吸附到路：点在路附近（屏幕上 SNAP_PX 像素以内）就算点在路上离得最近的那一点 */
   snap?: boolean;
+  /** 拖名牌：拖动中（done=false，隔一小段时间报一次）、松手（done=true）、取消（null）时告诉外面 */
+  onGhost?: (g: GhostView | null, done: boolean) => void;
+  /** 松手以后的目标名牌（外面确认的），名牌下面放 ghostMenu（例如“路径点 / 终点”按钮） */
+  ghost?: GhostView | null;
+  ghostMenu?: ReactNode;
   /** 叠在地图上的东西（例如操作面板） */
   children?: ReactNode;
 }
+
+/** 拖动中多久告诉外面一次（毫秒）：外面要问服务器路线 */
+const GHOST_EVERY = 120;
+/** 按下名牌后移动超过这么多像素才算拖（否则是点） */
+const DRAG_PX = 5;
 
 const SNAP_PX = 28;
 
@@ -62,7 +74,28 @@ function liftOffset(m: maplibregl.Map, lon: number, lat: number, z: number): [nu
   return [up.x - ground.x, up.y - ground.y];
 }
 
-export function MapView({ map, markers, changes, onPick, selected, height = "60vh", pin = null, places = [], focus = null, routes = [], spheres = [], sightAreas = [], snap = false, children }: MapViewProps) {
+/** 吸附：屏幕上 pt 附近（SNAP_PX 像素以内）的路上最近的一点（屏幕坐标）和路；没有是 null。 */
+function roadNear(m: maplibregl.Map, roads: ReturnType<typeof roadSegments>, pt: { x: number; y: number }) {
+  const d = SNAP_PX * 2;
+  const corners = ([
+    [-d, -d],
+    [d, -d],
+    [-d, d],
+    [d, d],
+  ] as const).map(([dx, dy]) => m.unproject([pt.x + dx, pt.y + dy]));
+  const box: [number, number, number, number] = [Math.min(...corners.map((c) => c.lng)), Math.min(...corners.map((c) => c.lat)), Math.max(...corners.map((c) => c.lng)), Math.max(...corners.map((c) => c.lat))];
+  return nearestRoad(roads, (ll) => m.project(ll), pt, SNAP_PX, box);
+}
+
+/** 屏幕上的一点：地面上 (lon, lat) 往上 z 米。 */
+function screenAt(m: maplibregl.Map, lon: number, lat: number, z: number): { x: number; y: number } {
+  const p = m.project([lon, lat]);
+  if (z <= 0.5) return { x: p.x, y: p.y };
+  const [dx, dy] = liftOffset(m, lon, lat, z);
+  return { x: p.x + dx, y: p.y + dy };
+}
+
+export function MapView({ map, markers, changes, onPick, selected, height = "60vh", pin = null, places = [], focus = null, routes = [], spheres = [], sightAreas = [], snap = false, onGhost, ghost = null, ghostMenu, children }: MapViewProps) {
   const { t } = useI18n();
   const container = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -88,6 +121,21 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
   placeNames.current = new Map(places.filter((p) => p.feature).map((p) => [p.feature!, p.name]));
 
   const data = useMemo(() => applyChanges(map, changes), [map, changes]);
+  const fps = useMemo(() => footprints(data), [data]);
+  const fpsRef = useRef(fps);
+  fpsRef.current = fps;
+  const onGhostRef = useRef(onGhost);
+  onGhostRef.current = onGhost;
+  const tRef = useRef(t);
+  tRef.current = t;
+  // 路线、目标名牌的竖线画在一层 SVG 上（三维的点按高度换到屏幕上），地图一动就重画
+  const overlayRef = useRef<SVGSVGElement | null>(null);
+  const routesRef = useRef(routes);
+  routesRef.current = routes;
+  const dragGhostRef = useRef<GhostView | null>(null);
+  const ghostRef = useRef(ghost);
+  ghostRef.current = ghost;
+  const drawRef = useRef<() => void>(() => undefined);
 
   // 浏览器开不了 WebGL（显卡驱动、远程桌面、一些手机浏览器）：地图的位置显示一句提示，页面其余部分照常能用
   const [failed, setFailed] = useState(false);
@@ -115,6 +163,12 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       return;
     }
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+    // 路线的 SVG 层：紧贴在画布上面、名牌下面
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "sk-map-overlay");
+    svg.setAttribute("aria-hidden", "true");
+    m.getCanvasContainer().insertBefore(svg, m.getCanvas().nextSibling);
+    overlayRef.current = svg;
     readyRef.current = false;
     pendingRef.current = [];
     m.on("load", () => {
@@ -206,24 +260,6 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
         source: "sphere-rims",
         paint: { "line-color": tint, "line-width": 2, "line-opacity": 0.85 },
       });
-      // 路线：正在走的实线，计划的虚线；画在楼的上面（不被楼挡住），必经点和终点另有小标记
-      m.addSource("routes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-      m.addLayer({
-        id: "route-active",
-        type: "line",
-        source: "routes",
-        filter: ["!", ["get", "planned"]],
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#2f6fd6", "line-width": 5, "line-opacity": 0.9 },
-      });
-      m.addLayer({
-        id: "route-planned",
-        type: "line",
-        source: "routes",
-        filter: ["get", "planned"],
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#2f6fd6", "line-width": 4, "line-opacity": 0.9, "line-dasharray": [1.5, 1.5] },
-      });
       readyRef.current = true;
       const queued = pendingRef.current;
       pendingRef.current = [];
@@ -233,15 +269,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     // 点之前鼠标停在哪里就预先显示同一个结果（虚化的图钉；点到建筑时建筑高亮），点下去和看到的一样
     const resolve = (pt: maplibregl.Point, at: maplibregl.LngLat): Extract<Pick, { kind: "feature" | "point" }> => {
       if (snapRef.current) {
-        const d = SNAP_PX * 2;
-        const corners = ([
-          [-d, -d],
-          [d, -d],
-          [-d, d],
-          [d, d],
-        ] as const).map(([dx, dy]) => m.unproject([pt.x + dx, pt.y + dy]));
-        const box: [number, number, number, number] = [Math.min(...corners.map((c) => c.lng)), Math.min(...corners.map((c) => c.lat)), Math.max(...corners.map((c) => c.lng)), Math.max(...corners.map((c) => c.lat))];
-        const hit = nearestRoad(roadsRef.current, (ll) => m.project(ll), pt, SNAP_PX, box);
+        const hit = roadNear(m, roadsRef.current, pt);
         if (hit) {
           const ll = m.unproject([hit.x, hit.y]);
           return { kind: "feature", id: hit.seg.id, name: hit.seg.name, featureKind: "road", height: 0, lon: ll.lng, lat: ll.lat };
@@ -252,6 +280,8 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       return { kind: "point", lon: at.lng, lat: at.lat };
     };
     m.on("click", (ev) => {
+      // 只认点在地图画布上的：点名牌、目标名牌下面的按钮，或者按在名牌上拖到地图上松开（浏览器在两者的共同上层补一个 click），都不算点地图
+      if (ev.originalEvent.target !== m.getCanvas()) return;
       pickRef.current?.(resolve(ev.point, ev.lngLat));
     });
     // 鼠标停着的时候：点下去会落在哪里（虚化的图钉；会选中建筑时是建筑高亮），选中的东西有名字就在旁边写出来
@@ -277,7 +307,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     m.on("mousemove", (ev) => {
       cancelAnimationFrame(frame);
       // 鼠标在人物名牌、地点名字上（点了是选那个人、那个地点）或者正在拖动地图：不显示
-      if (ev.originalEvent.target !== m.getCanvas() || m.isMoving() || !readyRef.current) return hideGhost();
+      if (ev.originalEvent.target !== m.getCanvas() || m.isMoving() || !readyRef.current || dragGhostRef.current) return hideGhost();
       const { point, lngLat } = ev;
       frame = requestAnimationFrame(() => {
         const r = resolve(point, lngLat);
@@ -334,6 +364,127 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     };
   }, [selected]);
 
+  // 拖自己角色的名牌：目标名牌跟着鼠标走（在它的高度上），按住鼠标时 R 升高、F 降低（每次 1 米，按住连续）；
+  // 吸附到路照样生效；正下方有楼时停在楼顶上（拖不进楼里）。松手时告诉外面，外面显示“路径点 / 终点”按钮；Esc 取消
+  const startDrag = (m: maplibregl.Map, mv: MarkerView, ev: PointerEvent, onDragged: () => void) => {
+    const drag = mv.drag;
+    if (!drag) return;
+    const rect = m.getCanvas().getBoundingClientRect();
+    const x0 = ev.clientX;
+    const y0 = ev.clientY;
+    let cursor = { x: x0 - rect.left, y: y0 - rect.top };
+    let wanted = drag.z0;
+    let moved = false;
+    let last = 0;
+    let timer = 0;
+    const tag = document.createElement("div");
+    tag.className = "sk-marker sk-marker-own sk-marker-ghost";
+    const mk = new maplibregl.Marker({ element: tag, anchor: "bottom" }).setLngLat([mv.lon, mv.lat]);
+    // 光标下、离地 z 米的那一点（的地面位置）：先当它在地面上，再按抬高的偏移反推几次
+    const at = (z: number) => {
+      let ll = m.unproject([cursor.x, cursor.y]);
+      if (z > 0.5) {
+        for (let k = 0; k < 4; k++) {
+          const [dx, dy] = liftOffset(m, ll.lng, ll.lat, z);
+          ll = m.unproject([cursor.x - dx, cursor.y - dy]);
+        }
+      }
+      return ll;
+    };
+    const place = (): GhostView => {
+      let z = ghostHeight(wanted, null, drag.ceiling);
+      let ll = at(z);
+      let b = buildingUnder(fpsRef.current, ll.lng, ll.lat);
+      const onTop = ghostHeight(wanted, b ? b.height : null, drag.ceiling);
+      if (onTop !== z) {
+        ll = at(onTop);
+        b = buildingUnder(fpsRef.current, ll.lng, ll.lat);
+      }
+      let road = "";
+      if (snapRef.current) {
+        const hit = roadNear(m, roadsRef.current, m.project(ll));
+        if (hit) {
+          ll = m.unproject([hit.x, hit.y]);
+          road = hit.seg.name;
+          b = buildingUnder(fpsRef.current, ll.lng, ll.lat);
+        }
+      }
+      z = ghostHeight(wanted, b ? b.height : null, drag.ceiling);
+      const roof = b && Math.abs(z - b.height) < 0.5 ? b : null;
+      const h = heightCode(z, roof ? { height: roof.height } : null);
+      return { ref: mv.ref, lon: ll.lng, lat: ll.lat, z, roof: roof?.id ?? null, place: roof?.name || road, label: `${mv.label} · ${tRef.current(h.key, h.params)}` };
+    };
+    const show = () => {
+      const g = dragGhostRef.current;
+      if (!g) return;
+      mk.setLngLat([g.lon, g.lat]).setOffset(g.z > 0.5 ? liftOffset(m, g.lon, g.lat, g.z) : [0, 0]);
+    };
+    const update = () => {
+      const g = place();
+      dragGhostRef.current = g;
+      tag.textContent = g.label;
+      show();
+      drawRef.current();
+      window.clearTimeout(timer);
+      const now = Date.now();
+      if (now - last >= GHOST_EVERY) {
+        last = now;
+        onGhostRef.current?.(g, false);
+      } else {
+        timer = window.setTimeout(() => {
+          last = Date.now();
+          if (dragGhostRef.current) onGhostRef.current?.(dragGhostRef.current, false);
+        }, GHOST_EVERY - (now - last));
+      }
+    };
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("keydown", onKey);
+      window.clearTimeout(timer);
+      m.off("move", show);
+      mk.remove();
+      m.dragPan.enable();
+      m.getCanvas().style.cursor = "";
+      dragGhostRef.current = null;
+      drawRef.current();
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!moved && Math.hypot(e.clientX - x0, e.clientY - y0) < DRAG_PX) return;
+      if (!moved) {
+        moved = true;
+        onDragged();
+        m.dragPan.disable();
+        m.getCanvas().style.cursor = "grabbing";
+        mk.addTo(m);
+        m.on("move", show);
+      }
+      cursor = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      update();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (!moved) return;
+      const k = e.key.toLowerCase();
+      if (k === "r" || k === "f") {
+        e.preventDefault();
+        wanted = (dragGhostRef.current?.z ?? wanted) + (k === "r" ? 1 : -1);
+        update();
+      } else if (k === "escape") {
+        e.preventDefault();
+        cleanup();
+        onGhostRef.current?.(null, true);
+      }
+    };
+    const onUp = () => {
+      const g = dragGhostRef.current;
+      cleanup();
+      if (moved && g) onGhostRef.current?.(g, true);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("keydown", onKey);
+  };
+
   // 实体标记：HTML 标记，不需要字体文件
   useEffect(() => {
     const m = mapRef.current;
@@ -345,10 +496,26 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       el.className = mv.vehicle ? "sk-marker sk-marker-vehicle" : mv.own ? "sk-marker sk-marker-own" : mv.sensed ? "sk-marker sk-marker-sensed" : mv.dead ? "sk-marker sk-marker-dead" : "sk-marker";
       el.textContent = mv.label;
       el.title = mv.label;
+      let dragged = false;
       el.addEventListener("click", (e) => {
         e.stopPropagation();
+        if (dragged) {
+          dragged = false; // 刚拖完：不算点
+          return;
+        }
         if (!mv.vehicle) pickRef.current?.({ kind: "entity", ref: mv.ref, label: mv.label });
       });
+      if (mv.drag) {
+        el.classList.add("sk-marker-drag");
+        el.title = `${mv.label}\n${tRef.current("map.drag_hint")}`;
+        // 按在自己的名牌上：不让地图跟着拖（地图听的是 mousedown）
+        el.addEventListener("mousedown", (ev) => ev.stopPropagation());
+        el.addEventListener("pointerdown", (ev) => {
+          if (ev.button !== 0 || !mv.drag) return;
+          ev.stopPropagation();
+          startDrag(m, mv, ev, () => (dragged = true));
+        });
+      }
       return new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([mv.lon, mv.lat]).addTo(m);
     });
     // 在高处的人（楼顶、空中）：名牌挂在他所在的高度，地面到他画一根细竖线。
@@ -404,19 +571,46 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     });
   }, [places, map]);
 
-  // 路线
+  // 路线和目标名牌的竖线：画在 SVG 层上。点按高度换到屏幕上（和名牌挂的高度一样），计划的虚线、正在走的实线；
+  // 在空中的那几段在地面上另画一条淡淡的影子，看得出在哪条路、哪栋楼的上空
   useEffect(() => {
     const m = mapRef.current;
     if (!m) return;
-    const data: GeoJSON.FeatureCollection = {
-      type: "FeatureCollection",
-      features: routes
-        .filter((r) => r.coords.length >= 2)
-        .map((r) => ({ type: "Feature", properties: { planned: r.planned }, geometry: { type: "LineString", coordinates: r.coords } })),
+    const draw = () => {
+      const svg = overlayRef.current;
+      if (!svg) return;
+      svg.setAttribute("width", String(m.getCanvas().clientWidth));
+      svg.setAttribute("height", String(m.getCanvas().clientHeight));
+      const parts: string[] = [];
+      const line = (pts: { x: number; y: number }[], cls: string) => {
+        if (pts.length >= 2) parts.push(`<polyline class="${cls}" points="${pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}"/>`);
+      };
+      for (const r of routesRef.current) {
+        if (r.coords.length < 2) continue;
+        if (r.coords.some((c) => c[2] > 0.5)) line(r.coords.map(([lon, lat]) => screenAt(m, lon, lat, 0)), "sk-route-shadow");
+        line(r.coords.map(([lon, lat, z]) => screenAt(m, lon, lat, z)), r.ghost ? "sk-route-line sk-route-ghost" : r.planned ? "sk-route-line sk-route-plan" : "sk-route-line");
+        for (const [lon, lat, z] of r.stops) if (z > 0.5) line([screenAt(m, lon, lat, 0), screenAt(m, lon, lat, z)], "sk-route-pole");
+      }
+      const g = dragGhostRef.current ?? ghostRef.current;
+      if (g) {
+        if (g.z > 0.5) line([screenAt(m, g.lon, g.lat, 0), screenAt(m, g.lon, g.lat, g.z)], "sk-ghost-pole");
+        const p = screenAt(m, g.lon, g.lat, 0);
+        parts.push(`<circle class="sk-ghost-foot" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4"/>`);
+      }
+      svg.innerHTML = parts.join("");
     };
-    const apply = () => (m.getSource("routes") as maplibregl.GeoJSONSource | undefined)?.setData(data);
-    whenReady(apply);
-  }, [routes, map]);
+    drawRef.current = draw;
+    draw();
+    m.on("move", draw);
+    m.on("resize", draw);
+    return () => {
+      m.off("move", draw);
+      m.off("resize", draw);
+    };
+  }, [map]);
+  useEffect(() => {
+    drawRef.current();
+  }, [routes, ghost]);
 
   // 感知范围
   useEffect(() => {
@@ -458,17 +652,56 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     stopRefs.current.forEach((mk) => mk.remove());
     stopRefs.current = [];
     if (!m) return;
+    const lifted: { mk: maplibregl.Marker; at: [number, number, number] }[] = [];
     stopRefs.current = routes.flatMap((r) =>
       r.stops.map((s, i) => {
         const el = document.createElement("span");
-        const last = i === r.stops.length - 1;
+        const label = r.labels?.[i] ?? (i === r.stops.length - 1 ? "⚑" : String(i + 1));
         el.className = r.planned ? "sk-route-stop sk-route-planned" : "sk-route-stop";
-        el.textContent = last ? "⚑" : String(i + 1);
-        el.title = last ? t("map.route_end") : t("map.route_via", { n: String(i + 1) });
-        return new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat(s).addTo(m);
+        el.textContent = label;
+        el.title = label === "⚑" ? t("map.route_end") : t("map.route_via", { n: label });
+        const mk = new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([s[0], s[1]]).addTo(m);
+        lifted.push({ mk, at: s });
+        return mk;
       }),
     );
+    // 在高处的停靠点：挂在它的高度
+    const lift = () => lifted.forEach(({ mk, at }) => mk.setOffset(at[2] > 0.5 ? liftOffset(m, at[0], at[1], at[2]) : [0, 0]));
+    lift();
+    m.on("move", lift);
+    return () => {
+      m.off("move", lift);
+    };
   }, [routes, map, t]);
+
+  // 松手以后的目标名牌（外面确认的）：名牌挂在它的高度，下面是外面给的按钮
+  const ghostMenuEl = useMemo(() => document.createElement("div"), []);
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m || !ghost) return;
+    const el = document.createElement("div");
+    el.className = "sk-ghost-wrap";
+    const tag = document.createElement("div");
+    tag.className = "sk-marker sk-marker-own sk-marker-ghost";
+    tag.textContent = ghost.label;
+    ghostMenuEl.className = "sk-ghost-menu";
+    el.append(tag, ghostMenuEl);
+    const mk = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([ghost.lon, ghost.lat]).addTo(m);
+    const lift = () => {
+      const [dx, dy] = ghost.z > 0.5 ? liftOffset(m, ghost.lon, ghost.lat, ghost.z) : [0, 0];
+      // 名牌的底边在目标位置；按钮在名牌下面，所以整块往下挪按钮的高度
+      mk.setOffset([dx, dy + ghostMenuEl.offsetHeight + 4]);
+    };
+    lift();
+    m.on("move", lift);
+    const obs = new ResizeObserver(lift);
+    obs.observe(ghostMenuEl);
+    return () => {
+      obs.disconnect();
+      m.off("move", lift);
+      mk.remove();
+    };
+  }, [ghost, map, ghostMenuEl]);
 
   // 起了名字的一片范围：画圈
   useEffect(() => {
@@ -509,6 +742,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     <div className="sk-map" style={{ height }}>
       {failed && <p className="sk-map-failed">{t("map.no_webgl")}</p>}
       <div ref={container} className="sk-map-canvas" aria-label={t("map.aria")} />
+      {ghost && ghostMenu ? createPortal(ghostMenu, ghostMenuEl) : null}
       <div className="sk-map-attribution">{map.attribution}</div>
       {children}
     </div>

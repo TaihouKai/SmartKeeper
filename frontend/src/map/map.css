@@ -131,3 +131,71 @@
   border-color: #777;
   text-decoration: line-through;
 }
+
+/* 路线：按高度画在画布上面、名牌下面的一层 SVG 上 */
+.sk-map-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+.sk-map-overlay polyline {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sk-route-line {
+  stroke: #2f6fd6;
+  stroke-width: 5;
+  opacity: 0.9;
+}
+.sk-route-line.sk-route-plan {
+  stroke-width: 4;
+  stroke-dasharray: 8 7;
+}
+/* 正在拖的这一段 */
+.sk-route-line.sk-route-ghost {
+  stroke: #e07b00;
+  stroke-width: 4;
+  stroke-dasharray: 8 7;
+}
+/* 在空中的路线在地面上的影子 */
+.sk-route-shadow {
+  stroke: #2f6fd6;
+  stroke-width: 2;
+  stroke-dasharray: 3 5;
+  opacity: 0.4;
+}
+/* 高处的停靠点、目标名牌到地面的竖线 */
+.sk-route-pole,
+.sk-ghost-pole {
+  stroke: #1f5fbf;
+  stroke-width: 2;
+  stroke-dasharray: 4 4;
+}
+.sk-ghost-foot {
+  fill: #1f5fbf;
+  opacity: 0.6;
+}
+/* 自己的角色：按住名牌拖 */
+.sk-marker.sk-marker-drag {
+  cursor: grab;
+  touch-action: none;
+}
+/* 目标名牌：半透明、虚线边；下面是“路径点 / 终点”按钮 */
+.sk-marker.sk-marker-ghost {
+  opacity: 0.7;
+  border-style: dashed;
+  pointer-events: none;
+}
+.sk-ghost-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.sk-ghost-menu:empty {
+  display: none;
+}

@@ -220,7 +220,7 @@ test("three players create characters and play two rounds without the console", 
     await expect(panel.locator(".pl-mp-help-list")).toHaveCount(0);
     await sw.uncheck();
   }
-  // 地图上点两处：第一处“经过这里”，第二处“设为目的地”；行动列表写出途经，地图上画出计划的路线（问过服务器）
+  // 地图上点两处：第一处设成“路径点”，第二处设成“终点”；行动列表两条，第二段从路径点出发（问过服务器），地图上两个停靠点
   {
     // 每次点之前重新量地图的位置：行动列表多了一行，地图会跟着挪
     const clickMap = async (fx: number, fy: number) => {
@@ -230,19 +230,18 @@ test("three players create characters and play two rounds without the console", 
       await a.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
     };
     await clickMap(0.25, 0.45);
-    await a.getByRole("button", { name: "Pass through here" }).click();
-    await expect(a.locator(".pl-plan-via")).toContainText("Via:");
-    const route = a.waitForResponse((r) => r.url().endsWith("/api/route") && r.ok());
+    await a.getByRole("button", { name: "Waypoint", exact: true }).click();
+    await expect(a.locator(".pl-plan-item").first()).toContainText("(waypoint)");
+    const second = a.waitForRequest((r) => r.url().endsWith("/api/route") && JSON.stringify(r.postDataJSON()).includes('"start":{'));
     await clickMap(0.85, 0.6);
-    await a.getByRole("button", { name: "Use as destination" }).click();
-    const body = (await (await route).json()) as { points: unknown[] };
-    expect(body.points.length).toBeGreaterThanOrEqual(3); // 起点、必经点、终点
-    await expect(a.locator(".pl-plan-item").first()).toContainText("via");
+    await a.getByRole("button", { name: "Destination", exact: true }).click();
+    await second; // 第二段从路径点出发
+    await expect(a.locator(".pl-plan-item")).toHaveCount(2);
     await a.waitForTimeout(1000);
     await a.locator(".maplibregl-canvas").scrollIntoViewIfNeeded();
-    await expect(a.locator(".sk-route-stop")).toHaveCount(2); // 必经点和终点的标记
+    await expect(a.locator(".sk-route-stop")).toHaveCount(2); // 两个停靠点的标记
     if (SHOTS) await a.locator(".sk-map").screenshot({ path: `${SHOTS}/play-route.png` });
-    await a.locator(".pl-plan-item").first().getByRole("button", { name: "Remove" }).click();
+    for (let i = 0; i < 2; i++) await a.locator(".pl-plan-item").first().getByRole("button", { name: "Remove" }).click();
     await expect(a.locator(".pl-plan-item")).toHaveCount(0);
   }
   // 吸附到路：打开后鼠标停在路旁边，先显示虚化的图钉（落在路上）；点下去图钉就在那里，
@@ -301,7 +300,7 @@ test("three players create characters and play two rounds without the console", 
     expect(Math.abs(p.x - g.x) + Math.abs(p.y - g.y)).toBeLessThan(2); // 看到的就是点下去的
     await expect(a.locator(".pl-pick-head")).toContainText("Road");
     const route = a.waitForRequest((r) => r.url().endsWith("/api/route"));
-    await a.getByRole("button", { name: "Use as destination" }).click();
+    await a.getByRole("button", { name: "Destination", exact: true }).click();
     const sent = JSON.stringify((await route).postDataJSON());
     expect(sent).toContain('"point"');
     expect(sent).not.toContain('"feature"');
@@ -310,7 +309,8 @@ test("three players create characters and play two rounds without the console", 
     await expect(a.locator(".pl-plan-item")).toHaveCount(0);
     await a.locator(".pl-mp-snap input").uncheck();
   }
-  // 飞上天：给玩家 1 的角色加一条会飞的技能；行动面板出现“升空”，点了行动列表里多一条原地升空，路线问得到
+  // 拖名牌飞上天：给玩家 1 的角色加一条会飞的技能；按住自己的名牌拖开，按着鼠标按 5 下 R（升 5 米），
+  // 松手后目标名牌写着离地 5 米、服务器说要飞；点“路径点”，行动列表里多一条
   {
     const req = (await admin(browser)).request;
     const state = await (await req.get(`${SERVER}/api/admin/games/${gameId}/state`)).json();
@@ -322,15 +322,26 @@ test("three players create characters and play two rounds without the console", 
     const r = await req.patch(`${SERVER}/api/admin/games/${gameId}/state`, { data: { ops: [{ op: "add", path: `/entities/${eid}/sheet/groups/skills`, value: [...skills, wings] }], note: "e2e" } });
     expect(r.ok(), await r.text()).toBeTruthy();
     await a.reload();
-    const fly = a.locator(".pl-fly");
-    await expect(fly).toBeVisible({ timeout: 15_000 });
-    await expect(fly.getByRole("button", { name: "Land" })).toHaveCount(0); // 还在地上
-    if (SHOTS) await a.locator(".pl-bar").screenshot({ path: `${SHOTS}/play-fly-row.png` });
-    const route = a.waitForResponse((x) => x.url().endsWith("/api/route") && x.ok());
-    await fly.getByRole("button", { name: "Take off" }).click();
-    await expect(a.locator(".pl-plan-item").first()).toContainText("Rise to 50 m and hover");
+    const tag = a.locator(".sk-marker-own.sk-marker-drag").first();
+    await expect(tag).toBeVisible({ timeout: 15_000 });
+    await a.locator(".maplibregl-canvas").scrollIntoViewIfNeeded();
+    const t0 = (await tag.boundingBox())!;
+    await a.mouse.move(t0.x + t0.width / 2, t0.y + t0.height / 2);
+    await a.mouse.down();
+    await a.mouse.move(t0.x + t0.width / 2 + 40, t0.y + t0.height / 2 + 10, { steps: 5 });
+    await a.mouse.move(t0.x + t0.width / 2 + 80, t0.y + t0.height / 2 + 20, { steps: 5 });
+    for (let i = 0; i < 5; i++) await a.keyboard.press("r");
+    const route = a.waitForResponse((x) => x.url().endsWith("/api/route") && x.ok() && JSON.stringify(x.request().postDataJSON()).includes('"z":5'));
+    await a.mouse.up();
+    const menu = a.locator(".pl-ghost-menu");
+    await expect(menu).toBeVisible();
+    await expect(a.locator(".sk-ghost-wrap .sk-marker-ghost")).toContainText("5 m above ground");
     const body = (await (await route).json()) as { seconds: number; fly: boolean };
     expect(body.fly).toBeTruthy();
+    if (SHOTS) await a.locator(".sk-map").screenshot({ path: `${SHOTS}/play-drag-fly.png` });
+    await menu.getByRole("button", { name: "Waypoint", exact: true }).click();
+    await expect(menu).toHaveCount(0);
+    await expect(a.locator(".pl-plan-item").first()).toContainText("(waypoint)");
     await a.locator(".pl-plan-item").first().getByRole("button", { name: "Remove" }).click();
     await expect(a.locator(".pl-plan-item")).toHaveCount(0);
   }

@@ -1638,7 +1638,7 @@ export interface paths {
         put?: never;
         /**
          * Route Preview
-         * @description 行动列表里还没提交的移动会怎么走（画在地图上）。
+         * @description 计划里还没提交的一段移动会怎么走（拖名牌时、行动列表里画在地图上）。
          */
         post: operations["route_preview_api_route_post"];
         delete?: never;
@@ -2254,13 +2254,11 @@ export interface components {
         };
         /**
          * ComposeItemIn
-         * @description 界面上点出来的一条行动：actor 去 to（companions 和他一起走），和/或者用 entry（对 target，参数 params）。
+         * @description 界面上点出来的一条行动：actor 去 to（下一个停靠点，companions 和他一起走），和/或者用 entry（对 target，参数 params）。
          */
         ComposeItemIn: {
             /** Actor */
             actor: string;
-            /** Altitude */
-            altitude?: number | null;
             /**
              * Companions
              * @default []
@@ -2277,11 +2275,6 @@ export interface components {
             };
             target?: components["schemas"]["TargetIn"] | null;
             to?: components["schemas"]["SpotIn"] | null;
-            /**
-             * Via
-             * @default []
-             */
-            via: components["schemas"]["SpotIn"][];
             /**
              * Wait Seconds
              * @default 0
@@ -4362,19 +4355,13 @@ export interface components {
         };
         /**
          * RouteIn
-         * @description 还没提交的一次移动：actor（我的 ref）经过 via 去 to。
+         * @description 还没提交的一段移动：actor（我的 ref）从 start（计划里的上一个停靠点；不给是现在的位置）去 to。
          */
         RouteIn: {
             /** Actor */
             actor: string;
-            /** Altitude */
-            altitude?: number | null;
+            start?: components["schemas"]["SpotIn"] | null;
             to: components["schemas"]["SpotIn"];
-            /**
-             * Via
-             * @default []
-             */
-            via: components["schemas"]["SpotIn"][];
         };
         /** RouteOut */
         RouteOut: {

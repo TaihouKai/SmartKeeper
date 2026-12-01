@@ -13,35 +13,6 @@ export type Target = { ref: string; label: string };
  * 点出来的行动不经过 KP；只有写了补充说明才交给 KP 和点好的一起解析（矛盾时 KP 驳回）。
  * 不耗时、只对自己、没人看见的开关当场生效。
  */
-/** 会飞的角色：原地升空（停在离地多少米）、降落到正下方的地面或楼顶。 */
-function FlyRow({ collecting }: { collecting: boolean }) {
-  const { t } = useI18n();
-  const { own, actor, add } = useActionPlan();
-  const me = own.find((o) => o.ref === actor);
-  const ceiling = Math.floor(me?.fly ?? 0);
-  const [height, setHeight] = useState(Math.min(50, ceiling));
-  if (!me?.pos || ceiling <= 0) return null;
-  const pos = me.pos;
-  const airborne = !me.inside && pos.z > 0.5;
-  const up = Math.max(1, Math.min(height, ceiling));
-  return (
-    <div className="pl-bar-row pl-fly">
-      <span className="pl-bar-group">{t("plan.fly")}</span>
-      <label className="sk-inline">
-        {t("plan.fly_to")} <input type="number" min={1} max={ceiling} value={height} onChange={(e) => setHeight(Number(e.target.value) || 1)} /> {t("map.air_unit", { max: String(ceiling) })}
-      </label>
-      <button type="button" className="pl-skill" disabled={!collecting} onClick={() => add({ actor, to: { to: { point: { x: pos.x, y: pos.y, z: up } }, label: t("plan.hover", { m: String(up) }) }, companions: [], params: {} })}>
-        {t("plan.take_off")}
-      </button>
-      {airborne && (
-        <button type="button" className="pl-skill" disabled={!collecting} onClick={() => add({ actor, to: { to: { point: { x: pos.x, y: pos.y, z: 0 }, land: true }, label: t("plan.land") }, companions: [], params: {} })}>
-          {t("plan.land")}
-        </button>
-      )}
-    </div>
-  );
-}
-
 /** 等待：选中的角色原地待一段时间（秒或分钟）、什么也不做（例如等同伴飞到、等结界，让时间往前走）。 */
 function WaitRow({ collecting }: { collecting: boolean }) {
   const { t } = useI18n();
@@ -186,7 +157,7 @@ export function ActionPanel({
   onChanged: () => void;
 }) {
   const { t } = useI18n();
-  const { own, skills, plan, actor, setActor, configuring, setConfiguring, via, clearVia, add, update, remove, clear } = useActionPlan();
+  const { own, skills, plan, actor, setActor, configuring, setConfiguring, add, update, remove, clear } = useActionPlan();
   const [echo, setEcho] = useState<Schemas["ActionEcho"] | null>(null);
   const [note, setNote] = useState("");
   const send = useAction();
@@ -218,7 +189,7 @@ export function ActionPanel({
   // 开关：按一下就当场切换（没人看见时）；有人看见时放进本回合的行动，等结算
   const doFlip = (s: Skill) =>
     void flip.run(async () => {
-      const out = await call(api.POST("/api/action/compose", { body: { actions: [{ actor: s.entity_id, entry: s.name, params: {}, companions: [], via: [], wait_seconds: 0 }], text: "", summary: "" } }));
+      const out = await call(api.POST("/api/action/compose", { body: { actions: [{ actor: s.entity_id, entry: s.name, params: {}, companions: [], wait_seconds: 0 }], text: "", summary: "" } }));
       if (out.instant) {
         setNote("");
         onChanged();
@@ -292,15 +263,7 @@ export function ActionPanel({
           <FallBox key={`${o.ref}:${o.falling?.response ?? ""}`} ch={o} collecting={collecting} onChanged={onChanged} />
         ))}
       <div className="pl-plan-list">
-        {plan.length === 0 && via.length === 0 && <p className="sk-hint">{t("plan.empty")}</p>}
-        {via.length > 0 && (
-          <div className="pl-plan-item pl-plan-via">
-            <span className="pl-plan-text">{t("plan.via_pending", { via: via.map((v) => v.label).join(" → ") })}</span>
-            <button type="button" className="sk-link" aria-label={t("plan.remove")} onClick={clearVia}>
-              ✕
-            </button>
-          </div>
-        )}
+        {plan.length === 0 && <p className="sk-hint">{t("plan.empty")}</p>}
         {plan.map((p, i) => (
           <div key={p.key} className="pl-plan-item">
             <span className="pl-plan-no">{i + 1}.</span>
@@ -344,7 +307,6 @@ export function ActionPanel({
         <div className="pl-bar-row">
           <span className="sk-hint pl-bar-move">{t("plan.move_hint")}</span>
         </div>
-        <FlyRow key={actor} collecting={collecting} />
         <WaitRow collecting={collecting} />
         <RideRow collecting={collecting} onChanged={onChanged} />
         {groups.map((g) => (

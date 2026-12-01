@@ -14,7 +14,7 @@ export function isShown(shown: Shown, ref: string, ch: Channel): boolean {
   return ch === "placements" ? v !== false : Boolean(v);
 }
 
-const HELP = ["person", "pin", "snap", "landmark", "place", "route", "sight", "sphere", "placement"] as const;
+const HELP = ["person", "drag", "pin", "snap", "landmark", "place", "route", "sight", "sphere", "placement"] as const;
 
 /** 叠在地图左下角的操作面板：每个自己的角色三个开关（视觉、气息的感知范围，自己放的设置物的范围），一个“吸附到路”开关，一个“?”按钮看操作说明。 */
 export function MapPanel({ entities, shown, onToggle, snap, onSnap }: { entities: PanelEntity[]; shown: Shown; onToggle: (ref: string, ch: Channel) => void; snap: boolean; onSnap: () => void }) {

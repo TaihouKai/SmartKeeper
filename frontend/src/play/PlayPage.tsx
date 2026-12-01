@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { IntelFacts } from "./intel";
 import { statusLow, statusText } from "./status";
 import { whereCode } from "./where";
-import { MapView, featureCenter, heightCode, type DisplayMap, type MarkerView, type Pick, type PlaceView, type RouteView, type SightArea, type SphereView } from "../map";
+import { MapView, featureCenter, heightCode, toMeters, type DisplayMap, type GhostView, type MarkerView, type Pick, type PlaceView, type RouteView, type SightArea, type SphereView } from "../map";
 import { MapPanel, isShown, type Channel, type Shown } from "./MapPanel";
 import type { PlaceTarget } from "./PlaceText";
 import { ErrorBox, LangSwitch, formatDuration, formatGameTime } from "../ui/components";
@@ -12,7 +12,8 @@ import { useAction, usePoll } from "../ui/hooks";
 import { ReactionPanel } from "./ReactionPanel";
 import { showNumber, withUnit } from "../ui/choices";
 import { ChatPanel, type ChannelKey, type Mentionable } from "./ChatPanel";
-import { ActionPlanProvider, usePlanState, useActionPlan, type Skill } from "./actionPlan";
+import { ActionPlanProvider, lastStop, usePlanState, useActionPlan, type Planned, type Skill, type Spot } from "./actionPlan";
+import { describeError } from "../ui/errors";
 
 /** 地图上点选的地方：位置（经纬度和米制坐标）、点到的地物（没有是空地）、我的角色走过去要多久。 */
 type Picked = {
@@ -28,28 +29,21 @@ type Picked = {
 
 const FLOOR_M = 3; // 一层按 3 米算（和地图的高度说明一致）
 
-/** 点选卡片：这是哪里、走过去要多久；可以设为目的地（建筑可以选地面、楼顶或第几层），有名字的可以在行动里提到它。 */
-function PickCard({ picked, ceiling, onDestination, onVia, onMention, onClose }: { picked: Picked; ceiling: number; onDestination: (label: string, z: number, altitude?: number) => void; onVia: (label: string, z: number) => void; onMention: () => void; onClose: () => void }) {
+/** 点选卡片：这是哪里、走过去要多久；可以设成计划里的停靠点（路径点或终点；建筑可以选地面、楼顶或第几层），
+ * 有名字的可以在行动里提到它。停在空中的点在地图上拖名牌放。 */
+function PickCard({ picked, onStop, onMention, onClose }: { picked: Picked; onStop: (label: string, z: number, kind: "via" | "end") => void; onMention: () => void; onClose: () => void }) {
   const { t } = useI18n();
   const f = picked.feature;
   const height = f && f.kind === "building" ? Math.max(0, f.height) : 0;
-  // 选中的角色会飞：楼外的地方可以选“停在空中，离地多少米”
-  const [air, setAir] = useState(false);
-  const [airZ, setAirZ] = useState(Math.min(50, Math.floor(ceiling)));
   const floors = Math.max(1, Math.floor(height / FLOOR_M));
   const z0 = picked.z ?? 0;
   const [where, setWhere] = useState<"ground" | "floor" | "roof">(height > 0 && z0 > 0 ? (Math.abs(z0 - height) < 0.5 ? "roof" : "floor") : "ground");
   const [floor, setFloor] = useState(Math.floor(z0 / FLOOR_M) + 1);
-  const inAir = air && ceiling > 0 && height === 0;
-  const z = inAir ? Math.max(1, Math.min(airZ, ceiling)) : where === "roof" ? height : where === "floor" ? Math.min(height, (Math.min(Math.max(floor, 1), floors) - 1) * FLOOR_M) : 0;
+  const z = where === "roof" ? height : where === "floor" ? Math.min(height, (Math.min(Math.max(floor, 1), floors) - 1) * FLOOR_M) : 0;
   const place = picked.title || f?.name || (f ? t(`map.kind.${f.kind}`) : t("kp.a_point"));
   const h = heightCode(z, height ? { height } : null);
   const heightText = t(h.key, Object.fromEntries(Object.entries(h.params).map(([k, v]) => [k, String(v)])));
-  const label = inAir ? `${place} · ${t("map.height.air", { m: String(Math.round(z)) })}` : where === "ground" ? place : `${place} · ${heightText}`;
-  // 会飞的角色：可以填飞行高度（米，相对地面）；不填是自动（能直线越过沿途楼房的最低高度）
-  const canFly = picked.list.some((x) => x.fly);
-  const [altitude, setAltitude] = useState("");
-  const alt = altitude.trim() === "" ? undefined : Math.max(0, Number(altitude) || 0);
+  const label = where === "ground" ? place : `${place} · ${heightText}`;
   return (
     <div className="pl-travel sk-card">
       <div className="pl-pick-head">
@@ -71,17 +65,6 @@ function PickCard({ picked, ceiling, onDestination, onVia, onMention, onClose }:
           </label>
         </div>
       )}
-      {ceiling > 0 && height === 0 && (
-        <div className="pl-pick-height">
-          <label className="sk-inline">
-            <input type="radio" checked={!air} onChange={() => setAir(false)} /> {t("map.height.ground")}
-          </label>
-          <label className="sk-inline">
-            <input type="radio" checked={air} onChange={() => setAir(true)} /> {t("map.air")}{" "}
-            <input type="number" min={1} max={Math.floor(ceiling)} value={airZ} onFocus={() => setAir(true)} onChange={(e) => setAirZ(Number(e.target.value) || 1)} /> {t("map.air_unit", { max: String(Math.floor(ceiling)) })}
-          </label>
-        </div>
-      )}
       <ul>
         {picked.list.map((x) => (
           <li key={x.ref}>
@@ -89,18 +72,12 @@ function PickCard({ picked, ceiling, onDestination, onVia, onMention, onClose }:
           </li>
         ))}
       </ul>
-      {canFly && (
-        <label className="sk-inline pl-fly-alt" title={t("play.fly_altitude_hint")}>
-          {t("play.fly_altitude")}{" "}
-          <input type="number" min={0} step={10} value={altitude} placeholder={t("play.fly_altitude_auto")} onChange={(e) => setAltitude(e.target.value)} />
-        </label>
-      )}
       <div className="sk-row">
-        <button className="sk-primary" onClick={() => onDestination(label, z, alt)}>
-          {t("play.use_destination")}
+        <button className="sk-primary" title={t("plan.stop_via_hint")} onClick={() => onStop(label, z, "via")}>
+          {t("plan.stop_via")}
         </button>
-        <button title={t("play.use_via_hint")} onClick={() => onVia(label, z)}>
-          {t("play.use_via")}
+        <button title={t("plan.stop_end_hint")} onClick={() => onStop(label, z, "end")}>
+          {t("plan.stop_end")}
         </button>
         {(picked.title || f?.name) && <button onClick={onMention}>{t("map.mention_it")}</button>}
         <button className="sk-link" onClick={onClose}>
@@ -434,7 +411,7 @@ function SheetDrawer({ onClose, onUse }: { onClose: () => void; onUse: (s: Skill
 
 /** 游戏页：一屏。左边地图和身边的人，右边聊天（KP、广播、对话、私聊都是会话）；角色卡在侧栏。每 10 秒左右轮询。 */
 export function PlayPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [channel, setChannel] = useState<ChannelKey>("kp");
   const [draft, setDraft] = useState("");
   const [quotes, setQuotes] = useState<number[]>([]);
@@ -512,16 +489,20 @@ export function PlayPage() {
     return (skills.data ?? []).map((s) => ({ ...s, owner: names.get(s.entity_id) ?? "?" }));
   }, [skills.data, own]);
   const planState = usePlanState(own, skillList);
+  const collecting = status.data?.game_status === "running" && (status.data.me === "act" || status.data.me === "change" || status.data.me === "submitted");
   // 路线：正在走的（服务器给的剩余路线）和行动列表里还没提交的移动（问服务器会怎么走）
-  const [plannedRoutes, setPlannedRoutes] = useState<Record<string, { coords: [number, number][]; stops: [number, number][] }>>({});
+  // 计划里的每一段从这个角色的上一个停靠点出发：上一个停靠点变了（删了、插了一条）就重新问
+  const legKey = (p: Planned) => `${p.key}|${JSON.stringify(lastStop(planState.plan, p.actor, p.key)?.to ?? null)}`;
+  const [plannedRoutes, setPlannedRoutes] = useState<Record<string, { coords: [number, number, number][]; stops: [number, number, number][] }>>({});
   useEffect(() => {
     let alive = true;
     for (const p of planState.plan) {
-      if (!p.to || plannedRoutes[p.key]) continue;
-      const body = { actor: p.actor, to: p.to.to, via: (p.via ?? []).map((v) => v.to), altitude: p.altitude ?? null };
+      const key = legKey(p);
+      if (!p.to || plannedRoutes[key]) continue;
+      const body = { actor: p.actor, to: p.to.to, start: lastStop(planState.plan, p.actor, p.key)?.to ?? null };
       void call(api.POST("/api/route", { body }))
         .then((r) => {
-          if (alive) setPlannedRoutes((x) => ({ ...x, [p.key]: { coords: r.points.map((q) => [q.lon, q.lat] as [number, number]), stops: r.stops.map((q) => [q.lon, q.lat] as [number, number]) } }));
+          if (alive) setPlannedRoutes((x) => ({ ...x, [key]: { coords: r.points.map((q) => [q.lon, q.lat, q.z] as [number, number, number]), stops: r.stops.map((q) => [q.lon, q.lat, q.z] as [number, number, number]) } }));
         })
         .catch(() => undefined); // 算不出来就不画
     }
@@ -529,17 +510,66 @@ export function PlayPage() {
       alive = false;
     };
   }, [planState.plan]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 拖名牌：拖动中、松手后的目标；问服务器从这个角色计划里最后一个停靠点到这里怎么走（只认最后一次问的）
+  const [dragging, setDragging] = useState<GhostView | null>(null);
+  const [dropped, setDropped] = useState<GhostView | null>(null);
+  const [ghostRoute, setGhostRoute] = useState<{ key: string; coords: [number, number, number][]; seconds: number; fly: boolean } | { key: string; error: unknown } | null>(null);
+  const ghostNow = dragging ?? dropped;
+  const ghostSpot = (g: GhostView): Schemas["SpotIn"] | null => {
+    const o = map.data?.origin;
+    if (!o) return null;
+    const { x, y } = toMeters(o, g.lon, g.lat);
+    return { point: { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, z: g.z } };
+  };
+  const ghostKey = ghostNow ? `${ghostNow.ref}|${ghostNow.lon.toFixed(7)}|${ghostNow.lat.toFixed(7)}|${ghostNow.z}` : "";
+  useEffect(() => {
+    if (!ghostNow) return;
+    const to = ghostSpot(ghostNow);
+    if (!to) return;
+    let alive = true;
+    const body = { actor: ghostNow.ref, to, start: lastStop(planState.plan, ghostNow.ref)?.to ?? null };
+    void call(api.POST("/api/route", { body }))
+      .then((r) => {
+        if (alive) setGhostRoute({ key: ghostKey, coords: r.points.map((q) => [q.lon, q.lat, q.z] as [number, number, number]), seconds: r.seconds, fly: r.fly });
+      })
+      .catch((error: unknown) => {
+        if (alive) setGhostRoute({ key: ghostKey, error });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [ghostKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onGhost = useCallback((g: GhostView | null, done: boolean) => {
+    if (!g) {
+      setDragging(null);
+      setDropped(null);
+      return;
+    }
+    if (done) {
+      setDragging(null);
+      setDropped(g);
+    } else {
+      setDropped(null);
+      setDragging(g);
+    }
+  }, []);
   const routes = useMemo<RouteView[]>(
     () => [
       ...(scene.data?.entities ?? [])
         .filter((e) => e.route.length >= 2)
         .map((e) => {
-          const coords = e.route.map((q) => [q.lon, q.lat] as [number, number]);
+          const coords = e.route.map((q) => [q.lon, q.lat, q.z] as [number, number, number]);
           return { coords, stops: coords.slice(-1), planned: false };
         }),
-      ...planState.plan.filter((p) => plannedRoutes[p.key]).map((p) => ({ ...plannedRoutes[p.key]!, planned: true })),
+      ...planState.plan
+        .filter((p) => plannedRoutes[legKey(p)])
+        .map((p) => {
+          const n = planState.plan.filter((q) => q.actor === p.actor && q.to).findIndex((q) => q.key === p.key) + 1;
+          return { ...plannedRoutes[legKey(p)]!, labels: [p.stop === "end" ? "⚑" : String(n)], planned: true };
+        }),
+      ...(ghostRoute && "coords" in ghostRoute && ghostRoute.key === ghostKey ? [{ coords: ghostRoute.coords, stops: [], planned: true, ghost: true }] : []),
     ],
-    [scene.data, planState.plan, plannedRoutes],
+    [scene.data, planState.plan, plannedRoutes, ghostRoute, ghostKey], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // 地图上显示哪些角色的哪种感知范围（操作面板上的开关）
   const [shown, setShown] = useState<Shown>({});
@@ -607,16 +637,13 @@ export function PlayPage() {
     const s = scene.data;
     if (!s) return [];
     const out = new Map<string, MarkerView>();
-    // 自己的几个角色站在同一个地方（例如主角和同伴在一起）：合成一个标记，免得叠在一起只看得到一个
-    const together = new Map<string, MarkerView>();
+    // 自己的角色一人一个名牌（站在一起的往上错开）；收行动时能拖（坐在别人车上的、正在坠落的不能）
     for (const e of s.entities) {
       if (!e.pos) continue;
-      const spot = `${e.pos.lon.toFixed(5)},${e.pos.lat.toFixed(5)},${Math.round(e.pos.z)}`;
-      const here = together.get(spot);
-      if (here) here.label = [here.label, e.name].join("\n"); // 一人一行，不挤在一行里被截断
-      else together.set(spot, { ref: e.ref, label: e.name, lon: e.pos.lon, lat: e.pos.lat, z: e.pos.z, own: true });
+      const free = collecting && !e.riding && !e.falling;
+      const z0 = lastStop(planState.plan, e.ref)?.z ?? e.pos.z;
+      out.set(e.ref, { ref: e.ref, label: e.name, lon: e.pos.lon, lat: e.pos.lat, z: e.pos.z, own: true, drag: free ? { ceiling: e.fly_ceiling ?? 0, z0 } : undefined });
     }
-    for (const m of together.values()) out.set(m.ref, m);
     // 自己停着的车（只有自己看得见；有人在开的跟着驾驶者，不另画）
     for (const v of s.vehicles ?? []) if (!v.driver) out.set(`vehicle:${v.id}`, { ref: `vehicle:${v.id}`, label: v.label, lon: v.pos.lon, lat: v.pos.lat, z: v.pos.z, own: true, vehicle: true });
     for (const e of s.entities) {
@@ -624,7 +651,7 @@ export function PlayPage() {
       for (const x of e.placements ?? []) out.set(x.ref, { ref: x.ref, label: x.label || t("play.placement_unknown"), lon: x.pos.lon, lat: x.pos.lat, z: x.pos.z, own: x.mine });
     }
     return [...out.values()];
-  }, [scene.data, t, whereOf]);
+  }, [scene.data, t, whereOf, collecting, planState.plan]);
 
   if (status.error && !status.data) {
     return (
@@ -692,21 +719,49 @@ export function PlayPage() {
     if (f && f.kind === "landmark") return { feature: f.id, z: null };
     return { point: { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, z } };
   };
-  // 设为目的地：之前点过“经过这里”的必经点一起用上
-  const useDestination = (label: string, z: number, altitude?: number) => {
+  // 设成选中角色计划里的下一个停靠点（从他上一个停靠点走或飞过去）
+  const addStop = (actor: string, to: Spot, kind: "via" | "end") => {
+    planState.setActor(actor);
+    planState.add({ actor, to, stop: kind, companions: [], params: {} });
+    setChannel("kp");
+  };
+  const useStop = (label: string, z: number, kind: "via" | "end") => {
     if (!picked || !planState.actor) return;
-    planState.add({ actor: planState.actor, to: { to: spotOf(picked, z), label }, via: planState.via, altitude, companions: [], params: {} });
-    planState.clearVia();
+    addStop(planState.actor, { to: spotOf(picked, z), label, z }, kind);
     setPicked(null);
-    setChannel("kp");
   };
-  // 经过这里：记成必经点，下一次设目的地时路线按顺序经过它们
-  const useVia = (label: string, z: number) => {
-    if (!picked) return;
-    planState.addVia({ to: spotOf(picked, z), label });
-    setPicked(null);
-    setChannel("kp");
+  // 拖名牌放下的目标：设成这个角色的下一个停靠点
+  const dropStop = (kind: "via" | "end") => {
+    if (!dropped) return;
+    const to = ghostSpot(dropped);
+    if (!to) return;
+    const h = heightCode(dropped.z, null);
+    const height = dropped.roof ? t("map.height.roof") : dropped.z > 0.5 ? t(h.key, h.params) : "";
+    const label = [dropped.place || t("kp.a_point"), height].filter(Boolean).join(" · ");
+    addStop(dropped.ref, { to, label, z: dropped.z }, kind);
+    setDropped(null);
   };
+  const ghostOk = ghostRoute !== null && ghostRoute.key === ghostKey && "coords" in ghostRoute;
+  const ghostMenu = dropped ? (
+    <div className="pl-ghost-menu">
+      <span className="sk-hint">
+        {ghostRoute?.key !== ghostKey
+          ? t("common.loading")
+          : "coords" in ghostRoute
+            ? t(ghostRoute.fly ? "play.travel_fly" : "play.travel_walk", { time: formatDuration(t, ghostRoute.seconds) })
+            : describeError(lang, ghostRoute.error)}
+      </span>
+      <button type="button" className="sk-primary" disabled={!ghostOk} title={t("plan.stop_via_hint")} onClick={() => dropStop("via")}>
+        {t("plan.stop_via")}
+      </button>
+      <button type="button" disabled={!ghostOk} title={t("plan.stop_end_hint")} onClick={() => dropStop("end")}>
+        {t("plan.stop_end")}
+      </button>
+      <button type="button" className="sk-link" aria-label={t("play.close")} onClick={() => setDropped(null)}>
+        ✕
+      </button>
+    </div>
+  ) : null;
   const mentionPicked = () => {
     if (!picked) return;
     const f = picked.feature;
@@ -740,13 +795,13 @@ export function PlayPage() {
         <section className="pl-left">
           <div className="pl-map">
             {map.data && scene.data ? (
-              <MapView map={map.data} markers={markers} changes={scene.data.map_changes} onPick={onPick} height="100%" pin={picked ? { lon: picked.lon, lat: picked.lat } : null} places={placeViews} focus={focus} routes={routes} spheres={spheres} sightAreas={sightAreas} snap={snap}>
+              <MapView map={map.data} markers={markers} changes={scene.data.map_changes} onPick={onPick} height="100%" pin={picked ? { lon: picked.lon, lat: picked.lat } : null} places={placeViews} focus={focus} routes={routes} spheres={spheres} sightAreas={sightAreas} snap={snap} onGhost={onGhost} ghost={dropped} ghostMenu={ghostMenu}>
                 <MapPanel entities={panelEntities} shown={shown} onToggle={toggleSphere} snap={snap} onSnap={toggleSnap} />
               </MapView>
             ) : (
               <p className="sk-hint">{t("common.loading")}</p>
             )}
-            {picked && <PickCard key={`${picked.lon},${picked.lat}`} picked={picked} ceiling={own.find((o) => o.ref === planState.actor)?.fly ?? 0} onDestination={useDestination} onVia={useVia} onMention={mentionPicked} onClose={() => setPicked(null)} />}
+            {picked && <PickCard key={`${picked.lon},${picked.lat}`} picked={picked} onStop={useStop} onMention={mentionPicked} onClose={() => setPicked(null)} />}
           </div>
           {scene.data && (
             <ScenePanel

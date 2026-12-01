@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { companionsFor, describePlanned, toCompose, type OwnChar, type Ride } from "./actionPlan";
+import { companionsFor, describePlanned, lastStop, toCompose, type OwnChar, type Ride } from "./actionPlan";
 
 const ride = (riding: boolean): Ride => ({ vehicle: null, riding: riding ? { ref: "a", label: "A" } : null, offer: null, boardable: [], drivable: [] });
 
@@ -21,5 +21,22 @@ describe("waiting", () => {
     expect(toCompose(p).wait_seconds).toBe(2);
     const t = (k: string, v?: Record<string, string>) => `${k}:${v?.who ?? ""}:${v?.time ?? v?.s ?? ""}`;
     expect(describePlanned(p, [{ ref: "a", name: "A" }], [], t)).toBe("plan.wait:A:time.s::2");
+  });
+});
+
+describe("lastStop", () => {
+  it("chains each character's legs: the next one starts at that character's previous stop", () => {
+    const spot = (n: number) => ({ to: { point: { x: n, y: 0, z: 0 } }, label: `S${n}`, z: n });
+    const plan = [
+      { key: "1", actor: "a", to: spot(1), stop: "via" as const, companions: [], params: {} },
+      { key: "2", actor: "b", to: spot(2), companions: [], params: {} },
+      { key: "3", actor: "a", companions: [], params: {}, waitSeconds: 5 }, // 到了路径点等一会
+      { key: "4", actor: "a", to: spot(4), stop: "end" as const, companions: [], params: {} },
+    ];
+    expect(lastStop(plan, "a", "1")).toBeNull(); // 第一段从现在的位置出发
+    expect(lastStop(plan, "a", "4")?.label).toBe("S1");
+    expect(lastStop(plan, "a")?.label).toBe("S4");
+    expect(lastStop(plan, "b")?.label).toBe("S2");
+    expect(toCompose(plan[0]!).to).toEqual({ point: { x: 1, y: 0, z: 0 } });
   });
 });

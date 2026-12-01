@@ -16,8 +16,8 @@ from smartkeeper.contracts import (
     Track,
     ViewSlab,
 )
+from smartkeeper.spatial import flight, kinetic
 from smartkeeper.spatial import geometry as g
-from smartkeeper.spatial import kinetic
 from smartkeeper.spatial import route as roads
 
 
@@ -79,15 +79,16 @@ class ShapelySpatial:
     ) -> bool:
         return g.feature_within(m, changes, feature_id, center, radius)
 
-    def route(
-        self, m: MapData, a: Point, b: Point, above: float | None = None
-    ) -> list[tuple[float, float]]:
-        return roads.route(m, a, b, above)
+    def route(self, m: MapData, a: Point, b: Point) -> list[tuple[float, float]]:
+        return roads.route(m, a, b)
 
-    def tallest_between(
-        self, m: MapData, changes: Sequence[MapChange], a: Point, b: Point
-    ) -> float:
-        return g.tallest_between(m, changes, a, b)
+    def flight_path(
+        self, m: MapData, changes: Sequence[MapChange], a: Point, b: Point, ceiling: float
+    ) -> list[Point] | None:
+        return flight.flight_path(m, changes, a, b, ceiling)
+
+    def roof_under(self, m: MapData, changes: Sequence[MapChange], p: Point) -> str | None:
+        return g.roof_under(m, changes, p)
 
     def outside_point(self, m: MapData, feature_id: str, p: Point) -> tuple[float, float]:
         return g.outside_point(m, feature_id, p)

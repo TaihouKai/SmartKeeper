@@ -641,21 +641,6 @@ def feature_within(
 # ---------------- 飞行用 ----------------
 
 
-def tallest_between(m: MapData, changes: Sequence[MapChange], a: Point, b: Point) -> float:
-    """平面上 a 到 b 的直线经过的建筑里最高的顶（米）；没有是 0。"""
-    eff = effective(changes)
-    if math.hypot(b.x - a.x, b.y - a.y) <= EPS:
-        geom: BaseGeometry = P2(a.x, a.y)
-    else:
-        geom = LineString([(a.x, a.y), (b.x, b.y)])
-    top = 0.0
-    for f in index(m).candidates(geom):
-        prism = prism_of(f, eff)
-        if prism is not None and f.geom.intersects(geom):
-            top = max(top, prism[1])
-    return top
-
-
 def outside_point(
     m: MapData, feature_id: str, p: Point, margin: float = 1.5
 ) -> tuple[float, float]:

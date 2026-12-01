@@ -156,12 +156,10 @@ class TargetIn(BaseModel):
 
 
 class ComposeItemIn(BaseModel):
-    """界面上点出来的一条行动：actor 去 to（companions 和他一起走），和/或者用 entry（对 target，参数 params）。"""
+    """界面上点出来的一条行动：actor 去 to（下一个停靠点，companions 和他一起走），和/或者用 entry（对 target，参数 params）。"""
 
     actor: str
     to: SpotIn | None = None
-    via: list[SpotIn] = []  # 去 to 的路上按顺序经过的必经点
-    altitude: float | None = None  # 飞的时候的巡航高度（米）；空的是自动
     companions: list[str] = []
     entry: str | None = None
     target: TargetIn | None = None
@@ -183,17 +181,16 @@ class ComposeOut(BaseModel):
 
 
 class RouteIn(BaseModel):
-    """还没提交的一次移动：actor（我的 ref）经过 via 去 to。"""
+    """还没提交的一段移动：actor（我的 ref）从 start（计划里的上一个停靠点；不给是现在的位置）去 to。"""
 
     actor: str
     to: SpotIn
-    via: list[SpotIn] = []
-    altitude: float | None = None
+    start: SpotIn | None = None
 
 
 class RouteOut(BaseModel):
-    points: list[LonLatPoint]  # 从现在的位置起的折线
-    stops: list[LonLatPoint]  # 必经点和终点（最后一个是终点）
+    points: list[LonLatPoint]  # 从起点起的折线（含起点和终点）
+    stops: list[LonLatPoint]  # 这一段的终点（一个）
     seconds: int
     fly: bool
     ceiling: float  # 飞行高度上限（米）；0 是不能飞
@@ -665,8 +662,6 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
             ComposedAction(
                 actor=e.entity_for_ref(p.id, a.actor),
                 destination=spot(a.to) if a.to is not None else None,
-                via=tuple(spot(v) for v in a.via) if a.to is not None else (),
-                altitude=a.altitude if a.to is not None else None,
                 companions=tuple(e.entity_for_ref(p.id, c) for c in a.companions),
                 entry=a.entry or None,
                 target=target(a.target) if a.target is not None else None,
@@ -771,16 +766,16 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
 
     @r.post("/route")
     def route_preview(p: Annotated[Player, Depends(require_player)], body: RouteIn) -> RouteOut:
-        """行动列表里还没提交的移动会怎么走（画在地图上）。"""
+        """计划里还没提交的一段移动会怎么走（拖名牌时、行动列表里画在地图上）。"""
         g = p.game_id
         to = spot_location(g, p.id, body.to)
-        via = [spot_location(g, p.id, v) for v in body.via]
+        start = spot_location(g, p.id, body.start) if body.start is not None else None
         eid = e.entity_for_ref(p.id, body.actor)
-        pts, secs, fly = e.preview_route(g, p.id, eid, to, via, body.altitude)
+        pts, secs, fly = e.preview_route(g, p.id, eid, to, start)
         m = e.map_data(g)
         return RouteOut(
             points=[lonlat(m, q) for q in pts],
-            stops=[lonlat(m, x.pos) for x in [*via, to]],
+            stops=[lonlat(m, to.pos)],
             seconds=secs,
             fly=fly,
             ceiling=e.fly_ceiling(g, eid),

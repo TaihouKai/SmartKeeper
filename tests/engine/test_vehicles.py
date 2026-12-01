@@ -82,8 +82,8 @@ def test_a_mount_carries_your_other_character_and_they_fly_together() -> None:
     assert me.fly_ceiling == 50  # 坐骑的飞行高度
     e.board(g, pid, leader, comp)
     assert ents(t)[comp]["pos"] == ents(t)[leader]["pos"]
-    # 去哪里要多久：乘客按驾驶者算（跟着他飞）
-    times = e.travel_times(g, pid, Point(x=-60, y=60, z=0))
+    # 去空中某处要多久：乘客按驾驶者算（跟着他飞）
+    times = e.travel_times(g, pid, Point(x=-60, y=60, z=20))
     assert times[comp] == times[leader] and times[leader][1] is True
     # 坐满了：再带人不行；乘客自己不能另外去哪
     with pytest.raises(ValidationFailed) as err:

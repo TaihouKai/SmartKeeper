@@ -1553,8 +1553,6 @@ class Engine:
                                 code="space.falling", path=f"actions[{i}]", params={"entity": who}
                             )
                         )
-                for k, v in enumerate(a.via):
-                    problems += self._check_location(m, a.actor, v, f"actions[{i}].via[{k}]")
                 if problems:
                     raise ValidationFailed("compose.bad_destination", problems)
                 group = f"g{i}" if a.companions else None
@@ -1564,8 +1562,6 @@ class Engine:
                             actor=who,
                             verb="",
                             destination=a.destination,
-                            via=a.via,
-                            altitude=a.altitude,
                             group=group,
                         )
                     )
@@ -2432,19 +2428,19 @@ class Engine:
         player_id: str,
         entity_id: str,
         to: Location,
-        via: Sequence[Location],
-        altitude: float | None = None,
+        start: Location | None = None,
     ) -> tuple[list[Point], int, bool]:
-        """还没提交的移动会怎么走：从现在的位置经过 via 到 to 的折线、耗时、飞不飞。走不了的抛 ValidationFailed。"""
+        """还没提交的一段移动会怎么走：从 start（不给是现在的位置；计划里的上一个停靠点）到 to 的折线、
+        耗时、飞不飞。走不了的抛 ValidationFailed。"""
         if entity_id not in self.controlled(game_id, player_id):
             raise ValidationFailed("compose.not_yours", entity=entity_id)
         space = self._space(game_id)
         body = space.bodies.get(entity_id)
         if body is None:
             return [], 0, False
-        start = Location(pos=body.pos, inside=body.inside)
-        r = plan_route(space, entity_id, start, to, via, altitude)
-        return [body.pos, *r.path, to.pos], r.seconds, r.fly
+        start = start or Location(pos=body.pos, inside=body.inside)
+        r = plan_route(space, entity_id, start, to)
+        return [start.pos, *r.path, to.pos], r.seconds, r.fly
 
     def fly_ceiling(self, game_id: str, entity_id: str) -> float:
         """此刻主动飞行能飞到的最高高度（米，相对地面）；0 是不能飞。"""

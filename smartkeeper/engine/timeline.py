@@ -1,8 +1,9 @@
 """连续时间：移动耗时、进行中的行动、某一时刻的位置、回合的结束时刻。全是确定性的纯计算。
 
-- 能飞：沿直线（三维距离）以 fly_speed 飞过去；有必经点就依次直线飞过每个点。
-- 不能飞：每一段先在原地上下到下一站的高度，再沿地面路线走过去（空间模块的 route：直线不穿楼就走直线，
-  否则沿道路网的最短路），都按 move_speed。有必经点就一段一段走。
+- 一次移动是一段：从上一个停靠点到下一个。有一头在空中（脚下没东西）、而且会飞：直线飞过去，撞到楼就
+  （近似）最短地绕开或翻过去，按 fly_speed。两头都踩在实处（地面、楼里、楼顶）：走路，下楼、沿地面路线
+  （直线不穿楼就走直线，否则沿道路网的最短路）、上楼，按 move_speed（会飞的也一样）。
+- 一个角色的计划是一串这样的段，每到一个停靠点都可以做别的事（同一个角色的条目按顺序衔接）。
 - 路线存成一条折线（Step.path 是中间的拐点），途中任何时刻的位置都按折线的长度均匀插值。
 - 速度单位是米/分钟，时间单位是秒，耗时向上取整到整秒。
 """
@@ -61,17 +62,34 @@ class Route:
     fly: bool
 
 
-# 飞行：巡航高度比航线下最高的楼高出多少（米）；楼顶的高度容差（站在楼顶算“在楼顶”）
-FLY_CLEARANCE = 10.0
-ROOF_TOLERANCE = 0.5
+# 在地面上：离地不到这么多米（米）
+GROUND_TOL = 0.5
 _WALK, _FLY = "walk", "fly"
 
 
-def _on_roof(space: Space, loc: Location) -> bool:
-    if loc.inside is None:
-        return False
-    f = space.map.feature(loc.inside)
-    return f is not None and f.kind == "building" and abs(loc.pos.z - f.height) <= ROOF_TOLERANCE
+def _building_of(space: Space, loc: Location) -> str | None:
+    """loc 在哪栋楼里或楼顶上；都不是是 None。"""
+    m = space.map
+    if loc.inside is not None:
+        return loc.inside
+    return space.spatial.building_at(m, space.changes, loc.pos) or space.spatial.roof_under(
+        m, space.changes, loc.pos
+    )
+
+
+def _indoors(space: Space, loc: Location) -> str | None:
+    """loc 在哪栋楼里面（站在楼顶上不算）；不在楼里是 None。"""
+    m = space.map
+    if space.spatial.roof_under(m, space.changes, loc.pos) is not None:
+        return None
+    if loc.inside is not None:
+        return loc.inside
+    return space.spatial.building_at(m, space.changes, loc.pos)
+
+
+def grounded(space: Space, loc: Location) -> bool:
+    """脚下有东西：在楼外的地面上、在楼里、或者站在楼顶上。否则是在空中。"""
+    return loc.pos.z <= GROUND_TOL or _building_of(space, loc) is not None
 
 
 def _by_floor(space: Space, z: float, ceiling: float) -> bool:
@@ -79,41 +97,42 @@ def _by_floor(space: Space, z: float, ceiling: float) -> bool:
     return space.pack.fly_into_floors and 1e-9 < z <= ceiling + 1e-6
 
 
-def _walk_points(space: Space, a: Point, b: Point) -> list[Point]:
-    """走路从 a 到 b 的中间拐点：先在原地上下到 b 的高度，再沿地面路线走。"""
+def _walk_points(space: Space, start: Location, to: Location) -> list[Point]:
+    """走路的中间拐点（不含两头）。同一栋楼里（楼层、楼顶之间）：先在原地上下到那一层，再走过去。
+    别的情况：先在原地下到地面（下楼），沿地面路线走到目的地正下方，再上去（上楼）。"""
+    a, b = start.pos, to.pos
+    flat = math.hypot(b.x - a.x, b.y - a.y) > 1e-9
+    here, there = _building_of(space, start), _building_of(space, to)
     pts: list[Point] = []
-    if abs(b.z - a.z) > 1e-9 and math.hypot(b.x - a.x, b.y - a.y) > 1e-9:
-        pts.append(Point(x=a.x, y=a.y, z=b.z))
-    pts += [Point(x=x, y=y, z=b.z) for x, y in space.spatial.route(space.map, a, b)]
+    if here is not None and here == there:
+        if abs(b.z - a.z) > 1e-9 and flat:
+            pts.append(Point(x=a.x, y=a.y, z=b.z))
+        return pts
+    if not flat:
+        return pts
+    if a.z > 1e-9:
+        pts.append(Point(x=a.x, y=a.y, z=0.0))
+    ga, gb = Point(x=a.x, y=a.y, z=0.0), Point(x=b.x, y=b.y, z=0.0)
+    pts += [Point(x=x, y=y, z=0.0) for x, y in space.spatial.route(space.map, ga, gb)]
+    if b.z > 1e-9:
+        pts.append(gb)
     return pts
 
 
 def _fly_points(
-    space: Space,
-    start: Location,
-    to: Location,
-    via: Sequence[Location],
-    ceiling: float,
-    altitude: float | None,
+    space: Space, start: Location, to: Location, ceiling: float
 ) -> list[tuple[Point, str]]:
-    """飞过去的折线（不含起点）：在楼里先走出楼外；原地升空到巡航高度、平飞（必经点是平面上的拐点）、原地降落；
-    目的地在楼里就落在楼外再走进去。规则包开了 fly_into_floors 时改成贴着楼外、在那一层的高度直接进出
-    （这一层不高过飞行高度上限才行，否则照旧从地面进出）。巡航高度默认取能直线越过沿途楼房的最低高度（最高的楼 + FLY_CLEARANCE），
-    不超过上限；越不过去就在这个高度沿街道绕。高度上限是相对地面的绝对高度。飞行的部分逐段做建筑碰撞检查，
-    撞到就拒绝（move.no_flight_route），不生成不合法的轨迹。"""
+    """飞过去的折线（不含起点，含终点）：两点之间直线飞，撞到楼就（近似）最短地绕开或翻过去
+    （空间模块的 flight_path），一路不高过上限。
+    在楼里出发：规则包允许直接进出楼层（fly_into_floors）时从这一层走到楼外同一高度起飞，否则下楼走到楼外地面再飞；
+    目的地在楼里：同样，飞到楼外那一层的高度走进去，或者落在楼外地面、走进去再上楼。"""
     m = space.map
     out: list[tuple[Point, str]] = []
     cur = start.pos
-    # 在楼里（不在楼顶）：先下到地面，走出楼外。没标在楼里、但坐标落在楼的轮廓里的也算
-    start_in = (
-        start.inside
-        if start.inside is not None and not _on_roof(space, start)
-        else space.spatial.building_at(m, space.changes, cur)
-    )
+    start_in = _indoors(space, start)
     if start_in is not None:
         ox, oy = space.spatial.outside_point(m, start_in, cur)
         if _by_floor(space, cur.z, ceiling):
-            # 规则包允许：从这一层直接出到楼外同一高度
             cur = Point(x=ox, y=oy, z=cur.z)
         else:
             if cur.z > 1e-9:
@@ -122,92 +141,39 @@ def _fly_points(
         out.append((cur, _WALK))
     if cur.z > ceiling + 1e-6:
         raise ValidationFailed("move.fly_start_too_high", z=round(cur.z), ceiling=round(ceiling))
-    # 降落的地方：楼里的目的地落在楼外，再走进去
     land, walk_in = to.pos, list[Point]()
-    to_in = (
-        to.inside
-        if to.inside is not None and not _on_roof(space, to)
-        else space.spatial.building_at(m, space.changes, to.pos)
-    )
+    to_in = _indoors(space, to)
     if to_in is not None:
         ox, oy = space.spatial.outside_point(m, to_in, to.pos)
         if _by_floor(space, to.pos.z, ceiling):
-            # 规则包允许：飞到楼外同一高度，直接进这一层
             land = Point(x=ox, y=oy, z=to.pos.z)
         else:
             land = Point(x=ox, y=oy, z=0.0)
             walk_in = [Point(x=to.pos.x, y=to.pos.y, z=0.0)] if to.pos.z > 1e-9 else []
     if land.z > ceiling + 1e-6:
         raise ValidationFailed("move.fly_land_too_high", z=round(land.z), ceiling=round(ceiling))
-    marks = [cur, *(v.pos for v in via), land]
-    need = max(
-        (
-            space.spatial.tallest_between(m, space.changes, a, b)
-            for a, b in itertools.pairwise(marks)
-        ),
-        default=0.0,
-    )
-    need = max(need + FLY_CLEARANCE, cur.z, land.z)
-    if altitude is not None:
-        if altitude > ceiling + 1e-6:
-            raise ValidationFailed(
-                "move.fly_above_ceiling", altitude=round(altitude), ceiling=round(ceiling)
-            )
-        cruise = max(altitude, cur.z, land.z)
-    else:
-        cruise = max(min(need, ceiling), cur.z, land.z)
-    flight: list[Point] = [cur]
-    if cruise - cur.z > 1e-9:
-        flight.append(Point(x=cur.x, y=cur.y, z=cruise))
-    for a, b in itertools.pairwise(marks):
-        tall = space.spatial.tallest_between(m, space.changes, a, b)
-        if tall + FLY_CLEARANCE > cruise + 1e-6:
-            # 这个高度越不过去：顶比巡航高度低的楼不算，沿街道绕
-            for x, y in space.spatial.route(m, a, b, above=cruise):
-                flight.append(Point(x=x, y=y, z=cruise))
-        if b is not land:
-            flight.append(Point(x=b.x, y=b.y, z=cruise))
-    if math.hypot(land.x - flight[-1].x, land.y - flight[-1].y) > 1e-9:
-        flight.append(Point(x=land.x, y=land.y, z=cruise))
-    if abs(cruise - land.z) > 1e-9 or flight[-1] != land:
-        flight.append(land)
-    blockers = space.spatial.flight_blockers(m, space.changes, flight)
-    if blockers:
-        raise ValidationFailed("move.no_flight_route", count=len(blockers))
-    if any(p.z > ceiling + 1e-6 for p in flight):
-        raise ValidationFailed(
-            "move.fly_above_ceiling", altitude=round(cruise), ceiling=round(ceiling)
-        )
-    out += [(p, _FLY) for p in flight[1:]]
-    for p in walk_in:
-        out.append((p, _WALK))
-    if walk_in or flight[-1] != to.pos:
-        out.append((to.pos, _WALK))
+    mid = space.spatial.flight_path(m, space.changes, cur, land, ceiling)
+    if mid is None:
+        raise ValidationFailed("move.no_flight_route")
+    out += [(p, _FLY) for p in [*mid, land]]
+    out += [(p, _WALK) for p in walk_in]
+    out.append((to.pos, _WALK))
     return out
 
 
-def plan_route(
-    space: Space,
-    entity_id: str,
-    start: Location,
-    to: Location,
-    via: Sequence[Location] = (),
-    altitude: float | None = None,
-) -> Route:
-    """从 start 经过 via 到 to 的路线。能飞（飞行高度上限 > 0）就飞（见 _fly_points），否则走路：
-    每一段先在原地上下到下一站的高度，再沿地面路线走（必经点本身是拐点）。"""
+def plan_route(space: Space, entity_id: str, start: Location, to: Location) -> Route:
+    """从 start 到 to 的一段路线。会飞、而且有一头在空中（脚下没东西）就飞（见 _fly_points）；
+    两头都踩在实处（地面、楼里、楼顶）就走路（见 _walk_points），会飞的也一样。"""
     ceiling = fly_ceiling(space, entity_id)
     ride = mobility(space, entity_id)  # 在开交通工具：按那辆的速度
     walk_speed = ride[0] if ride is not None else space.derived(entity_id, "move_speed")
-    legs: list[tuple[Point, str]] = []
-    if ceiling > 0:
-        legs = _fly_points(space, start, to, via, ceiling, altitude)
+    fly = ceiling > 0 and not (grounded(space, start) and grounded(space, to))
+    if fly:
+        legs = _fly_points(space, start, to, ceiling)
         fly_speed = ride[1] if ride is not None else space.derived(entity_id, "fly_speed")
     else:
-        stops = [start.pos, *(v.pos for v in via), to.pos]
-        for a, b in itertools.pairwise(stops):
-            legs += [(p, _WALK) for p in _walk_points(space, a, b)]
-            legs.append((b, _WALK))
+        legs = [(p, _WALK) for p in _walk_points(space, start, to)]
+        legs.append((to.pos, _WALK))
         fly_speed = walk_speed
     # 去掉和前一个点重合的点
     pts: list[Point] = [start.pos]
@@ -217,9 +183,6 @@ def plan_route(
             continue
         pts.append(p)
         modes.append(mode)
-    if math.dist((pts[-1].x, pts[-1].y, pts[-1].z), (to.pos.x, to.pos.y, to.pos.z)) > 1e-9:
-        pts.append(to.pos)
-        modes.append(_WALK)
     times: list[float] = []
     for (a, b), mode in zip(itertools.pairwise(pts), modes, strict=True):
         speed = fly_speed if mode == _FLY else walk_speed
@@ -230,27 +193,20 @@ def plan_route(
     total = sum(times)
     path = tuple(pts[1:-1])
     if total <= 1e-9:
-        return Route(path, (), 0, ceiling > 0)
+        return Route(path, (), 0, fly)
     fracs: tuple[float, ...] = ()
-    if ceiling > 0:
+    if fly:
         acc, out = 0.0, list[float]()
         for t in times[:-1]:
             acc += t
             out.append(acc / total)
         fracs = tuple(out)
-    return Route(path, fracs, math.ceil(total - 1e-9), ceiling > 0)
+    return Route(path, fracs, math.ceil(total - 1e-9), fly)
 
 
-def travel_seconds(
-    space: Space,
-    entity_id: str,
-    start: Location,
-    to: Location,
-    via: Sequence[Location] = (),
-    altitude: float | None = None,
-) -> tuple[int, bool]:
-    """从 start（经过 via）到 to 要几秒，以及是不是飞过去的。"""
-    r = plan_route(space, entity_id, start, to, via, altitude)
+def travel_seconds(space: Space, entity_id: str, start: Location, to: Location) -> tuple[int, bool]:
+    """从 start 到 to 要几秒，以及是不是飞过去的。"""
+    r = plan_route(space, entity_id, start, to)
     return r.seconds, r.fly
 
 
@@ -327,7 +283,7 @@ def _moves(space: Space, items: Sequence[ActionItem]) -> list[_Move]:
         start = here[it.actor]
         move, fly, path, fracs = 0, False, tuple[Point, ...](), tuple[float, ...]()
         if it.destination is not None and start is not None:
-            r = plan_route(space, it.actor, start, it.destination, it.via, it.altitude)
+            r = plan_route(space, it.actor, start, it.destination)
             move, fly, path, fracs = r.seconds, r.fly, r.path, r.fracs
         if it.destination is not None:
             here[it.actor] = it.destination
@@ -526,6 +482,10 @@ def waypoints(act: Activity, here: Location | None) -> list[Waypoint]:
                     and (not s.fly or pts[1].z < pts[0].z)
                 )
                 inside = loc.inside if keep and loc is not None else None
+                # 最后一段是原地往上（上楼）：已经在目的地那栋楼里
+                last = k == len(pts) - 2 and math.hypot(pts[-1].x - pt.x, pts[-1].y - pt.y) <= 1e-9
+                if last and s.to.inside is not None:
+                    inside = s.to.inside
                 out.append((t, Location(pos=pt, inside=inside), False))
             loc = s.to
             out.append((clock + s.move, s.to, True))

@@ -40,6 +40,20 @@ export interface MarkerView {
   dead?: boolean;
   /** 自己停着的车：另一种样式，点了不算 @ 谁 */
   vehicle?: boolean;
+  /** 能拖（自己的角色）：飞行高度上限（米，0 是不会飞，只能在地面或楼顶）、目标名牌起始的高度（计划里上一个停靠点的） */
+  drag?: { ceiling: number; z0: number };
+}
+
+/** 拖名牌放下的目标：在哪（经纬度、离地米数）、站在哪栋楼的楼顶上（不是是 null）、
+ * 附近的地名（楼顶的楼名、吸附到的路名，没有是空的）、名牌上写的字。 */
+export interface GhostView {
+  ref: string;
+  lon: number;
+  lat: number;
+  z: number;
+  roof: string | null;
+  place: string;
+  label: string;
 }
 
 /** 起了名字的地点：地图上一直显示名字。 */
@@ -52,12 +66,15 @@ export interface PlaceView {
   radius?: number | null; // 一片范围（米）：地图上画一个圈
 }
 
-/** 地图上画的一条路线：正在走的（实线，剩下的路）或者还没提交的计划（虚线）。坐标是 [经度, 纬度]。 */
+/** 地图上画的一条路线：正在走的（实线，剩下的路）、还没提交的计划（虚线）、正在拖的这一段（ghost）。
+ * 坐标是 [经度, 纬度, 离地米数]，按高度画（在空中的部分地面上另有影子）。 */
 export interface RouteView {
-  coords: [number, number][];
-  /** 必经点和终点（最后一个是终点） */
-  stops: [number, number][];
+  coords: [number, number, number][];
+  /** 停靠点（最后一个是终点），每个点上的小标记写 labels 里对应的字（不给是编号，最后一个是 ⚑） */
+  stops: [number, number, number][];
+  labels?: string[];
   planned: boolean;
+  ghost?: boolean;
 }
 
 export type Pick =

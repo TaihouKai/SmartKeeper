@@ -128,17 +128,14 @@ def graph(m: MapData) -> _Graph:
         return g
 
 
-def clear_path(m: MapData, a: XY, b: XY, above: float | None = None) -> bool:
-    """平面上 a 到 b 的直线不穿过建筑（a、b 所在的那栋不算：从楼里走出来、走进楼里）。
-    above：在这个高度上飞的时候，顶比它低的楼不算障碍。"""
+def clear_path(m: MapData, a: XY, b: XY) -> bool:
+    """平面上 a 到 b 的直线不穿过建筑（a、b 所在的那栋不算：从楼里走出来、走进楼里）。"""
     if _d(a, b) <= 1e-9:
         return True
     seg = LineString([a, b])
     pa, pb = P2(a), P2(b)
     for f in index(m).candidates(seg):
         if f.kind != "building" or f.h <= f.min_h:
-            continue
-        if above is not None and (f.h <= above or f.min_h > above):
             continue
         if f.geom.covers(pa) or f.geom.covers(pb):
             continue
@@ -158,11 +155,10 @@ def _attach(g: _Graph, p: XY) -> tuple[int, XY] | None:
     return int(i), _foot(p, g.nodes[a], g.nodes[b])
 
 
-def route(m: MapData, a: Point, b: Point, above: float | None = None) -> list[XY]:
-    """拐点（不含 a、b）。直线不穿楼、没有路网、路网连不上时是空的（走直线）。
-    above：在这个高度上飞（顶比它低的楼不挡），挡路的楼沿街道绕过去。"""
+def route(m: MapData, a: Point, b: Point) -> list[XY]:
+    """拐点（不含 a、b）。直线不穿楼、没有路网、路网连不上时是空的（走直线）。"""
     pa, pb = (a.x, a.y), (b.x, b.y)
-    if clear_path(m, pa, pb, above):
+    if clear_path(m, pa, pb):
         return []
     g = graph(m)
     sa, sb = _attach(g, pa), _attach(g, pb)

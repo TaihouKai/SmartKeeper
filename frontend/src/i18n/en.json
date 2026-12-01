@@ -1399,20 +1399,20 @@
     "search": "Search titles, keywords or text"
   },
   "map": {
-    "air": "Hover in the air,",
-    "air_unit": "m up (max {max})",
     "aria": "Map",
     "building_size": "about {m} m tall, about {n} floors",
+    "drag_hint": "Drag to where you want to go; while holding the mouse, R raises and F lowers (1 m per press); release, then pick “Waypoint” or “Destination”. Esc cancels",
     "floor_unit": "floor",
     "height": {
       "above": "{m} m above ground",
-      "air": "in the air, {m} m up",
       "below": "{m} m below ground",
       "floor": "Floor {floor}",
       "ground": "Ground level",
       "roof": "Rooftop"
     },
     "help": {
+      "drag": "Drag your name tag",
+      "drag_do": "Move: drag to where to go; R / F raise and lower while holding; release and pick waypoint or destination. The next leg starts at the previous stop",
       "landmark": "Brown dots",
       "landmark_do": "Named features; hover for the name",
       "person": "Tap a person",
@@ -1424,7 +1424,7 @@
       "placement": "Orange dome",
       "placement_do": "Range of your own wards and traps (a sphere around it; ones covering a whole building aren't drawn)",
       "route": "Blue lines",
-      "route_do": "Routes: solid is under way, dashed is planned",
+      "route_do": "Routes: solid is under way, dashed is planned, orange is the leg being dragged; airborne parts are drawn at their height with a faint shadow on the ground",
       "sight": "Teal volume",
       "sight_do": "Space in sight: hollow where buildings block it, wider higher up; indoors only that floor",
       "snap": "Grey ghost pin",
@@ -1454,7 +1454,7 @@
       "title": "Map"
     },
     "route_end": "Destination",
-    "route_via": "Via point {n}"
+    "route_via": "Waypoint {n}"
   },
   "materials": {
     "kp": "Keeper part scenario_kp.md",
@@ -1538,16 +1538,12 @@
   "plan": {
     "add": "Add",
     "conflict": "The KP rejected it: {why}",
-    "empty": "Pick a character below and tap actions, skills or switches; tap a spot on the map and “Use as destination” to move. You can also just write and let the KP read it.",
-    "fly": "Flight",
-    "fly_to": "Rise to",
-    "hover": "Rise to {m} m and hover",
+    "empty": "Pick a character below and tap actions, skills or switches; drag a character's name tag on the map (or tap a spot) and pick “Waypoint” or “Destination” to move. You can also just write and let the KP read it.",
     "instant": "A quick thing that only involves you and nobody can notice right now: you get the result as soon as you confirm, without waiting for the round.",
-    "land": "Land",
     "minutes": "min",
     "move": "{who} → {where}",
-    "move_hint": "Move: tap a spot on the map, then “Use as destination” (for the selected character)",
-    "move_via": "{who} → via {via} → {where}",
+    "move_hint": "Move: drag your character's name tag to where it should go (flyers: R / F raise and lower while holding the mouse), then pick “Waypoint” or “Destination”; or tap a spot and pick on its card. Each leg starts at the character's previous stop; if either end is in the air it flies (straight, going around buildings), otherwise it walks",
+    "move_via": "{who} → {where} (waypoint)",
     "off": "off",
     "on": "on",
     "pick_target": "Pick one…",
@@ -1557,14 +1553,16 @@
     "seconds": "s",
     "seen_wait": "Someone can see you, so this switch takes effect when the round resolves; it was added to your actions.",
     "send": "Check time & submit",
+    "stop_end": "Destination",
+    "stop_end_hint": "Add as this character's destination (same as a waypoint; you can still do things there)",
+    "stop_via": "Waypoint",
+    "stop_via_hint": "Add as this character's next stop; you can keep planning from here or do something there",
     "switches": "Switches",
-    "take_off": "Take off",
     "target": "Target",
     "text_placeholder": "Extra notes (optional): lines, how you do it, things the buttons don't cover… the KP reads them with the actions above",
     "together": "{who} (with {with})",
     "use": "{who}: {skill}",
     "use_on": "{who}: {skill} → {target}",
-    "via_pending": "Via: {via} (pick the destination on the map; they are used with “Use as destination”)",
     "wait": "{who}: wait {time}",
     "wait_add": "Wait",
     "wait_for": "Stay put and do nothing for",
@@ -1577,15 +1575,11 @@
       "during": "while on the way"
     },
     "with": "with {who}",
-    "with_altitude": "{move} (at {m} m)",
     "with_params": "{action} ({params})"
   },
   "play": {
     "close": "Close",
     "dead": "(dead)",
-    "fly_altitude": "Flight altitude (m)",
-    "fly_altitude_auto": "auto",
-    "fly_altitude_hint": "Cruise altitude above ground; leave empty for the lowest altitude that clears the buildings on the way. It can't exceed your flight ceiling",
     "handle_label": "Label",
     "handle_note": "Private note",
     "intel": "What I know ({n})",
@@ -1610,10 +1604,7 @@
     "travel_fly": "flying {time}",
     "travel_none": "can't get there",
     "travel_title": "Time to reach this point",
-    "travel_walk": "walking {time}",
-    "use_destination": "Use as destination",
-    "use_via": "Pass through here",
-    "use_via_hint": "The route will pass through here; pick several in order, then use “Use as destination” on the destination"
+    "travel_walk": "walking {time}"
   },
   "profiles": {
     "choose": "Model profile",

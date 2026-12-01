@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, cast
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from smartkeeper.contracts.base import Frozen
 from smartkeeper.contracts.geometry import Location, Point
@@ -23,11 +23,9 @@ class ActionItem(Frozen):
     actor: str  # 执行者：该玩家控制的某个实体
     verb: str
     targets: tuple[TargetRef, ...] = ()
+    # 这一段移动的终点（下一个停靠点）。路线由引擎按“飞还是走”的规则找（timeline.plan_route）；
+    # 要经过几个地方就写几条，同一个角色的条目按顺序衔接，每到一处都可以接着做别的事
     destination: Location | None = None
-    # 去 destination 的路上按顺序经过这些地方（玩家指定的必经点）；路线在每两点之间各自找
-    via: tuple[Location, ...] = ()
-    # 飞的时候的巡航高度（米，相对地面）：不超过飞行高度上限；空的是自动（能直线越过沿途楼房的最低高度）
-    altitude: float | None = None
     detail: str = ""
     act_seconds: int = Field(default=0, ge=0)  # 动作本身的耗时，解析时由 KP 估算，不含移动
     entry: str | None = None  # 用了哪个技能（条目名或 ID）：耗时至少是它的施放时间
@@ -41,15 +39,24 @@ class ActionItem(Frozen):
     # 等这几条（同一份行动里条目的下标，从 0 数，可以是别的角色的）做完再开始，例如“我先传话，她听完再出手”
     after: tuple[int, ...] = ()
 
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy(cls, data: object) -> object:
+        """旧数据里的必经点（via）和巡航高度（altitude）：2026-12-01 起不用了，读到就丢掉。"""
+        if not isinstance(data, dict):
+            return data
+        d = cast(dict[str, object], data)
+        if "via" not in d and "altitude" not in d:
+            return d
+        return {k: v for k, v in d.items() if k not in ("via", "altitude")}
+
 
 class ComposedAction(Frozen):
-    """玩家在界面上点出来的一条行动（不经过 KP 解析）：actor 去 destination（companions 和他一起走），
+    """玩家在界面上点出来的一条行动（不经过 KP 解析）：actor 去 destination（下一个停靠点，companions 和他一起走），
     和/或者用 entry 这个技能（对 target，参数 params），和/或者原地待 wait_seconds 秒什么也不做。都是实体 id。"""
 
     actor: str
     destination: Location | None = None
-    via: tuple[Location, ...] = ()  # 路上按顺序经过的必经点
-    altitude: float | None = None  # 飞的时候的巡航高度（米）；空的是自动
     companions: tuple[str, ...] = ()
     entry: str | None = None
     target: TargetRef | None = None

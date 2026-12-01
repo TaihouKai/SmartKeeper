@@ -174,17 +174,16 @@ def test_route_search_rolls_once_at_the_closest_point_and_finds_from_there() -> 
 
 
 def test_route_search_count_does_not_depend_on_how_the_route_is_cut() -> None:
-    """同一趟路分成很多段走（经过一串必经点），每对观察者和目标照样只补掷一次。"""
+    """同一趟路分成很多段走（一串停靠点，一段一条），每对观察者和目标照样只补掷一次。"""
     t = setup_table("single", 2, pack=stealth_pack("1d20"))  # 1d20 够不到 90+ 的难度：一直没发现
     e, g = t.engine, t.game_id
     p0, p1 = t.players
     a, b = t.entities(p0)[0], t.entities(p1)[0]
     apart(t)
-    stops = tuple(Location(pos=Point(x=-90 + 28 * k, y=-90 + 26 * k, z=0)) for k in range(1, 10))
-    item = ActionItem(
-        actor=a, verb="go", destination=Location(pos=Point(x=190, y=170, z=0)), via=stops
-    )
-    e.declare_action(p0, "go", Intent(items=(item,)))
+    stops = [Location(pos=Point(x=-90 + 28 * k, y=-90 + 26 * k, z=0)) for k in range(1, 10)]
+    stops.append(Location(pos=Point(x=190, y=170, z=0)))
+    items = tuple(ActionItem(actor=a, verb="go", destination=s) for s in stops)
+    e.declare_action(p0, "go", Intent(items=items))
     wait(t, p1, 3600)
     e.close_round(g)
     pairs = [(r["entity"], r["against"]) for r in route_rolls(t)]

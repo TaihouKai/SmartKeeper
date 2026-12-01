@@ -468,18 +468,20 @@ class Spatial(Protocol):
         """某个地物是否在球内（用于判断玩家是否看见了地图变化）。"""
         ...
 
-    def route(
-        self, m: MapData, a: Point, b: Point, above: float | None = None
-    ) -> list[tuple[float, float]]:
+    def route(self, m: MapData, a: Point, b: Point) -> list[tuple[float, float]]:
         """在地面上从 a 走到 b 的路线：中间的拐点（平面坐标，不含 a、b）。直线不穿过建筑时是空的（走直线）；
-        否则先走到最近的路上，沿道路网走最短路，再走到 b。路网连不上时也是空的。
-        above：在这个高度上飞（顶比它低的楼不算障碍），挡路的楼沿街道绕过去。"""
+        否则先走到最近的路上，沿道路网走最短路，再走到 b。路网连不上时也是空的。"""
         ...
 
-    def tallest_between(
-        self, m: MapData, changes: Sequence[MapChange], a: Point, b: Point
-    ) -> float:
-        """平面上 a 到 b 的直线经过的建筑里最高的顶（米）；没有是 0。"""
+    def flight_path(
+        self, m: MapData, changes: Sequence[MapChange], a: Point, b: Point, ceiling: float
+    ) -> list[Point] | None:
+        """从 a 飞到 b 的中间拐点（不含 a、b）：直线不撞楼就是空的，撞到就（近似）最短地绕开或翻过去，
+        不高过 ceiling（米，相对地面）。飞不过去是 None。a、b 要在楼外或正好在楼顶上。"""
+        ...
+
+    def roof_under(self, m: MapData, changes: Sequence[MapChange], p: Point) -> str | None:
+        """p 站在哪栋楼的楼顶上；不在楼顶是 None。"""
         ...
 
     def outside_point(self, m: MapData, feature_id: str, p: Point) -> tuple[float, float]:
