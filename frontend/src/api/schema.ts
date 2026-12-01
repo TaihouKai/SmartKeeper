@@ -4402,6 +4402,11 @@ export interface components {
              */
             fly_default: string;
             /**
+             * Fly Into Floors
+             * @default false
+             */
+            fly_into_floors: boolean;
+            /**
              * Formulas
              * @default []
              */

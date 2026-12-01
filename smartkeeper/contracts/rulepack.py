@@ -371,6 +371,8 @@ class RulePack(Frozen):
     # 设置里写了 enable_fly = True 的条目给的默认飞行高度上限（公式，在这个条目上算，可以用 this.<列>，
     # 例如 lookup(飞行高度表, this.level)）；条目自己写了 fly_altitude 就用条目的
     fly_default: str = "0"
+    # 飞行时可以直接进出楼的任意一层（贴着楼外同一高度进出，不用先落地再走进去）；关着时只能从地面进出
+    fly_into_floors: bool = False
 
     @model_validator(mode="before")
     @classmethod

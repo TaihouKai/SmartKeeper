@@ -2436,6 +2436,14 @@ T: dict[str, tuple[str, str]] = {
         "给 KP 看的规则说明：规则包里写不成公式的规则都写在这里。",
         "Rules text for the keeper: everything the pack can't express as formulas.",
     ),
+    "rules.fly_into_floors": (
+        "飞行时可以直接进出楼的任意一层",
+        "Flyers can enter or leave any floor of a building directly",
+    ),
+    "rules.fly_into_floors_hint": (
+        "开着时会飞的角色贴着楼外、在那一层的高度直接进出；关着时要先落地、从地面走进楼再上楼。",
+        "When on, flyers go in and out at that floor's height from just outside the wall; when off, they land and walk in from the ground.",
+    ),
     "rules.ph.sample_name": ("例题名", "Example name"),
     "rules.wb.untitled": ("未命名规则包", "Untitled rule pack"),
     "rules.wb.version": ("v{v}", "v{v}"),

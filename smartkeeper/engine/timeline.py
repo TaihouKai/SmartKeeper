@@ -74,6 +74,11 @@ def _on_roof(space: Space, loc: Location) -> bool:
     return f is not None and f.kind == "building" and abs(loc.pos.z - f.height) <= ROOF_TOLERANCE
 
 
+def _by_floor(space: Space, z: float, ceiling: float) -> bool:
+    """在楼里高度 z 的那一层能不能直接飞进飞出：规则包允许，而且这一层在地面以上、不高过飞行高度上限。"""
+    return space.pack.fly_into_floors and 1e-9 < z <= ceiling + 1e-6
+
+
 def _walk_points(space: Space, a: Point, b: Point) -> list[Point]:
     """走路从 a 到 b 的中间拐点：先在原地上下到 b 的高度，再沿地面路线走。"""
     pts: list[Point] = []
@@ -92,7 +97,8 @@ def _fly_points(
     altitude: float | None,
 ) -> list[tuple[Point, str]]:
     """飞过去的折线（不含起点）：在楼里先走出楼外；原地升空到巡航高度、平飞（必经点是平面上的拐点）、原地降落；
-    目的地在楼里就落在楼外再走进去。巡航高度默认取能直线越过沿途楼房的最低高度（最高的楼 + FLY_CLEARANCE），
+    目的地在楼里就落在楼外再走进去。规则包开了 fly_into_floors 时改成贴着楼外、在那一层的高度直接进出
+    （这一层不高过飞行高度上限才行，否则照旧从地面进出）。巡航高度默认取能直线越过沿途楼房的最低高度（最高的楼 + FLY_CLEARANCE），
     不超过上限；越不过去就在这个高度沿街道绕。高度上限是相对地面的绝对高度。飞行的部分逐段做建筑碰撞检查，
     撞到就拒绝（move.no_flight_route），不生成不合法的轨迹。"""
     m = space.map
@@ -106,9 +112,13 @@ def _fly_points(
     )
     if start_in is not None:
         ox, oy = space.spatial.outside_point(m, start_in, cur)
-        if cur.z > 1e-9:
-            out.append((Point(x=cur.x, y=cur.y, z=0.0), _WALK))
-        cur = Point(x=ox, y=oy, z=0.0)
+        if _by_floor(space, cur.z, ceiling):
+            # 规则包允许：从这一层直接出到楼外同一高度
+            cur = Point(x=ox, y=oy, z=cur.z)
+        else:
+            if cur.z > 1e-9:
+                out.append((Point(x=cur.x, y=cur.y, z=0.0), _WALK))
+            cur = Point(x=ox, y=oy, z=0.0)
         out.append((cur, _WALK))
     if cur.z > ceiling + 1e-6:
         raise ValidationFailed("move.fly_start_too_high", z=round(cur.z), ceiling=round(ceiling))
@@ -121,8 +131,12 @@ def _fly_points(
     )
     if to_in is not None:
         ox, oy = space.spatial.outside_point(m, to_in, to.pos)
-        land = Point(x=ox, y=oy, z=0.0)
-        walk_in = [Point(x=to.pos.x, y=to.pos.y, z=0.0)] if to.pos.z > 1e-9 else []
+        if _by_floor(space, to.pos.z, ceiling):
+            # 规则包允许：飞到楼外同一高度，直接进这一层
+            land = Point(x=ox, y=oy, z=to.pos.z)
+        else:
+            land = Point(x=ox, y=oy, z=0.0)
+            walk_in = [Point(x=to.pos.x, y=to.pos.y, z=0.0)] if to.pos.z > 1e-9 else []
     if land.z > ceiling + 1e-6:
         raise ValidationFailed("move.fly_land_too_high", z=round(land.z), ceiling=round(ceiling))
     marks = [cur, *(v.pos for v in via), land]

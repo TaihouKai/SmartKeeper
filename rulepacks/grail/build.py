@@ -1921,6 +1921,8 @@ PACK = {
     "tables": TABLES,
     # 设置里写了 enable_fly = True 的技能：默认按它的等级查飞行高度表（技能自己写了 fly_altitude 就用技能的）
     "fly_default": "lookup(fly_ceiling, this.level)",
+    # 飞的时候可以直接从楼外进出任意一层（不用先落地再走进去）
+    "fly_into_floors": True,
     "checks": CHECKS,
     "params": PARAMS,
     "rules_text": RULES_TEXT,

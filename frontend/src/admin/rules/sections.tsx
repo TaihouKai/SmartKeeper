@@ -672,6 +672,10 @@ export function TextSection({ pack, onChange }: { pack: Pack; onChange: (p: Pack
     <>
       <SectionHead title={t("rules.rules_text")} hint={t("rules.rules_text_hint")} />
       <textarea className="wb-longtext" value={pack.rules_text ?? ""} onChange={(e) => onChange({ ...pack, rules_text: e.target.value })} />
+      <label className="sk-inline" title={t("rules.fly_into_floors_hint")}>
+        <input type="checkbox" checked={pack.fly_into_floors ?? false} onChange={(e) => onChange({ ...pack, fly_into_floors: e.target.checked })} /> {t("rules.fly_into_floors")}
+      </label>
+      <p className="sk-hint">{t("rules.fly_into_floors_hint")}</p>
     </>
   );
 }

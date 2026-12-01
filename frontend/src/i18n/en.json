@@ -1773,6 +1773,8 @@
     },
     "fields": "Fields",
     "fields_hint": "Values and text on the sheet. The appearance field is required: other players' handles for this character are generated from it.",
+    "fly_into_floors": "Flyers can enter or leave any floor of a building directly",
+    "fly_into_floors_hint": "When on, flyers go in and out at that floor's height from just outside the wall; when off, they land and walk in from the ground.",
     "formulas": "Named formulas",
     "formulas_hint": "Formulas with a name that can be used anywhere, e.g. dex_bonus.",
     "g": {
