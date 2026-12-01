@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, call, withGame, type Schemas } from "../api/client";
 import { useI18n } from "../i18n";
 import { IntelFacts } from "./intel";
 import { statusLow, statusText } from "./status";
+import { whereCode } from "./where";
 import { MapView, featureCenter, heightCode, type DisplayMap, type MarkerView, type Pick, type PlaceView, type RouteView, type SightArea, type SphereView } from "../map";
 import { MapPanel, isShown, type Channel, type Shown } from "./MapPanel";
 import type { PlaceTarget } from "./PlaceText";
@@ -141,8 +142,10 @@ function ScenePanel({
   onRename,
   canTalk,
   onTalk,
+  whereOf,
 }: {
   scene: Schemas["SceneOut"];
+  whereOf: (p: Schemas["PresenceOut"]) => string | null;
   onPick: (p: Pick) => void;
   onRename: (ref: string, label: string, note: string) => Promise<void>;
   canTalk: boolean;
@@ -198,6 +201,7 @@ function ScenePanel({
                 <button type="button" className={p.sensed ? "pl-person pl-person-sensed" : "pl-person"} onClick={() => onPick({ kind: "entity", ref: p.ref, label: p.label })} title={t(p.sensed ? "play.sensed_hint" : "play.mention_hint")}>
                   @{p.label}
                 </button>
+                {whereOf(p) && <span className="sk-hint"> {whereOf(p)}</span>}
                 {p.sensed && <span className="sk-hint"> {t("play.sensed")}</span>}
                 {p.dead && <span className="sk-hint"> {t("play.dead")}</span>}
                 {p.note && <span className="sk-hint"> {p.note}</span>}
@@ -590,6 +594,15 @@ export function PlayPage() {
     [scene.data],
   );
   const placeViews = useMemo<PlaceView[]>(() => (scene.data?.places ?? []).map((p) => ({ id: p.id, name: p.name, lon: p.pos.lon, lat: p.pos.lat, feature: p.feature, radius: p.radius })), [scene.data]);
+  // 别人在哪一层、离地多高（站在楼外地面上的不写）：找过去用
+  const whereOf = useCallback(
+    (p: Schemas["PresenceOut"]): string | null => {
+      const b = p.inside ? map.data?.features.find((x) => x.properties.id === p.inside) : undefined;
+      const c = whereCode(p.pos.z, p.inside, b && b.properties.kind === "building" ? b.properties.height : null);
+      return c ? t(c.key, c.params) : null;
+    },
+    [map.data, t],
+  );
   const markers = useMemo<MarkerView[]>(() => {
     const s = scene.data;
     if (!s) return [];
@@ -607,11 +620,11 @@ export function PlayPage() {
     // 自己停着的车（只有自己看得见；有人在开的跟着驾驶者，不另画）
     for (const v of s.vehicles ?? []) if (!v.driver) out.set(`vehicle:${v.id}`, { ref: `vehicle:${v.id}`, label: v.label, lon: v.pos.lon, lat: v.pos.lat, z: v.pos.z, own: true, vehicle: true });
     for (const e of s.entities) {
-      for (const p of e.presence) out.set(p.ref, { ref: p.ref, label: p.label, lon: p.pos.lon, lat: p.pos.lat, z: p.pos.z, own: false, sensed: p.sensed, dead: p.dead });
+      for (const p of e.presence) out.set(p.ref, { ref: p.ref, label: [p.label, whereOf(p)].filter(Boolean).join(" · "), lon: p.pos.lon, lat: p.pos.lat, z: p.pos.z, own: false, sensed: p.sensed, dead: p.dead });
       for (const x of e.placements ?? []) out.set(x.ref, { ref: x.ref, label: x.label || t("play.placement_unknown"), lon: x.pos.lon, lat: x.pos.lat, z: x.pos.z, own: x.mine });
     }
     return [...out.values()];
-  }, [scene.data, t]);
+  }, [scene.data, t, whereOf]);
 
   if (status.error && !status.data) {
     return (
@@ -738,6 +751,7 @@ export function PlayPage() {
           {scene.data && (
             <ScenePanel
               scene={scene.data}
+              whereOf={whereOf}
               onPick={onPick}
               onRename={async (ref, label, note) => {
                 await err.run(() => call(api.PATCH("/api/handles/{ref}", { params: { path: { ref } }, body: { label, note } })));
