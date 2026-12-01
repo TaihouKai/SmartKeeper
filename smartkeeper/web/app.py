@@ -309,11 +309,24 @@ def build_services(
     )
 
 
-def _error_body(err: SmartKeeperError) -> dict[str, Any]:
+def _error_body(err: SmartKeeperError, names: dict[str, str] | None = None) -> dict[str, Any]:
+    """错误的内容。names 给了（发给玩家的）：参数里是实体编号的换成这个玩家对那个人的叫法，不让编号（可能就是真名）漏出去。"""
+
+    def clean(v: Any) -> Any:
+        if names is None:
+            return v
+        if isinstance(v, str):
+            return names.get(v, v)
+        if isinstance(v, list):
+            return [clean(x) for x in cast(list[Any], v)]
+        if isinstance(v, dict):
+            return {k: clean(x) for k, x in cast(dict[str, Any], v).items()}
+        return v
+
     return {
         "code": err.code,
-        "params": err.params,
-        "problems": [p.model_dump(mode="json") for p in err.problems],
+        "params": clean(err.params),
+        "problems": [clean(p.model_dump(mode="json")) for p in err.problems],
     }
 
 
@@ -358,7 +371,18 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     @app.exception_handler(SmartKeeperError)
     def _sk_error(request: Request, err: SmartKeeperError) -> JSONResponse:  # pyright: ignore[reportUnusedFunction]
         status = next((v for k, v in STATUS.items() if isinstance(err, k)), 400)
-        return JSONResponse(status_code=status, content={"detail": _error_body(err)})
+        names: dict[str, str] | None = None
+        if not request.url.path.startswith("/api/admin"):
+            try:
+                player = auth.require_player(request)
+            except HTTPException:
+                player = None
+            if player is not None:
+                names = {
+                    eid: label
+                    for eid, (_, label) in s.engine.player_names(player.game_id, player.id).items()
+                }
+        return JSONResponse(status_code=status, content={"detail": _error_body(err, names)})
 
     @app.get("/api/health")
     def health() -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]

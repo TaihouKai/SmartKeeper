@@ -231,10 +231,15 @@
   },
   "codes": {
     "action": {
+      "actor_busy": "{actor} 还有没做完的行动，不能另外安排",
+      "actor_not_controlled": "{actor} 不是你的角色",
       "bad_order": "行动的先后写错了（指向不存在的条目或自己）",
       "busy": "你的行动还没做完，不能改变",
       "invalid": "行动声明不合法",
       "parse_expired": "解析结果过期了，请重新解析",
+      "quote_not_visible": "引用的消息你看不到",
+      "unknown_feature": "地图上没有这个地方",
+      "unknown_target": "对象 {id} 不在你的感知里（看不见也感觉不到），不能对他做这件事",
       "unresolved_reference": "有对应不上的指代"
     },
     "adj": {
@@ -528,7 +533,10 @@
       "air_in_building": "那个高度在楼里面，停不了：选楼顶或者楼外的空中",
       "falling": "正在坠落，自己去不了别处（写应对，或者等人接住）",
       "needs_flight": "这个角色不会飞，到不了空中",
-      "riding": "坐在别人的车上，跟着驾驶者走；要自己走先下车"
+      "not_inside": "这个位置不在那栋楼里",
+      "out_of_bounds": "这个地方在地图外面",
+      "riding": "坐在别人的车上，跟着驾驶者走；要自己走先下车",
+      "unknown_building": "地图上没有这栋楼"
     },
     "talk": {
       "busy": "你的行动还在进行，不能发起对话",

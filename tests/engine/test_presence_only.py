@@ -75,3 +75,19 @@ def test_seeing_someone_gives_a_nickname_again() -> None:
     assert theirs in {h.entity_id for h in e.handles(p0)}
     assert not [x for x in now if x["ref"] == h.ref]
     assert [x for x in now if x["sensed"] and e.entity_for_ref(p0, x["ref"]) == theirs]
+
+
+def test_you_can_act_on_someone_you_only_sense() -> None:
+    """只感到气息的人也能当行动的对象（例如对着气息施法）；他在这个玩家眼里叫“气息XX”，实体编号不露出来。"""
+    from smartkeeper.contracts import ActionItem, Intent, TargetRef
+
+    t = setup_table("single", 2, pack=blind_pack())
+    e, g = t.engine, t.game_id
+    p0, p1 = t.players
+    a, theirs = t.entities(p0)[0], t.entities(p1)[0]
+    item = ActionItem(actor=a, verb="hex", targets=(TargetRef(kind="entity", id=theirs),))
+    e.declare_action(p0, "hex", Intent(items=(item,)))  # 以前：action.unknown_target
+    names = e.player_names(g, p0)
+    ref, label = names[theirs]
+    assert ref is not None and ref.startswith("~") and theirs not in label
+    assert names[a][1] == e.entity_name(g, a)

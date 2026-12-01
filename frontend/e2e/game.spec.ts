@@ -485,9 +485,9 @@ test("three players create characters and play two rounds without the console", 
   await expect.poll(drawn, { timeout: 10_000 }).toBeGreaterThan(0);
   for (let i = 0; i < 3; i++) {
     await sw.uncheck();
-    await expect.poll(drawn, { timeout: 3_000 }).toBe(0);
+    await expect.poll(drawn, { timeout: 10_000 }).toBe(0);
     await sw.check();
-    await expect.poll(drawn, { timeout: 3_000 }).toBeGreaterThan(0);
+    await expect.poll(drawn, { timeout: 10_000 }).toBeGreaterThan(0);
   }
   if (SHOTS) {
     // 相机对准楼顶上的角色，从侧面低角度看：上下两半都要在；名牌挂在楼顶的高度

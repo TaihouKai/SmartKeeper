@@ -1437,7 +1437,12 @@ class Engine:
                 raise IllegalState("action.busy")
             mine = set(self.controlled(g.id, player_id))
             # 玩家只能指代自己的实体和他有代号的实体（感知过的），不能凭实体 ID 猜
-            entities = mine | {h.entity_id for h in self._live_handles(player_id)}
+            # 对象：自己的、有代号的（看见过的）、此刻只感到气息的（匿名编号）
+            entities = (
+                mine
+                | {h.entity_id for h in self._live_handles(player_id)}
+                | self.presence_only(g.id, player_id)
+            )
             m = self._map(g.id)
             problems: list[Problem] = []
             for i, item in enumerate(intent.items):
@@ -6700,6 +6705,24 @@ class Engine:
     def ref_for_entity(self, player_id: str, entity_id: str) -> str | None:
         h = self._handles.get(player_id, entity_id)
         return h.ref if h is not None else None
+
+    def player_names(self, game_id: str, player_id: str) -> dict[str, tuple[str | None, str]]:
+        """这一局每个实体在这个玩家眼里的（引用, 叫法）：自己的角色是名字，有代号的是代号，此刻只感到气息的是
+        匿名编号和“气息XX”，其余的（不认识的）是 (None, "?")。发给玩家的东西里出现实体编号时用它换掉，
+        不让实体编号（可能就是真名，例如按身份起的 NPC 编号）漏给玩家。"""
+        state = self._state(game_id)
+        pack = self.rulepack(game_id)
+        out: dict[str, tuple[str | None, str]] = {
+            eid: (None, "?") for eid in _obj(state.get("entities"))
+        }
+        for eid, (ref, label) in self.anon_presence(game_id, player_id).items():
+            out[eid] = (ref, label)
+        for h in self._live_handles(player_id):
+            out[h.entity_id] = (h.ref, h.label)
+        for eid in self.controlled(game_id, player_id):
+            h = self._handles.get(player_id, eid)
+            out[eid] = (h.ref if h else None, self._entity_name(state, eid, pack))
+        return out
 
     def handles(self, player_id: str) -> list[Handle]:
         return self._live_handles(player_id)

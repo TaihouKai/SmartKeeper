@@ -231,10 +231,10 @@ def echo(
     engine: Engine, game_id: str, player_id: str, text: str, intent: Intent, parse_id: str
 ) -> ActionEcho:
     m = engine.map_data(game_id)
-    labels = {h.entity_id: h.label for h in engine.handles(player_id)}
+    names = engine.player_names(game_id, player_id)
 
     def label(eid: str) -> str:
-        return labels.get(eid, "?")
+        return names.get(eid, (None, "?"))[1]
 
     # 地物的叫法：我知道名字的地点（例如教会所在的楼）优先，其次是地图上的名字；都没有是空，界面上写成“地图上的点”
     named = engine.feature_place_names(game_id, player_id)
@@ -251,7 +251,7 @@ def echo(
             if t.kind == "entity" and t.id:
                 targets.append(
                     EchoTarget(
-                        kind="entity", label=label(t.id), ref=engine.ref_for_entity(player_id, t.id)
+                        kind="entity", label=label(t.id), ref=names.get(t.id, (None, "?"))[0]
                     )
                 )
             elif t.kind == "feature" and t.id:

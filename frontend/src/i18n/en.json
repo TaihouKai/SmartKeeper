@@ -231,10 +231,15 @@
   },
   "codes": {
     "action": {
+      "actor_busy": "{actor} still has an unfinished action",
+      "actor_not_controlled": "{actor} isn't your character",
       "bad_order": "The order between actions points to a missing step or to itself",
       "busy": "Your action isn't finished yet",
       "invalid": "Invalid action",
       "parse_expired": "That parse expired; parse again",
+      "quote_not_visible": "You can't see the quoted message",
+      "unknown_feature": "That place isn't on the map",
+      "unknown_target": "{id} is outside your perception (neither seen nor sensed), so you can't target them",
       "unresolved_reference": "Some references couldn't be matched"
     },
     "adj": {
@@ -528,7 +533,10 @@
       "air_in_building": "That spot is inside a building; pick the roof or open air",
       "falling": "Falling; can't go anywhere by yourself (write a response or get caught)",
       "needs_flight": "This character can't fly, so it can't stay in the air",
-      "riding": "Riding with someone; get off before going anywhere yourself"
+      "not_inside": "That spot isn't inside that building",
+      "out_of_bounds": "That spot is outside the map",
+      "riding": "Riding with someone; get off before going anywhere yourself",
+      "unknown_building": "That building isn't on the map"
     },
     "talk": {
       "busy": "You're busy and can't start a conversation",

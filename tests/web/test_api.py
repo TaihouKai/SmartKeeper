@@ -134,3 +134,17 @@ def test_invalid_invite_redirects(site: Site) -> None:
     r = site.client().get("/join/not-a-token", follow_redirects=False)
     assert r.headers["location"] == "/join?invalid=1"
     assert site.client().get("/api/me").status_code == 401
+
+
+def test_errors_to_players_name_entities_the_way_the_player_knows_them(site: Site) -> None:
+    """报错的参数里有实体编号时（例如用了不存在的技能，参数里是执行者），换成这个玩家对他的叫法。"""
+    game_id, (p1, _p2) = setup_game(site)
+    start(site, game_id)
+    me = p1.get("/api/scene").json()["entities"][0]
+    r = p1.post(
+        "/api/action/compose",
+        json={"actions": [{"actor": me["ref"], "entry": "no such skill", "companions": []}]},
+    )
+    assert r.status_code == 404, r.text
+    assert "ent_" not in r.text and "npc_" not in r.text
+    assert me["name"] in r.text
