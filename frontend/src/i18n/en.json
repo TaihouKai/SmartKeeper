@@ -536,6 +536,7 @@
       "not_inside": "That spot isn't inside that building",
       "out_of_bounds": "That spot is outside the map",
       "riding": "Riding with someone; get off before going anywhere yourself",
+      "too_steep": "The roof there is too steep ({slope}°) to stand on: this character can walk slopes up to {max}°",
       "unknown_building": "That building isn't on the map"
     },
     "talk": {

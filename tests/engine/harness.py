@@ -28,7 +28,7 @@ from smartkeeper.rules import RulesService, SqlRulePackStore
 from smartkeeper.spatial import ShapelySpatial
 from smartkeeper.world import WorldService
 from tests.fixtures import load_pack
-from tests.fixtures.maps import small_map
+from tests.fixtures.maps import roofs_map, small_map
 
 SCENARIO_PUBLIC = """---
 start_time: "2030-01-01T20:00"
@@ -49,7 +49,7 @@ The baker did it.
 
 class MemoryMapStore:
     def __init__(self) -> None:
-        self.maps = {"small": small_map()}
+        self.maps = {"small": small_map(), "roofs": roofs_map()}
 
     def load(self, map_id: str):
         from smartkeeper.contracts import NotFound

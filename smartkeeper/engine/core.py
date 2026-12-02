@@ -180,6 +180,7 @@ from smartkeeper.engine.timeline import (
     track_of,
     travel_left,
     travel_seconds,
+    walk_limits,
     waypoints,
 )
 from smartkeeper.engine.untokened import Looks, untokened
@@ -5308,7 +5309,20 @@ class Engine:
         return out
 
     def _check_air(self, space: Space, eid: str, loc: Location, path: str) -> list[Problem]:
-        """楼外、离地的目的地（停在空中）：要会飞，不能高过飞行高度上限，不能落在楼体里面。"""
+        """目的地站得住、到得了：在楼顶上时脚下那块不能比这个角色能走的坡度还陡；
+        楼外、离地的目的地（停在空中）：要会飞，不能高过飞行高度上限，不能落在楼体里面。"""
+        foot = self._spatial.footing(space.map, space.changes, loc.pos)
+        if foot is not None:
+            max_slope = walk_limits(space, eid)[0]
+            if foot[1] > max_slope + 1e-6:
+                return [
+                    Problem(
+                        code="space.too_steep",
+                        path=path,
+                        params={"entity": eid, "slope": round(foot[1]), "max": round(max_slope)},
+                    )
+                ]
+            return []
         if loc.inside is not None or loc.pos.z <= AIR_TOL:
             return []
         if self._spatial.building_at(space.map, space.changes, loc.pos) is not None:

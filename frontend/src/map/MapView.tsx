@@ -4,7 +4,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useI18n } from "../i18n";
 import { applyChanges, circle, heightCode, sphereSlices } from "./layers";
-import { buildingUnder, footprints, ghostHeight, surfaceAt } from "./drag";
+import { buildingUnder, footprints, ghostHeight, surfaceAt, topOf } from "./drag";
 import { convexHull } from "./hull";
 import { DOT, LABEL_DX, LABEL_DY, entityTag } from "./tag";
 import { nearestRoad, roadSegments } from "./snap";
@@ -145,7 +145,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
   placeNames.current = new Map(places.filter((p) => p.feature).map((p) => [p.feature!, p.name]));
 
   const data = useMemo(() => applyChanges(map, changes), [map, changes]);
-  const fps = useMemo(() => footprints(data), [data]);
+  const fps = useMemo(() => footprints(data, map.origin), [data, map.origin]);
   const fpsRef = useRef(fps);
   fpsRef.current = fps;
   const onGhostRef = useRef(onGhost);
@@ -440,7 +440,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
         if (near) {
           const to = m.unproject([near.x, near.y]);
           const under = buildingUnder(fps, to.lng, to.lat);
-          if (!under || under.height <= floor) {
+          if (!under || topOf(under, to.lng, to.lat) <= floor) {
             ll = to;
             road = near.seg.name;
           }
@@ -448,7 +448,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       }
       const roof = hit.roof;
       const z = hit.z;
-      const h = heightCode(z, roof ? { height: roof.height } : null);
+      const h = heightCode(z, roof ? { height: z } : null);
       return { ref: mv.ref, lon: ll.lng, lat: ll.lat, z, roof: roof?.id ?? null, place: roof?.name || road, label: `${mv.label} · ${tRef.current(h.key, h.params)}` };
     };
     const show = () => {

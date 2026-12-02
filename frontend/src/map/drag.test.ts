@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildingUnder, ghostHeight, roofAt, surfaceAt, toMeters, type Footprint } from "./drag";
+import { buildingUnder, ghostHeight, roofAt, surfaceAt, toMeters, topOf, type Footprint } from "./drag";
 
 describe("toMeters", () => {
   it("matches the server's projection to within a few centimetres near the origin", () => {
@@ -103,5 +103,31 @@ describe("roofAt", () => {
     expect(roofAt(features, "b", 3, 3)).toBe(180);
     expect(roofAt(features, "c", 5.5, 5.5)).toBe(9);
     expect(roofAt(features, "zz", 0.5, 0.5)).toBeNull();
+  });
+});
+
+describe("sloped roofs", () => {
+  // 一个三角面：(0,0) 高 10、(2,0) 高 10、(0,2) 高 30 —— 顶面 z = 10 + 10·lat（经纬度当平面坐标）
+  const tri: Footprint = { id: "g", name: "Gable", height: 30, slope: [10, 0, 10], box: [0, 0, 2, 2], polys: [[[[0, 0], [2, 0], [0, 2], [0, 0]]]] };
+  it("the roof height under a point follows the slope", () => {
+    expect(topOf(tri, 0.5, 0.5)).toBeCloseTo(15);
+    expect(buildingUnder([tri], 0.5, 1)?.id).toBe("g");
+  });
+  it("dragging onto a sloped roof stops where the line of sight meets the slope", () => {
+    // 视线：越高投得越南（lat 越小）
+    const ray = (x: number, y0: number) => (z: number): [number, number] => [x, y0 - 0.02 * z];
+    const r = surfaceAt([tri], ray(0.3, 1.2), 0);
+    expect(r.roof?.id).toBe("g");
+    // 碰到的地方满足 z = 10 + 10·lat、lat = 1.2 - 0.02·z
+    expect(r.z).toBeCloseTo(10 + 10 * r.lat, 6);
+    expect(r.lat).toBeCloseTo(1.2 - 0.02 * r.z, 6);
+  });
+  it("roofAt reads the plane from the map data", () => {
+    const origin = { lon: 0, lat: 0 };
+    const k = toMeters(origin, 0, 1).y; // 1 度纬度是多少米
+    const features = [
+      { type: "Feature" as const, geometry: { type: "Polygon" as const, coordinates: [[[0, 0], [2, 0], [0, 2], [0, 0]]] }, properties: { id: "g", kind: "building", height: 30, top: 30, plane: [10, 0, 10 / k] as [number, number, number] } },
+    ];
+    expect(roofAt(features, "g", 0.5, 0.5, origin)).toBeCloseTo(15, 3);
   });
 });

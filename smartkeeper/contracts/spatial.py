@@ -16,12 +16,34 @@ FeatureKind = Literal["building", "road", "park", "water", "landmark"]
 type Ring = tuple[tuple[float, float], ...]
 
 
+# 屋顶的一个三角面：三个顶点 (x, y, z)，z 是离地高度（米）
+type RoofTriangle = tuple[
+    tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]
+]
+
+
 class BuildingPart(Frozen):
-    """楼的一个部件：平面轮廓（外环在前，其余为洞）× 底高到顶高（米）。裙楼和塔楼、架空的连廊各是一个部件。"""
+    """楼的一个部件：平面轮廓（外环在前，其余为洞）× 底高到顶面（米）。裙楼和塔楼、架空的连廊各是一个部件。
+    顶面默认是平的（高 height）；roof 给了就是这些三角面拼成的斜屋顶（坡顶、穹顶……），三角面在平面上正好铺满轮廓，
+    这时 height 是屋顶最高处（按 roof 算，不用另外给）。墙从底一直竖到屋顶的边。"""
 
     polygon: tuple[Ring, ...]
-    height: float
+    height: float = 0.0
     min_height: float = 0.0
+    roof: tuple[RoofTriangle, ...] = ()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _ridge(cls, data: object) -> object:
+        """有斜屋顶时，顶高是屋顶最高处。"""
+        if not isinstance(data, dict):
+            return data
+        d = cast(dict[str, object], data)
+        roof = d.get("roof")
+        if not roof:
+            return d
+        zs = [float(v[2]) for tri in cast(list[list[list[float]]], roof) for v in tri]
+        return {**d, "height": max(zs)}
 
 
 class MapFeature(Frozen):
@@ -59,9 +81,9 @@ class MapFeature(Frozen):
                 tops.append(p.height)
                 bases.append(p.min_height)
             elif isinstance(p, dict):
-                q = cast(dict[str, object], p)
-                tops.append(float(cast(float, q.get("height", 0.0))))
-                bases.append(float(cast(float, q.get("min_height", 0.0))))
+                q = BuildingPart.model_validate(p)
+                tops.append(q.height)
+                bases.append(q.min_height)
         if not tops:
             return d
         return {**d, "height": max(tops), "min_height": min(bases)}

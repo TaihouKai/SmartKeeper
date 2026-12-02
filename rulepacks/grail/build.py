@@ -698,6 +698,8 @@ MASTER = {
     "derived": [
         # 人类没有气息感知，也没有英灵的气息；有特殊技能的自己复写公式。[[感知]]
         derived("sight_radius", "视觉半径", "50 + per * 10", "m"),
+        derived("walk_slope", "能走的坡度", "45", "°"),
+        derived("step_height", "能迈过的坎", "0.5", "m"),
         derived("concealment", "匿踪系数", "1"),
         derived("presence_radius", "气息感知半径", "0", "m"),
         derived("presence", "气息", "0"),
@@ -1279,6 +1281,8 @@ SERVANT = {
     "derived": [
         # 视觉 200 米，千里眼按表（多个取最高，写在技能的常驻加成里）；气息只感得到英灵（只有英灵有气息）。[[感知]]
         derived("sight_radius", "视觉半径", "200", "m"),
+        derived("walk_slope", "能走的坡度", "45", "°"),
+        derived("step_height", "能迈过的坎", "0.5", "m"),
         derived("concealment", "匿踪系数", "1"),
         derived("presence_radius", "气息感知半径", "150 + 30 * max(agi, int)", "m"),
         derived("presence", "气息", "1"),
@@ -1653,6 +1657,8 @@ FAMILIAR = {
     ],
     "derived": [
         derived("sight_radius", "视觉半径", "30 + per * 10", "m"),
+        derived("walk_slope", "能走的坡度", "45", "°"),
+        derived("step_height", "能迈过的坎", "0.5", "m"),
         derived("concealment", "匿踪系数", "0.3"),
         derived("presence_radius", "气息感知半径", "0", "m"),
         derived("presence", "气息", "0"),
@@ -1699,6 +1705,8 @@ SQUAD = {
     ],
     "derived": [
         derived("sight_radius", "视觉半径", "100 + rank * 10", "m"),
+        derived("walk_slope", "能走的坡度", "45", "°"),
+        derived("step_height", "能迈过的坎", "0.5", "m"),
         derived("concealment", "匿踪系数", "1"),
         derived("presence_radius", "气息感知半径", "0", "m"),
         derived("presence", "气息", "0"),

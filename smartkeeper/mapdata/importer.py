@@ -40,6 +40,7 @@ from smartkeeper.mapdata.heights import (
 )
 from smartkeeper.mapdata.overpass import OVERPASS_URLS, PLACES, overpass_query
 from smartkeeper.mapdata.projection import to_lonlat, to_meters
+from smartkeeper.mapdata.roofs import MAX_ROOF_SHARE, roof_rise, roof_shape, roof_triangles
 
 ROAD_TYPES = {
     "motorway",
@@ -413,7 +414,7 @@ def _buildings(
         for ptags, ppoly in owned.get(i, []):
             ph = _explicit_height(ptags, floor_h) or h
             pmh = max(min(_explicit_base(ptags, floor_h), ph - 0.5), 0.0)
-            pieces.append(BuildingPart(polygon=_ring_tuple(ppoly), height=ph, min_height=pmh))
+            pieces.append(_shaped(ptags, ppoly, floor_h, ph, pmh))
         if pieces:
             tallest = max(x.height for x in pieces)
             if told is not None and told < tallest - 0.5:
@@ -427,6 +428,9 @@ def _buildings(
                         pieces.append(
                             BuildingPart(polygon=_ring_tuple(piece), height=h, min_height=mh)
                         )
+        if not pieces and roof_shape(tags):
+            whole = _shaped(tags, poly, floor_h, h, mh)
+            pieces = [whole] if whole.roof else []
         out.append(
             MapFeature(
                 id=fid,
@@ -442,6 +446,7 @@ def _buildings(
     for pid, tags, poly in alone:
         h = _explicit_height(tags, FLOOR_HEIGHT) or building_height(tags, defaults)
         mh = max(min(_explicit_base(tags, FLOOR_HEIGHT), h - 0.5), 0.0)
+        shaped = _shaped(tags, poly, FLOOR_HEIGHT, h, mh)
         out.append(
             MapFeature(
                 id=pid,
@@ -450,10 +455,35 @@ def _buildings(
                 polygon=_ring_tuple(poly),
                 height=h,
                 min_height=mh,
+                parts=(shaped,) if shaped.roof else (),
                 type=feature_type(tags),
             )
         )
     return out
+
+
+def _shaped(
+    tags: Mapping[str, str], poly: Polygon, floor_h: float, height: float, base: float
+) -> BuildingPart:
+    """一块（部件或整栋）：有认识的屋顶形状就生成斜屋顶（见 roofs）。height 是按标签算出来的高度：
+    写了 height 的是到屋顶最高处（屋檐在它下面）；只写了层数的是到屋檐（屋顶在它上面）；
+    都没写的默认高度当作到最高处。"""
+    flat = BuildingPart(polygon=_ring_tuple(poly), height=height, min_height=base)
+    shape = roof_shape(tags)
+    if not shape:
+        return flat
+    rise = roof_rise(tags, shape, poly, floor_h)
+    told = parse_length(tags.get("height"))
+    levels = parse_levels(tags.get("building:levels"))
+    if (told is None or told <= 0) and levels is not None and levels > 0:
+        eave, top = height, height + rise
+    else:
+        top, eave = height, height - rise
+    eave = max(eave, top - MAX_ROOF_SHARE * (top - base))
+    roof = roof_triangles(tags, poly, eave, top)
+    if not roof:
+        return flat
+    return BuildingPart(polygon=_ring_tuple(poly), min_height=base, roof=roof)
 
 
 def enrich(m: MapData, data: Mapping[str, Any]) -> MapData:

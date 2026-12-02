@@ -16,6 +16,8 @@
 由几个部件组成的楼（裙楼加塔楼、架空的连廊……）在 properties 里另有
 "parts": [{"polygon": [[[x, y], ...], ...], "height": 180, "min_height": 0}, ...]：楼的实体是这些部件，
 geometry 是整栋的轮廓；这时 height、min_height 按部件算（写了也以部件为准）。版本 1 的文件没有 parts，照样能读。
+斜屋顶的部件另有 "roof": [[[x, y, z], [x, y, z], [x, y, z]], ...]：铺满部件轮廓的三角面（z 是离地高度），
+这时部件的 height 是屋顶最高处。
 
 type（可省略）是这个地方是什么，自由文本：导入的真实地图取自 OSM 标签，自己画的地图（例如跑团副本）
 由作者写（“德鲁伊圣所”“盗贼公会的后门”）。KP 看地图挑地方时会看到它。
@@ -116,8 +118,12 @@ def _feature(raw: dict[str, Any]) -> MapFeature:
     parts = tuple(
         BuildingPart(
             polygon=tuple(_ring(r) for r in cast(list[Any], q["polygon"])),
-            height=float(q["height"]),
+            height=float(q.get("height", 0.0)),
             min_height=float(q.get("min_height", 0.0)),
+            roof=tuple(
+                cast(Any, tuple(tuple(float(c) for c in v[:3]) for v in tri))
+                for tri in cast(list[Any], q.get("roof") or [])
+            ),
         )
         for q in cast(list[dict[str, Any]], props.get("parts") or [])
     )
@@ -150,7 +156,9 @@ def _check_feature(f: MapFeature, path: str) -> list[Problem]:
         problems += _check_polygon(rings, f.id, path)
     for k, part in enumerate(f.parts):
         problems += _check_polygon(part.polygon, f.id, f"{path}.parts[{k}]")
-        if not part.height > part.min_height >= -1000:
+        if not part.height > part.min_height >= -1000 or any(
+            v[2] < part.min_height or len(tri) != 3 for tri in part.roof for v in tri
+        ):
             problems.append(
                 Problem(code="map.bad_height", path=f"{path}.parts[{k}]", params={"id": f.id})
             )
@@ -192,6 +200,11 @@ def dump_map(m: MapData) -> str:
                     "polygon": [[list(p) for p in r] for r in part.polygon],
                     "height": round(part.height, 2),
                     "min_height": round(part.min_height, 2),
+                    **(
+                        {"roof": [[[round(c, 2) for c in v] for v in tri] for tri in part.roof]}
+                        if part.roof
+                        else {}
+                    ),
                 }
                 for part in f.parts
             ]
@@ -214,10 +227,24 @@ def dump_map(m: MapData) -> str:
     return json.dumps(body, ensure_ascii=False, separators=(",", ":"))
 
 
+def _plane(tri: tuple[tuple[float, float, float], ...]) -> list[float] | None:
+    """三角面所在的平面 z = c + gx·x + gy·y（米制坐标）：[c, gx, gy]；退化、或者是平的是 None。"""
+    (x1, y1, z1), (x2, y2, z2), (x3, y3, z3) = tri
+    det = (x2 - x1) * (y3 - y1) - (x3 - x1) * (y2 - y1)
+    if abs(det) < 1e-9:
+        return None
+    gx = ((z2 - z1) * (y3 - y1) - (z3 - z1) * (y2 - y1)) / det
+    gy = ((x2 - x1) * (z3 - z1) - (x3 - x1) * (z2 - z1)) / det
+    if abs(gx) + abs(gy) < 1e-12:
+        return None
+    return [round(z1 - gx * x1 - gy * y1, 4), round(gx, 6), round(gy, 6)]
+
+
 def display_geojson(m: MapData) -> dict[str, Any]:
     """给地图组件用的经纬度 GeoJSON（MapLibre 只认经纬度）。由几个部件组成的楼画成几块（每个部件一块，
     properties 里的 id 都是这栋楼的 id，height、min_height 是这个部件的，top 是整栋的顶高）；
-    其余的楼 top 就是 height。"""
+    其余的楼 top 就是 height。斜屋顶的部件每个三角面画一块（高到这一块的最高处），properties.plane 是
+    顶面 z = c + gx·x + gy·y 的 [c, gx, gy]（x、y 是以地图原点为准的米），拖名牌、写“楼顶”按它算。"""
     lon0, lat0 = m.origin.lon, m.origin.lat
 
     def ll(p: tuple[float, float]) -> list[float]:
@@ -228,24 +255,34 @@ def display_geojson(m: MapData) -> dict[str, Any]:
     for f in m.features:
         if f.parts:
             for k, part in enumerate(f.parts):
-                feats.append(
-                    {
-                        "type": "Feature",
-                        "id": f"{f.id}#{k}",
-                        "properties": {
-                            "id": f.id,
-                            "kind": f.kind,
-                            "name": f.name,
-                            "height": part.height,
-                            "min_height": part.min_height,
-                            "top": f.height,
-                        },
-                        "geometry": {
-                            "type": "Polygon",
-                            "coordinates": [[ll(p) for p in r] for r in part.polygon],
-                        },
+                pieces: list[tuple[list[list[list[float]]], float, list[float] | None]] = []
+                if part.roof:
+                    for tri in part.roof:
+                        plane = _plane(tri)
+                        ring = [ll((v[0], v[1])) for v in (*tri, tri[0])]
+                        pieces.append(([ring], max(v[2] for v in tri), plane))
+                else:
+                    rings = [[ll(p) for p in r] for r in part.polygon]
+                    pieces.append((rings, part.height, None))
+                for n, (rings, top, plane) in enumerate(pieces):
+                    props: dict[str, Any] = {
+                        "id": f.id,
+                        "kind": f.kind,
+                        "name": f.name,
+                        "height": top,
+                        "min_height": part.min_height,
+                        "top": f.height,
                     }
-                )
+                    if plane is not None:
+                        props["plane"] = plane
+                    feats.append(
+                        {
+                            "type": "Feature",
+                            "id": f"{f.id}#{k}" + (f".{n}" if part.roof else ""),
+                            "properties": props,
+                            "geometry": {"type": "Polygon", "coordinates": rings},
+                        }
+                    )
             continue
         if f.polygon is not None:
             geom: dict[str, Any] = {

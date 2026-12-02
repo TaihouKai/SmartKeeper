@@ -10,6 +10,8 @@ export interface MapFeatureProps {
   height: number;
   min_height: number;
   top: number;
+  // 斜屋顶的一块（三角面）：顶面 z = c + gx·x + gy·y 的 [c, gx, gy]（x、y 是以地图原点为准的米）；平顶没有
+  plane?: [number, number, number];
 }
 
 export interface DisplayMap {

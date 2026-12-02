@@ -51,6 +51,23 @@ def can_fly(space: Space, entity_id: str) -> bool:
     return fly_ceiling(space, entity_id) > 0
 
 
+# 规则包没定义时的默认：能走上去的最大坡度（度）、能一步迈上去的坎（米）
+WALK_SLOPE = 45.0
+STEP_HEIGHT = 0.5
+
+
+def walk_limits(space: Space, entity_id: str) -> tuple[float, float]:
+    """这个角色能走的最大坡度（度）和能迈过的坎（米）：推导值 walk_slope、step_height（规则包定，技能可以改），
+    规则包没有就是 45 度、0.5 米。"""
+    out: list[float] = []
+    for name, default in (("walk_slope", WALK_SLOPE), ("step_height", STEP_HEIGHT)):
+        try:
+            out.append(space.derived(entity_id, name))
+        except ValidationFailed:
+            out.append(default)
+    return out[0], out[1]
+
+
 @dataclass(frozen=True, slots=True)
 class Route:
     """一次移动的路线：中间的拐点（不含起点和终点）、每个拐点在移动时间里的位置（0～1；空的是一路同一个速度、
@@ -97,13 +114,30 @@ def _by_floor(space: Space, z: float, ceiling: float) -> bool:
     return space.pack.fly_into_floors and 1e-9 < z <= ceiling + 1e-6
 
 
-def _walk_points(space: Space, start: Location, to: Location) -> list[Point]:
-    """走路的中间拐点（不含两头）。同一栋楼里（楼层、楼顶之间）：先在原地上下到那一层，再走过去。
+def _walk_points(
+    space: Space,
+    start: Location,
+    to: Location,
+    limits: tuple[float, float] = (WALK_SLOPE, STEP_HEIGHT),
+) -> list[Point]:
+    """走路的中间拐点（不含两头）。同一栋楼的楼顶上走：贴着顶面走过去（不走太陡的面、不迈太高的坎，limits）；
+    走不过去、或者一头在楼里：先在原地上下到那一层，再走过去（从楼里走）。
     别的情况：先在原地下到地面（下楼），沿地面路线走到目的地正下方，再上去（上楼）。"""
     a, b = start.pos, to.pos
     flat = math.hypot(b.x - a.x, b.y - a.y) > 1e-9
     here, there = _building_of(space, start), _building_of(space, to)
     pts: list[Point] = []
+    m, ch = space.map, space.changes
+    if (
+        here is not None
+        and here == there
+        and flat
+        and space.spatial.roof_under(m, ch, a) == here
+        and space.spatial.roof_under(m, ch, b) == here
+    ):
+        over = space.spatial.roof_path(m, ch, here, a, b, *limits)
+        if over is not None:
+            return over
     if here is not None and here == there:
         if abs(b.z - a.z) > 1e-9 and flat:
             pts.append(Point(x=a.x, y=a.y, z=b.z))
@@ -172,7 +206,7 @@ def plan_route(space: Space, entity_id: str, start: Location, to: Location) -> R
         legs = _fly_points(space, start, to, ceiling)
         fly_speed = ride[1] if ride is not None else space.derived(entity_id, "fly_speed")
     else:
-        legs = [(p, _WALK) for p in _walk_points(space, start, to)]
+        legs = [(p, _WALK) for p in _walk_points(space, start, to, walk_limits(space, entity_id))]
         legs.append((to.pos, _WALK))
         fly_speed = walk_speed
     # 去掉和前一个点重合的点

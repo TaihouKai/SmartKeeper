@@ -8,6 +8,8 @@
 3. 一方跨过一面墙所在的直线：cross(Q - P, A(s) - P) = 0，一次方程；
 4. 连线在穿过一面墙的地方正好擦过楼顶或楼底：交点在连线上的位置 λ = num(s)/den(s)（都是一次式），
    那里的高度 zA + λ(zB - zA) = h 化成 num·(zB - zA) + (zA - h)·den = 0，二次方程。
+   斜屋顶的一块（三角面）顶是一个平面 h = c + gx·x + gy·y，同样化成二次方程；三角面里面连线和顶面的高差
+   沿连线是一次函数，只会在边上变号，所以不另有时刻。
 
 把这些根排好，相邻两个根之间“看得到”不变，用静态的视线判断（geometry.line_of_sight）在中点判一次即可。
 得到的时间段端点就是方程的根，精确到浮点误差。
@@ -134,6 +136,9 @@ def _events(
         prism = prism_of(f, eff)
         if prism is None or not isinstance(f.geom, Polygon) or not f.geom.intersects(region):
             continue
+        planes = [(prism[0], 0.0, 0.0), (prism[1], 0.0, 0.0)]
+        if f.plane is not None:
+            planes.append(f.plane)
         for ring in _rings(f.geom):
             for i in range(len(ring) - 1):
                 (px, py), (qx, qy) = ring[i], ring[i + 1]
@@ -154,9 +159,14 @@ def _events(
                 d_v = wx * ey - wy * ex
                 n_c = (px - ax) * ey - (py - ay) * ex
                 n_v = -(va[0] * ey - va[1] * ex)
-                zd_c, zd_v = bz - az, vb[2] - va[2]
-                for h in prism:
-                    za_c, za_v = az - h, va[2]
+                # 楼底、楼顶各是一个面 z = c + gx·x + gy·y（平顶 gx = gy = 0；斜屋顶是三角面所在的平面，
+                # 被毁截掉的高度也是一个平面）。穿墙处 X = A + λD 正好在面上：
+                # (zA - c - gx·xA - gy·yA) + λ·(zD - gx·xD - gy·yD) = 0，两个系数都是 s 的一次式
+                for c, gx, gy in planes:
+                    za_c = az - c - gx * ax - gy * ay
+                    za_v = va[2] - gx * va[0] - gy * va[1]
+                    zd_c = (bz - az) - gx * dx - gy * dy
+                    zd_v = (vb[2] - va[2]) - gx * wx - gy * wy
                     # num·zd + za·den = 0
                     qa2 = n_v * zd_v + za_v * d_v
                     qb2 = n_c * zd_v + n_v * zd_c + za_c * d_v + za_v * d_c

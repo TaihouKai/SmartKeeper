@@ -492,6 +492,26 @@ class Spatial(Protocol):
         """p 在哪栋楼里（站在楼顶不算）；不在楼里是 None。"""
         ...
 
+    def footing(
+        self, m: MapData, changes: Sequence[MapChange], p: Point
+    ) -> tuple[str, float] | None:
+        """站在楼顶上时：哪栋楼、脚下那块顶面的坡度（度，平顶 0）；不在楼顶上是 None。"""
+        ...
+
+    def roof_path(
+        self,
+        m: MapData,
+        changes: Sequence[MapChange],
+        feature_id: str,
+        a: Point,
+        b: Point,
+        max_slope: float,
+        max_step: float,
+    ) -> list[Point] | None:
+        """在这栋楼的楼顶上从 a 走到 b 的中间拐点（贴着顶面，不走坡度超过 max_slope 度的面，
+        不迈高过 max_step 米的坎）；走不过去是 None。"""
+        ...
+
     def surface_below(
         self, m: MapData, changes: Sequence[MapChange], x: float, y: float
     ) -> tuple[float, str | None]:

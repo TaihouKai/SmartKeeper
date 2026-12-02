@@ -745,7 +745,7 @@ export function PlayPage() {
   // 别人在哪一层、离地多高（站在楼外地面上的不写）：找过去用
   const whereOf = useCallback(
     (p: Schemas["PresenceOut"]): string | null => {
-      const roof = p.inside && map.data ? roofAt(map.data.features, p.inside, p.pos.lon, p.pos.lat) : null;
+      const roof = p.inside && map.data ? roofAt(map.data.features, p.inside, p.pos.lon, p.pos.lat, map.data.origin) : null;
       const c = whereCode(p.pos.z, p.inside, roof);
       return c ? t(c.key, c.params) : null;
     },

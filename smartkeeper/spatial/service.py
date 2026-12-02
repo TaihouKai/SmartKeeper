@@ -16,7 +16,7 @@ from smartkeeper.contracts import (
     Track,
     ViewSlab,
 )
-from smartkeeper.spatial import flight, kinetic
+from smartkeeper.spatial import flight, kinetic, roofwalk
 from smartkeeper.spatial import geometry as g
 from smartkeeper.spatial import route as roads
 
@@ -100,6 +100,23 @@ class ShapelySpatial:
         self, m: MapData, changes: Sequence[MapChange], x: float, y: float
     ) -> tuple[float, str | None]:
         return g.surface_below(m, changes, x, y)
+
+    def footing(
+        self, m: MapData, changes: Sequence[MapChange], p: Point
+    ) -> tuple[str, float] | None:
+        return g.footing(m, changes, p)
+
+    def roof_path(
+        self,
+        m: MapData,
+        changes: Sequence[MapChange],
+        feature_id: str,
+        a: Point,
+        b: Point,
+        max_slope: float,
+        max_step: float,
+    ) -> list[Point] | None:
+        return roofwalk.roof_path(m, changes, feature_id, a, b, max_slope, max_step)
 
     def building_spot(
         self,

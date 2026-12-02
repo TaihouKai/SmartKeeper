@@ -165,6 +165,10 @@ T: dict[str, tuple[str, str]] = {
         "那个高度在楼里面，停不了：选楼顶或者楼外的空中",
         "That spot is inside a building; pick the roof or open air",
     ),
+    "codes.space.too_steep": (
+        "那里的屋顶太陡（{slope} 度），站不住：这个角色最陡能走 {max} 度",
+        "The roof there is too steep ({slope}°) to stand on: this character can walk slopes up to {max}°",
+    ),
     "demo.title": ("地图组件演示（假数据）", "Map component demo (fake data)"),
     "demo.hint": ("点击实体、建筑或地面。", "Click an entity, a building or the ground."),
     "demo.picked_entity": ("选中了实体 @{label}", "Picked entity @{label}"),

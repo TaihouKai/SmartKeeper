@@ -536,6 +536,7 @@
       "not_inside": "这个位置不在那栋楼里",
       "out_of_bounds": "这个地方在地图外面",
       "riding": "坐在别人的车上，跟着驾驶者走；要自己走先下车",
+      "too_steep": "那里的屋顶太陡（{slope} 度），站不住：这个角色最陡能走 {max} 度",
       "unknown_building": "地图上没有这栋楼"
     },
     "talk": {

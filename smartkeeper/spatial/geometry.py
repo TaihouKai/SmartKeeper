@@ -25,12 +25,14 @@ from smartkeeper.contracts import (
     EYE_HEIGHT,
     Body,
     BuildingHit,
+    BuildingPart,
     LosResult,
     MapChange,
     MapData,
     MapRow,
     Point,
     QueryResult,
+    RoofTriangle,
     SweepShape,
     ValidationFailed,
     ViewSlab,
@@ -50,7 +52,56 @@ class _Feat:
     name: str
     geom: BaseGeometry
     min_h: float
-    h: float
+    h: float  # 顶高；斜顶（plane）时是这一块的最高处
+    # 斜屋顶的一个三角面：顶面 z = c + gx·x + gy·y；None 是平顶（高 h）
+    plane: tuple[float, float, float] | None = None
+
+
+# 建筑的一块实体（部件，或斜屋顶的一个三角面），给同一个包里的别的文件用
+Solid = _Feat
+
+
+def _plane_of(tri: RoofTriangle) -> tuple[float, float, float] | None:
+    """过三个点的平面 z = c + gx·x + gy·y；三点共线（平面上退化）是 None。"""
+    (x1, y1, z1), (x2, y2, z2), (x3, y3, z3) = tri
+    det = (x2 - x1) * (y3 - y1) - (x3 - x1) * (y2 - y1)
+    if abs(det) < 1e-9:
+        return None
+    gx = ((z2 - z1) * (y3 - y1) - (z3 - z1) * (y2 - y1)) / det
+    gy = ((x2 - x1) * (z3 - z1) - (x3 - x1) * (z2 - z1)) / det
+    return (z1 - gx * x1 - gy * y1, gx, gy)
+
+
+def _roof_solids(fid: str, kind: str, name: str, part: BuildingPart) -> list[_Feat]:
+    """部件的实体：平顶是一整块；斜屋顶是每个三角面一块（底是部件的底，顶是三角面所在的平面）。"""
+    if not part.roof:
+        return [
+            _Feat(
+                fid,
+                kind,
+                name,
+                Polygon(part.polygon[0], part.polygon[1:]),
+                part.min_height,
+                part.height,
+            )
+        ]
+    out: list[_Feat] = []
+    for tri in part.roof:
+        plane = _plane_of(tri)
+        if plane is None:
+            continue
+        out.append(
+            _Feat(
+                fid,
+                kind,
+                name,
+                Polygon([(v[0], v[1]) for v in tri]),
+                part.min_height,
+                max(v[2] for v in tri),
+                plane if abs(plane[1]) + abs(plane[2]) > 1e-12 else None,
+            )
+        )
+    return out
 
 
 class _Index:
@@ -71,17 +122,8 @@ class _Index:
             feat = _Feat(f.id, f.kind, f.name, g, f.min_height, f.height)
             feats.append(feat)
             if f.kind == "building" and f.parts:
-                solids += [
-                    _Feat(
-                        f.id,
-                        f.kind,
-                        f.name,
-                        Polygon(p.polygon[0], p.polygon[1:]),
-                        p.min_height,
-                        p.height,
-                    )
-                    for p in f.parts
-                ]
+                for part in f.parts:
+                    solids += _roof_solids(f.id, f.kind, f.name, part)
             elif f.kind == "building":
                 solids.append(feat)
         self.feats = feats
@@ -149,6 +191,30 @@ def prism_of(f: _Feat, eff: dict[str, float | None]) -> tuple[float, float] | No
     if top <= f.min_h + EPS:
         return None
     return f.min_h, top
+
+
+def top_at(f: _Feat, eff: dict[str, float | None], x: float, y: float) -> float | None:
+    """这一块在 (x, y) 处的顶高（斜顶按平面算，被毁的截到剩下的高度）；整栋没了、或顶不高过底是 None。"""
+    top = f.plane[0] + f.plane[1] * x + f.plane[2] * y if f.plane is not None else f.h
+    if f.id in eff:
+        cut = eff[f.id]
+        if cut is None:
+            return None
+        top = min(top, cut)
+    return top if top > f.min_h + EPS else None
+
+
+def _cut(f: _Feat, eff: dict[str, float | None]) -> float | None:
+    """这一块被截到的高度（没被毁是 None）。"""
+    c = eff.get(f.id)
+    return c if f.id in eff and c is not None else None
+
+
+def slope_deg(f: _Feat) -> float:
+    """这一块顶面的坡度（度）：平顶是 0。"""
+    if f.plane is None:
+        return 0.0
+    return math.degrees(math.atan(math.hypot(f.plane[1], f.plane[2])))
 
 
 def _merge(hits: Sequence[BuildingHit]) -> list[BuildingHit]:
@@ -431,6 +497,10 @@ def line_of_sight(m: MapData, changes: Sequence[MapChange], a: Point, b: Point) 
         prism = prism_of(f, eff)
         if prism is None or f.id in blockers:
             continue
+        if f.plane is not None:
+            if _plane_blocks(f, prism[0], _cut(f, eff), seg, a, b):
+                blockers.add(f.id)
+            continue
         for piece in _pieces(seg.intersection(f.geom)):
             zs = [
                 a.z + (b.z - a.z) * seg.project(P2(x, y), normalized=True) for x, y in piece.coords
@@ -440,6 +510,28 @@ def line_of_sight(m: MapData, changes: Sequence[MapChange], a: Point, b: Point) 
                 blockers.add(f.id)
                 break
     return LosResult(visible=not blockers, blockers=tuple(sorted(blockers)))
+
+
+def _plane_blocks(
+    f: _Feat, base: float, cut: float | None, seg: LineString, a: Point, b: Point
+) -> bool:
+    """斜顶的一块挡不挡 a→b 的视线：线段在这一块平面范围里的某处，高度 >= 底、< 顶面（还要 < 截掉的高度）。
+    线段的高度和顶面沿线段都是一次函数，用线性条件求解。"""
+    assert f.plane is not None
+    c, gx, gy = f.plane
+    for piece in _pieces(seg.intersection(f.geom)):
+        ts = [seg.project(P2(x, y), normalized=True) for x, y in piece.coords]
+        t0, t1 = min(ts), max(ts)
+        dz = b.z - a.z
+        # 顶面沿线段：p(t) = c + gx·(ax + t·dx) + gy·(ay + t·dy)
+        p0 = c + gx * a.x + gy * a.y
+        p1 = gx * (b.x - a.x) + gy * (b.y - a.y)
+        conds: list[_Cond] = [(a.z, dz, base, True), (a.z - p0, dz - p1, 0.0, False)]
+        if cut is not None:
+            conds.append((a.z, dz, cut, False))
+        if _solve(t0, t1, conds) is not None:
+            return True
+    return False
 
 
 def visible_now(
@@ -478,13 +570,21 @@ ROOF_TOL = 0.5
 def _column(
     idx: _Index, eff: dict[str, float | None], x: float, y: float
 ) -> list[tuple[float, float, str]]:
-    """(x, y) 这一点上方叠着的建筑部件：(底高, 顶高, 楼)，按顶高从高到低。"""
+    """(x, y) 这一点上方叠着的建筑部件：(底高, 这一点的顶高, 楼)，按顶高从高到低。"""
+    return [(c[0], c[1], c[2]) for c in _column_solids(idx, eff, x, y)]
+
+
+def _column_solids(
+    idx: _Index, eff: dict[str, float | None], x: float, y: float
+) -> list[tuple[float, float, str, _Feat]]:
     here = P2(x, y)
-    out: list[tuple[float, float, str]] = []
+    out: list[tuple[float, float, str, _Feat]] = []
     for f in idx.solids_near(here):
-        prism = prism_of(f, eff)
-        if prism is not None and f.geom.covers(here):
-            out.append((prism[0], prism[1], f.id))
+        if f.kind != "building" or not f.geom.covers(here):
+            continue
+        top = top_at(f, eff, x, y)
+        if top is not None:
+            out.append((f.min_h, top, f.id, f))
     return sorted(out, key=lambda c: (-c[1], c[2]))
 
 
@@ -688,44 +788,59 @@ def building_at(
 def building_spot(
     m: MapData, changes: Sequence[MapChange], feature_id: str, z: float | None, roof: bool = False
 ) -> Point:
-    """楼里高度 z（不给是地面）的一个代表点；roof 是最高的那个部件的顶上。
-    z 正好是某个部件的顶时站在那个部件的顶上（例如裙楼的楼顶）；否则在高度跨过 z 的部件里面。
-    代表点依次试部件轮廓的中心、轮廓第一个点和其余各点连线的中点，取第一个落在这个部件里、
+    """楼里高度 z（不给是地面）的一个代表点；roof 是最高那块楼顶上的一点。
+    z 正好是某块楼顶在那里的高度时站在那块楼顶上（例如裙楼的楼顶）；否则在高度跨过 z 的部件里面。
+    代表点依次试每一块轮廓的中心、轮廓第一个点和其余各点连线的中点，取第一个落在这一块里、
     不在别的部件里面（或顶上不被别的部件压着）的。"""
     idx = index(m)
     eff = effective(changes)
     f = idx.by_id.get(feature_id)
-    solids = [
-        (sd, pr)
-        for sd in idx.solids_of.get(feature_id, [])
-        if (pr := prism_of(sd, eff)) is not None
-    ]
-    if f is None or not solids:
+    if f is None:
         raise ValidationFailed("space.no_point_inside", id=feature_id)
-    if roof:
-        z = max(pr[1] for _, pr in solids)
-    h = 0.0 if z is None else z
-    on_top = [(sd, pr) for sd, pr in solids if abs(pr[1] - h) <= EPS]
-    within_ = [(sd, pr) for sd, pr in solids if pr[0] - EPS <= h < pr[1] - EPS]
-    pool = on_top + within_
-    if not pool:
-        raise ValidationFailed("space.height_outside_building", id=feature_id)
-    for sd, pr in pool:
+    spots: list[tuple[_Feat, float, float, float]] = []  # (块, x, y, 那里的顶高)
+    for sd in idx.solids_of.get(feature_id, []):
         assert isinstance(sd.geom, Polygon)
         ring = list(sd.geom.exterior.coords)[:-1]
-        cands = [(sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring))]
+        cands = [(sum(q[0] for q in ring) / len(ring), sum(q[1] for q in ring) / len(ring))]
         cands += [((ring[0][0] + q[0]) / 2, (ring[0][1] + q[1]) / 2) for q in ring[1:]]
         for x, y in cands:
-            if not (sd.geom.covers(P2(x, y)) and f.geom.covers(P2(x, y))):
-                continue
-            col = _column(idx, eff, x, y)
-            if abs(pr[1] - h) <= EPS:
-                ok = _inside_solid(col, h, ROOF_TOL) is None
-            else:
-                ok = _inside_solid(col, h, 0.0) == feature_id
-            if ok:
-                return Point(x=x, y=y, z=h)
+            top = top_at(sd, eff, x, y)
+            if top is not None and sd.geom.covers(P2(x, y)) and f.geom.covers(P2(x, y)):
+                spots.append((sd, x, y, top))
+    if not spots:
+        raise ValidationFailed("space.no_point_inside", id=feature_id)
+    if roof:
+        best = max(spots, key=lambda q: q[3])
+        z = best[3]
+    h = 0.0 if z is None else z
+    found = False
+    for sd, x, y, top in sorted(spots, key=lambda q: abs(q[3] - h) > EPS):
+        if not (sd.min_h - EPS <= h <= top + EPS):
+            continue
+        found = True
+        col = _column(idx, eff, x, y)
+        ok = (
+            _inside_solid(col, h, ROOF_TOL) is None
+            if abs(top - h) <= EPS
+            else _inside_solid(col, h, 0.0) == feature_id
+        )
+        if ok:
+            return Point(x=x, y=y, z=h)
+    if not found:
+        raise ValidationFailed("space.height_outside_building", id=feature_id)
     raise ValidationFailed("space.no_point_inside", id=feature_id)
+
+
+def footing(m: MapData, changes: Sequence[MapChange], p: Point) -> tuple[str, float] | None:
+    """站在楼顶上时：哪栋楼、脚下那块顶面的坡度（度）；不在楼顶上是 None。"""
+    idx = index(m)
+    col = _column_solids(idx, effective(changes), p.x, p.y)
+    if _inside_solid([(c[0], c[1], c[2]) for c in col], p.z, ROOF_TOL) is not None:
+        return None
+    for _, top, fid, sd in col:
+        if abs(p.z - top) <= ROOF_TOL:
+            return fid, slope_deg(sd)
+    return None
 
 
 def flight_blockers(m: MapData, changes: Sequence[MapChange], pts: Sequence[Point]) -> list[str]:
@@ -797,6 +912,59 @@ def _blocked(
     return out
 
 
+def _blocked_plane(
+    a: float,
+    b: float,
+    base: float,
+    pq: tuple[float, float],
+    cut: float | None,
+    z0: float,
+    h: float,
+) -> list[tuple[float, float]]:
+    """和 _blocked 一样，但这一块的顶是斜的：顶面沿射线是 p + q·s，被毁时还要低于 cut。
+    对固定的 t，“挡住”是 s 在 [a, min(b, t)] 里满足几个一次不等式（和 line_of_sight 用同一个判断）；
+    这个结论只会在有限几个 t 处改变（某个条件的边界正好落在区间端点上、两个边界相交、区间端点换了），
+    把这些 t 排好，相邻两个之间在中点判一次。"""
+    p, q = pq
+    e = h - z0
+
+    def blocked(t: float) -> bool:
+        if t <= a + EPS:
+            return False
+        k = e / t
+        conds: list[_Cond] = [(z0, k, base, True), (z0 - p, k - q, 0.0, False)]
+        if cut is not None:
+            conds.append((z0, k, cut, False))
+        return _solve(a, min(b, t), conds) is not None
+
+    cands = {a, b}
+    levels = [base] + ([cut] if cut is not None else [])
+    for sc in (a, b):
+        for lev in [*levels, p + q * sc]:
+            if abs(lev - z0) > EPS and abs(e) > EPS:
+                cands.add(e * sc / (lev - z0))
+    if abs(q) > EPS:
+        for lev in levels:
+            ss = (lev - p) / q
+            if abs(lev - z0) > EPS and abs(e) > EPS:
+                cands.add(e * ss / (lev - z0))
+        cands.add((h - p) / q)  # 目标在这一块里面时：目标正好在顶面上
+    ts = sorted(t for t in cands if t > EPS)
+    if not ts:
+        return []
+    bounds = [0.0, *ts, ts[-1] * 2 + 1.0]
+    out: list[tuple[float, float]] = []
+    for t0, t1 in itertools.pairwise(bounds):
+        if t1 - t0 <= EPS or not blocked((t0 + t1) / 2):
+            continue
+        end = math.inf if t1 == bounds[-1] else t1
+        if out and abs(out[-1][1] - t0) <= EPS:
+            out[-1] = (out[-1][0], end)
+        else:
+            out.append((t0, end))
+    return out
+
+
 def _slabs(z0: float, radius: float) -> list[tuple[float, float]]:
     """球（球心高 z0）在地面以上的部分切成的层：按球面角度均匀切，低处再按 VIEW_LEVELS 切细。
     太近的分界（不到半径的 0.2%，至少 0.2 米）合并。"""
@@ -848,7 +1016,11 @@ def viewshed(
             area = _area(unary_union(floor).intersection(here.buffer(radius, quad_segs=32)))
             return (ViewSlab(base=lo, top=hi, polygons=area),) if area and hi > lo else ()
     region = here.buffer(radius, quad_segs=32)
-    near = [(f, pr) for f in idx.solids_near(region) if (pr := prism_of(f, eff)) is not None]
+    near = [
+        (f, (pr[0], pr[1], _cut(f, eff)))
+        for f in idx.solids_near(region)
+        if (pr := prism_of(f, eff)) is not None
+    ]
     tree = STRtree([f.geom for f, _ in near]) if near else None
     slabs = _slabs(observer.z, radius)
     layers = _eye_layers(observer, radius, slabs, near, tree, rays)
@@ -868,7 +1040,7 @@ def _eye_layers(
     at: Point,
     radius: float,
     slabs: Sequence[tuple[float, float]],
-    near: Sequence[tuple[_Feat, tuple[float, float]]],
+    near: Sequence[tuple[_Feat, tuple[float, float, float | None]]],
     tree: STRtree | None,
     rays: int,
 ) -> list[list[BaseGeometry]]:
@@ -878,18 +1050,25 @@ def _eye_layers(
     step = 2 * math.pi / rays
     # 扇形的边：相邻两个扇形共用同一组数，合并时严丝合缝
     edges = [(math.cos((k - 0.5) * step), math.sin((k - 0.5) * step)) for k in range(rays + 1)]
-    # 每条射线穿过的楼：[a, b] 段和高度区间（各层共用）
-    crossings: list[list[tuple[float, float, float, float]]] = []
+    # 每条射线穿过的楼：[a, b] 段、底高、顶高（平顶）或顶面沿射线 p + q·s 和截掉的高度（斜顶），各层共用
+    crossings: list[
+        list[tuple[float, float, float, float, tuple[float, float] | None, float | None]]
+    ] = []
     for i in range(rays):
         ang = i * step
-        end = (at.x + radius * math.cos(ang), at.y + radius * math.sin(ang))
+        ca, sa = math.cos(ang), math.sin(ang)
+        end = (at.x + radius * ca, at.y + radius * sa)
         ray = LineString([(at.x, at.y), end])
-        hits: list[tuple[float, float, float, float]] = []
+        hits: list[tuple[float, float, float, float, tuple[float, float] | None, float | None]] = []
         for j in tree.query(ray) if tree is not None else ():
-            f, (base, top) = near[int(j)]
+            f, (base, top, cut) = near[int(j)]
+            pq = None
+            if f.plane is not None:
+                c, gx, gy = f.plane
+                pq = (c + gx * at.x + gy * at.y, gx * ca + gy * sa)
             for piece in _pieces(ray.intersection(f.geom)):
                 ts = [ray.project(P2(x, y)) for x, y in piece.coords]
-                hits.append((min(ts), max(ts), base, top))
+                hits.append((min(ts), max(ts), base, top, pq, cut))
         crossings.append(hits)
     out: list[list[BaseGeometry]] = []
     for lo, hi in slabs:
@@ -904,8 +1083,12 @@ def _eye_layers(
         for i, hits in enumerate(crossings):
             blocked = sorted(
                 iv
-                for a, b, base, top in hits
-                for iv in _blocked(a, b, base, top, at.z + EYE_HEIGHT, h + EYE_HEIGHT)
+                for a, b, base, top, pq, cut in hits
+                for iv in (
+                    _blocked(a, b, base, top, at.z + EYE_HEIGHT, h + EYE_HEIGHT)
+                    if pq is None
+                    else _blocked_plane(a, b, base, pq, cut, at.z + EYE_HEIGHT, h + EYE_HEIGHT)
+                )
             )
             t = 0.0
             runs: list[tuple[float, float]] = []
