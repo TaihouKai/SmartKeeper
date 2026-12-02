@@ -95,9 +95,9 @@ def test_handles_independent_and_renamable() -> None:
     t.engine.rename_handle(p0, h01.ref, label="The quiet one", note="suspicious")
     assert t.engine.scene(t.game_id, p0).entities[0].presence[0].label == "The quiet one"
     assert t.engine.scene(t.game_id, p1).entities[0].presence[0].label == h10.label
-    assert t.engine.entity_for_ref(p0, h01.ref) == e1
+    assert t.engine.names(t.game_id, p0).entity(h01.ref) == e1
     with pytest.raises(NotFound):
-        t.engine.entity_for_ref(p1, h01.ref)  # 别人的 ref 用不了
+        t.engine.names(t.game_id, p1).entity(h01.ref)  # 别人的 ref 用不了
     assert [s.label for s in t.engine.scene(t.game_id, p0).seen] == ["The quiet one"]
 
 
@@ -286,7 +286,7 @@ def test_mentions_resolve_to_handle_table() -> None:
         ("feature", "bldg_tower"),
         ("point", None),
     ]
-    assert t.engine.ref_for_entity(p0, e1) == ref
+    assert t.engine.names(t.game_id, p0).ref(e1) == ref
     other_ref = t.engine.scene(t.game_id, p1).entities[0].presence[0].ref
     with pytest.raises(ValidationFailed):
         t.engine.resolve_mentions(t.game_id, p0, f"@[x]({other_ref})")

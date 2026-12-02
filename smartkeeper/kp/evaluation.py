@@ -53,7 +53,7 @@ def build_quiz(engine: Engine, game_id: str, max_negatives: int = 20) -> list[Qu
                 feedback_rounds.setdefault(p, set()).add(e.round_no)
     controls = {p.id: set(engine.controlled(game_id, p.id)) for p in engine.players(game_id)}
     labels = {
-        p.id: {h.entity_id: f"@{h.label}" for h in engine.handles(p.id)}
+        p.id: {x.entity: f"@{x.label}" for x in engine.names(game_id, p.id).of_kind("own", "seen")}
         for p in engine.players(game_id)
     }
     items: list[QuizItem] = []

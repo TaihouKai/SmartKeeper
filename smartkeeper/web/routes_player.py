@@ -323,6 +323,10 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
     def names(game_id: str) -> dict[str, str]:
         return {p.id: p.display_name for p in e.players(game_id)}
 
+    def ent(p: Player, ref: str) -> str:
+        """玩家发来的引用是哪个实体（只经过他眼里的人那张表，见 engine.names）。"""
+        return e.names(p.game_id, p.id).entity(ref)
+
     def background(fn: Callable[..., Any], *args: Any) -> Callable[[], None]:
         def run() -> None:
             try:
@@ -363,7 +367,8 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
         nm = names(p.game_id)
         evs = e.view_for(p.game_id, p.id, since)
         secs = e.event_seconds(p.game_id, p.id, [x.seq for x in evs])
-        return [event_for_player(e, p.id, x, nm, secs) for x in evs]
+        book = e.names(p.game_id, p.id)
+        return [event_for_player(e, p.id, x, nm, book, secs) for x in evs]
 
     @r.get("/status")
     def status(p: Annotated[Player, Depends(require_player)]) -> StatusOut:
@@ -413,7 +418,7 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
     @r.post("/identity")
     def identity(p: Annotated[Player, Depends(require_player)], body: IdentityIn) -> EventOut:
         ev = e.assign_identity(p.id, body.choice)
-        return event_for_player(e, p.id, ev, names(p.game_id))
+        return event_for_player(e, p.id, ev, names(p.game_id), e.names(p.game_id, p.id))
 
     @r.post("/character")
     def character(
@@ -492,11 +497,12 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
     @r.get("/sheets")
     def sheets(p: Annotated[Player, Depends(require_player)]) -> list[SheetView]:
         views = e.sheets(p.game_id, p.id)
+        book = e.names(p.game_id, p.id)
         # 实体 id 换成该玩家的 ref；变更历史不带回合数（玩家看不到回合）
         return [
             v.model_copy(
                 update={
-                    "entity_id": e.ref_for_entity(p.id, v.entity_id) or "?",
+                    "entity_id": book.ref(v.entity_id),
                     "history": tuple(h.model_copy(update={"round_no": 0}) for h in v.history),
                 }
             )
@@ -506,8 +512,9 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
     @r.get("/skills")
     def skills(p: Annotated[Player, Depends(require_player)]) -> list[SkillView]:
         """自己的角色能主动用的技能。entity_id 换成该玩家的 ref（和 /scene 里自己角色的 ref 一样）。"""
+        book = e.names(p.game_id, p.id)
         return [
-            s.model_copy(update={"entity_id": e.ref_for_entity(p.id, s.entity_id) or "?"})
+            s.model_copy(update={"entity_id": book.ref(s.entity_id)})
             for s in e.skills(p.game_id, p.id)
         ]
 
@@ -519,34 +526,34 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
         e.board(
             p.game_id,
             p.id,
-            e.entity_for_ref(p.id, body.driver),
-            e.entity_for_ref(p.id, body.passenger),
+            ent(p, body.driver),
+            ent(p, body.passenger),
         )
         return OkOut()
 
     @r.post("/rides/answer")
     def answer_ride(p: Annotated[Player, Depends(require_player)], body: RideAnswerIn) -> OkOut:
-        e.answer_ride(p.game_id, p.id, e.entity_for_ref(p.id, body.passenger), body.accept)
+        e.answer_ride(p.game_id, p.id, ent(p, body.passenger), body.accept)
         return OkOut()
 
     @r.post("/rides/alight")
     def alight(p: Annotated[Player, Depends(require_player)], body: AlightIn) -> OkOut:
-        e.alight(p.game_id, p.id, e.entity_for_ref(p.id, body.passenger))
+        e.alight(p.game_id, p.id, ent(p, body.passenger))
         return OkOut()
 
     @r.post("/vehicles/drive")
     def drive(p: Annotated[Player, Depends(require_player)], body: DriveIn) -> OkOut:
-        e.drive(p.game_id, p.id, e.entity_for_ref(p.id, body.entity), body.vehicle)
+        e.drive(p.game_id, p.id, ent(p, body.entity), body.vehicle)
         return OkOut()
 
     @r.post("/vehicles/park")
     def park(p: Annotated[Player, Depends(require_player)], body: ParkIn) -> OkOut:
-        e.park(p.game_id, p.id, e.entity_for_ref(p.id, body.entity))
+        e.park(p.game_id, p.id, ent(p, body.entity))
         return OkOut()
 
     @r.post("/falls/respond")
     def respond_fall(p: Annotated[Player, Depends(require_player)], body: FallIn) -> OkOut:
-        e.respond_fall(p.game_id, p.id, e.entity_for_ref(p.id, body.entity), body.text)
+        e.respond_fall(p.game_id, p.id, ent(p, body.entity), body.text)
         return OkOut()
 
     @r.patch("/handles/{ref}")
@@ -615,7 +622,7 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
     @r.post("/broadcast")
     def broadcast(p: Annotated[Player, Depends(require_player)], body: BroadcastIn) -> EventOut:
         ev = e.post_broadcast(p.game_id, p.id, body.text, body.anonymous)
-        return event_for_player(e, p.id, ev, names(p.game_id))
+        return event_for_player(e, p.id, ev, names(p.game_id), e.names(p.game_id, p.id))
 
     @r.post("/kp/chat")
     def kp_chat(
@@ -625,7 +632,7 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
             raise HTTPException(status_code=429, detail={"code": "rate.kp_chat"})
         ev = e.post_kp_chat(p.id, body.text)
         bg.add_task(background(s.kp.answer_chat, p.id))
-        return event_for_player(e, p.id, ev, names(p.game_id))
+        return event_for_player(e, p.id, ev, names(p.game_id), e.names(p.game_id, p.id))
 
     # 每个玩家最近一次的解析结果：确认时按编号取回，玩家改不了 KP 估的耗时
     parsed: dict[str, tuple[str, str, Intent]] = {}
@@ -651,18 +658,20 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
         def spot(x: SpotIn) -> Location:
             return spot_location(g, p.id, x)
 
+        book = e.names(g, p.id)
+
         def target(x: TargetIn) -> TargetRef:
             if x.ref is not None:
-                return TargetRef(kind="entity", id=e.entity_for_ref(p.id, x.ref))
+                return TargetRef(kind="entity", id=book.entity(x.ref))
             if x.feature is not None:
                 return TargetRef(kind="feature", id=x.feature)
             return TargetRef(kind="point", point=x.point)
 
         actions = [
             ComposedAction(
-                actor=e.entity_for_ref(p.id, a.actor),
+                actor=book.entity(a.actor),
                 destination=spot(a.to) if a.to is not None else None,
-                companions=tuple(e.entity_for_ref(p.id, c) for c in a.companions),
+                companions=tuple(book.entity(c) for c in a.companions),
                 entry=a.entry or None,
                 target=target(a.target) if a.target is not None else None,
                 params=a.params,
@@ -713,13 +722,13 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
             try:
                 ev = s.kp.instant_action(p.id, text, intent)
                 parsed.pop(p.id, None)
-                return event_for_player(e, p.id, ev, names(p.game_id))
+                return event_for_player(e, p.id, ev, names(p.game_id), e.names(p.game_id, p.id))
             except (LLMError, OutputError, SmartKeeperError):
                 pass
         ev = e.declare_action(p.id, text, intent)
         parsed.pop(p.id, None)
         bg.add_task(background(s.kp.on_action, p.game_id))
-        return event_for_player(e, p.id, ev, names(p.game_id))
+        return event_for_player(e, p.id, ev, names(p.game_id), e.names(p.game_id, p.id))
 
     def my_reactions(p: Player) -> list[ReactionOut]:
         return [
@@ -770,7 +779,7 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
         g = p.game_id
         to = spot_location(g, p.id, body.to)
         start = spot_location(g, p.id, body.start) if body.start is not None else None
-        eid = e.entity_for_ref(p.id, body.actor)
+        eid = ent(p, body.actor)
         pts, secs, fly = e.preview_route(g, p.id, eid, to, start)
         m = e.map_data(g)
         return RouteOut(
@@ -797,7 +806,7 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
                         for poly in sl.polygons
                     ],
                 )
-                for sl in e.viewshed(g, p.id, e.entity_for_ref(p.id, ref))
+                for sl in e.viewshed(g, p.id, ent(p, ref))
             ]
         )
 
@@ -809,10 +818,11 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
         m = e.map_data(p.game_id)
         x, y = to_meters(m.origin.lon, m.origin.lat, lon, lat)
         out: list[TravelOut] = []
+        book = e.names(p.game_id, p.id)
         for eid, (secs, fly) in e.travel_times(p.game_id, p.id, Point(x=x, y=y, z=0)).items():
             out.append(
                 TravelOut(
-                    ref=e.ref_for_entity(p.id, eid) or "?",
+                    ref=book.ref(eid),
                     name=e.entity_name(p.game_id, eid),
                     seconds=secs,
                     fly=fly,
@@ -842,9 +852,9 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
 
     @r.post("/talks")
     def talk_start(p: Annotated[Player, Depends(require_player)], body: TalkStartIn) -> TalkOut:
-        to = e.entity_for_ref(p.id, body.to)
+        to = ent(p, body.to)
         if body.from_ is not None:
-            mine = e.entity_for_ref(p.id, body.from_)
+            mine = ent(p, body.from_)
         else:
             idle = e.free_entities(p.game_id, p.id)
             if not idle:

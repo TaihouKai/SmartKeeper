@@ -378,10 +378,8 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
             except HTTPException:
                 player = None
             if player is not None:
-                names = {
-                    eid: label
-                    for eid, (_, label) in s.engine.player_names(player.game_id, player.id).items()
-                }
+                book = s.engine.names(player.game_id, player.id)
+                names = {eid: book.label(eid) for eid in s.engine.entity_ids(player.game_id)}
         return JSONResponse(status_code=status, content={"detail": _error_body(err, names)})
 
     @app.get("/api/health")

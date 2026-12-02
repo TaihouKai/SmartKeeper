@@ -44,9 +44,9 @@ def table() -> tuple[Table, list[str], list[str]]:
 
 
 def ref(t: Table, viewer: str, entity: str) -> str:
-    r = t.engine.ref_for_entity(viewer, entity)
-    assert r is not None
-    return r
+    who = t.engine.names(t.game_id, viewer).known_as(entity)
+    assert who is not None
+    return who.ref
 
 
 def ally(t: Table, p0: str, p1: str, e1: str) -> None:

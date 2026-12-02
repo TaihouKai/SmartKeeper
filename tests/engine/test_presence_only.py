@@ -30,7 +30,7 @@ def test_presence_only_gets_an_anonymous_ref_that_changes_every_round() -> None:
     theirs = t.entities(p1)[0]
     first = [x for x in presence(t, p0) if x["sensed"]]
     assert first and all(x["ref"].startswith("~") and x["note"] == "" for x in first)
-    mine = next(x for x in first if e.entity_for_ref(p0, x["ref"]) == theirs)
+    mine = next(x for x in first if e.names(t.game_id, p0).entity(x["ref"]) == theirs)
     # 不起代号：只感到气息的人不进他的代号表
     e.refresh_handles(g)
     assert theirs not in {h.entity_id for h in e.handles(p0)}
@@ -44,7 +44,9 @@ def test_presence_only_gets_an_anonymous_ref_that_changes_every_round() -> None:
     e.close_round(g)
     publish(t, only=t.players)
     again = next(
-        x for x in presence(t, p0) if x["sensed"] and e.entity_for_ref(p0, x["ref"]) == theirs
+        x
+        for x in presence(t, p0)
+        if x["sensed"] and e.names(t.game_id, p0).entity(x["ref"]) == theirs
     )
     assert again["ref"] != mine["ref"]
 
@@ -74,7 +76,14 @@ def test_seeing_someone_gives_a_nickname_again() -> None:
     now = presence(t, p0)
     assert theirs in {h.entity_id for h in e.handles(p0)}
     assert not [x for x in now if x["ref"] == h.ref]
-    assert [x for x in now if x["sensed"] and e.entity_for_ref(p0, x["ref"]) == theirs]
+    assert [x for x in now if x["sensed"] and e.names(t.game_id, p0).entity(x["ref"]) == theirs]
+    # 名字表里也一样：此刻叫“气息XX”（确认框、报错、KP 的上下文都用它），代号只在“他是谁”的场合用；两个引用都认
+    book = e.names(g, p0)
+    who = book.now(theirs)
+    assert who is not None and who.kind == "sensed" and book.label(theirs) == who.label
+    known = book.known_as(theirs)
+    assert known is not None and known.ref == h.ref
+    assert book.entity(who.ref) == book.entity(h.ref) == theirs
 
 
 def test_you_can_act_on_someone_you_only_sense() -> None:
@@ -87,7 +96,8 @@ def test_you_can_act_on_someone_you_only_sense() -> None:
     a, theirs = t.entities(p0)[0], t.entities(p1)[0]
     item = ActionItem(actor=a, verb="hex", targets=(TargetRef(kind="entity", id=theirs),))
     e.declare_action(p0, "hex", Intent(items=(item,)))  # 以前：action.unknown_target
-    names = e.player_names(g, p0)
-    ref, label = names[theirs]
-    assert ref is not None and ref.startswith("~") and theirs not in label
-    assert names[a][1] == e.entity_name(g, a)
+    book = e.names(g, p0)
+    who = book.now(theirs)
+    assert who is not None and who.kind == "sensed" and who.ref.startswith("~")
+    assert theirs not in who.label
+    assert book.label(a) == e.entity_name(g, a)

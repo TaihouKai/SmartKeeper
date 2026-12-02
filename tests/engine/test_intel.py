@@ -148,7 +148,7 @@ def test_kp_clues_name_entities_the_way_the_reader_knows_them() -> None:
             if x.type == "intel_gained" and x.actor == "kp"
         ).payload,
     )
-    assert view["ref"] == t.engine.ref_for_entity(p0, b)
+    assert view["ref"] == t.engine.names(t.game_id, p0).ref(b)
     # 见过的人的列表里带着情报
     seen = next(s for s in t.engine.scene(t.game_id, p0).seen if s.ref == view["ref"])
     assert any(f.kind == "note" for f in seen.intel)

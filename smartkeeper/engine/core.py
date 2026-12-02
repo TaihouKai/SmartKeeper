@@ -68,6 +68,7 @@ from smartkeeper.contracts import (
     MapStore,
     MemoryEntry,
     MemoryStore,
+    NameBook,
     NamedPlace,
     NewEvent,
     NewSeat,
@@ -77,6 +78,7 @@ from smartkeeper.contracts import (
     ParamDef,
     PatchOp,
     Peers,
+    Persona,
     Place,
     Placement,
     PlacementSeen,
@@ -1401,7 +1403,7 @@ class Engine:
             actor=KP if from_kp else player_id,
             visibility=Visibility.to(player_id),
             payload={
-                "text": self._link_people(player_id, self._link_places(g.id, _text(text)))
+                "text": self._link_people(g.id, player_id, self._link_places(g.id, _text(text)))
                 if from_kp
                 else _text(text),
                 "from": "kp" if from_kp else "player",
@@ -1436,13 +1438,8 @@ class Engine:
             if not idle:
                 raise IllegalState("action.busy")
             mine = set(self.controlled(g.id, player_id))
-            # 玩家只能指代自己的实体和他有代号的实体（感知过的），不能凭实体 ID 猜
-            # 对象：自己的、有代号的（看见过的）、此刻只感到气息的（匿名编号）
-            entities = (
-                mine
-                | {h.entity_id for h in self._live_handles(player_id)}
-                | self.presence_only(g.id, player_id)
-            )
+            # 玩家只能指代他认得的人（自己的、看见过的、此刻只感到气息的，见 names），不能凭实体 ID 猜
+            entities = self.names(g.id, player_id).entities()
             m = self._map(g.id)
             problems: list[Problem] = []
             for i, item in enumerate(intent.items):
@@ -2036,7 +2033,7 @@ class Engine:
                     visibility=Visibility.to(player_id),
                     payload={
                         "text": self._link_people(
-                            player_id, self._link_places(game_id, _text(result))
+                            game_id, player_id, self._link_places(game_id, _text(result))
                         ),
                         "action": _text(action_text),
                     },
@@ -5732,6 +5729,7 @@ class Engine:
                         visibility=Visibility.to(o.player_id),
                         payload={
                             "text": self._link_people(
+                                game_id,
                                 o.player_id,
                                 self._link_places(game_id, str(feedback[o.player_id]), final),
                             ),
@@ -6077,7 +6075,9 @@ class Engine:
     def _player_label(self, game_id: str, viewer: str, other: str, state: State) -> str:
         """viewer 对另一个玩家的叫法：他认识的那个玩家的角色的代号；一个都不认识就是“某人”。"""
         mine = {str(e) for e in _list(_obj(state.get("controls")).get(other))}
-        labels = [f"@{h.label}" for h in self._live_handles(viewer) if h.entity_id in mine]
+        labels = [
+            p.mention for p in self.names(game_id, viewer).of_kind("seen") if p.entity in mine
+        ]
         return "、".join(sorted(labels)) or self._unknown_word(game_id)
 
     def _alliance_events(
@@ -6112,7 +6112,7 @@ class Engine:
         """向某个角色的玩家提出结盟。对方也向我提过的话直接结成。对着 NPC 提的没人回应，一直挂着。"""
         with self._lock:
             state = self._state(game_id)
-            entity = self.entity_for_ref(player_id, ref)
+            entity = self.names(game_id, player_id).entity(ref)
             other = self._owner(state, entity)
             if other == player_id:
                 raise ValidationFailed("alliance.self")
@@ -6348,19 +6348,20 @@ class Engine:
                 values[name] = float(v) if isinstance(v, int | float) else v
         return f.to_text(node, values)
 
-    def _intel_labels(self, player_id: str, state: State, pack: RulePack) -> dict[str, str]:
-        out = {h.entity_id: f"@{h.label}" for h in self._live_handles(player_id)}
-        for e in _list(_obj(state.get("controls")).get(player_id)):
-            out[str(e)] = self._entity_name(state, str(e), pack)
-        return out
+    @staticmethod
+    def _intel_labels(book: NameBook) -> dict[str, str]:
+        """情报里提到的人按这个玩家的叫法写：自己的角色写名字，看见过的写 @代号（情报是“他是谁”，不用气息编号）。"""
+        return {p.entity: p.mention for p in book.of_kind("own", "seen")}
 
     def _unknown_word(self, game_id: str) -> str:
         return "某人" if self.game(game_id).settings.kp_language == "zh" else "someone"
 
-    def player_intel(self, game_id: str, player_id: str) -> dict[str, tuple[IntelFact, ...]]:
+    def player_intel(
+        self, game_id: str, player_id: str, book: NameBook | None = None
+    ) -> dict[str, tuple[IntelFact, ...]]:
         """这个玩家知道的关于别人的事：实体 id -> 情报（线索里提到的实体换成他的叫法）。"""
         evs = self._events.view_for(game_id, player_id, types=["intel_gained"])
-        labels = self._intel_labels(player_id, self._state(game_id), self.rulepack(game_id))
+        labels = self._intel_labels(book or self.names(game_id, player_id))
         unknown = self._unknown_word(game_id)
         out: dict[str, tuple[IntelFact, ...]] = {}
         for (pid, about), facts in intel.known(evs).items():
@@ -6373,12 +6374,17 @@ class Engine:
         return out
 
     def intel_event_view(
-        self, game_id: str, player_id: str, payload: dict[str, JsonValue]
+        self,
+        game_id: str,
+        player_id: str,
+        payload: dict[str, JsonValue],
+        book: NameBook | None = None,
     ) -> dict[str, JsonValue]:
         """intel_gained 事件给玩家看的样子：实体 id 换成他的代号引用和叫法，线索里的实体换成他的叫法。"""
         about = str(payload.get("about"))
-        h = self._handles.get(player_id, about)
-        labels = self._intel_labels(player_id, self._state(game_id), self.rulepack(game_id))
+        book = book or self.names(game_id, player_id)
+        h = book.known_as(about)
+        labels = self._intel_labels(book)
         unknown = self._unknown_word(game_id)
         facts: list[JsonValue] = []
         raw = payload.get("facts")
@@ -6506,7 +6512,7 @@ class Engine:
                             self._handles.set_label(pid, e, name, by_player=True)
                         except ValidationFailed:
                             self._handles.set_label(pid, e, f"{name} ({e[-4:]})", by_player=True)
-                # 代号只给看见的人：只感到气息的不起代号（每轮匿名，见 anon_presence）
+                # 代号只给看见的人：只感到气息的不起代号（每轮匿名，见 _anon_presence）
                 for other in sorted(space.player_sees(pid)):
                     self._handles.ensure(pid, other)
             return self.unnamed_handles(game_id)
@@ -6518,7 +6524,7 @@ class Engine:
             ents = _obj(self._state(game_id).get("entities"))
             mine = set(self.controlled(game_id, player_id))
             # 本轮只感到过气息的人不起代号（反馈里用匿名编号）
-            sensed = self.round_presence_only(game_id, player_id)
+            sensed = self._round_presence_only(game_id, player_id)
             for eid in sorted(set(entity_ids)):
                 if eid in ents and eid not in mine and eid not in sensed:
                     self._handles.ensure(player_id, eid)
@@ -6598,6 +6604,7 @@ class Engine:
         ref 不属于这个玩家时拒绝：玩家只能 @ 引擎给出的代号。
         """
         m = self._map(game_id)
+        book = self.names(game_id, player_id)
         labels: dict[str, str] = {}
         targets: list[TargetRef] = []
         for mt in find_mentions(text):
@@ -6615,38 +6622,12 @@ class Engine:
                 labels[mt.ref] = f"[{mt.text or f.name or f.id}](feature:{f.id})"
                 targets.append(TargetRef(kind="feature", id=f.id))
                 continue
-            if mt.ref.startswith(ANON_PREFIX):
-                hit = next(
-                    (
-                        (eid, label)
-                        for eid, (anon, label) in self.anon_presence(game_id, player_id).items()
-                        if anon == mt.ref
-                    ),
-                    None,
-                )
-                if hit is None:
-                    raise ValidationFailed("mention.unknown", ref=mt.ref)
-                labels[mt.ref] = hit[1]
-                targets.append(TargetRef(kind="entity", id=hit[0]))
-                continue
-            h = self._handles.by_ref(player_id, mt.ref)
-            if h is None:
+            who = book.persona(mt.ref)
+            if who is None:
                 raise ValidationFailed("mention.unknown", ref=mt.ref)
-            labels[mt.ref] = h.label
-            targets.append(TargetRef(kind="entity", id=h.entity_id))
+            labels[mt.ref] = who.label
+            targets.append(TargetRef(kind="entity", id=who.entity))
         return replace_mentions(text, labels), targets
-
-    def entity_for_ref(self, player_id: str, ref: str) -> str:
-        if ref.startswith(ANON_PREFIX):
-            game_id = self.player(player_id).game_id
-            for eid, (anon, _) in self.anon_presence(game_id, player_id).items():
-                if anon == ref:
-                    return eid
-            raise NotFound("handle.not_found")
-        h = self._handles.by_ref(player_id, ref)
-        if h is None:
-            raise NotFound("handle.not_found")
-        return h.entity_id
 
     def _anon_label(self, game_id: str, player_id: str, eid: str, round_no: int) -> tuple[str, str]:
         """只感到气息的人的匿名编号和称呼：只由（局、轮、玩家、实体）的散列决定，每轮换一套，
@@ -6659,16 +6640,16 @@ class Engine:
         label = f"气息{code}" if lang.startswith("zh") else f"Presence {code}"
         return ANON_PREFIX + h[:12], label
 
-    def presence_only(self, game_id: str, player_id: str) -> set[str]:
-        """这个玩家（按他的时间点）此刻只感到气息、没看见的人。"""
-        space = self._player_space(game_id, player_id)
+    @staticmethod
+    def _presence_only(space: Space, player_id: str) -> set[str]:
+        """这个玩家（space 是他的时间点的世界）此刻只感到气息、没看见的人。"""
         mine = set(space.controls.get(player_id, []))
         sensed: set[str] = set()
         for e in mine:
             sensed |= set(space.senses(e))
         return sensed - mine - space.player_sees(player_id)
 
-    def round_presence_only(self, game_id: str, player_id: str) -> set[str]:
+    def _round_presence_only(self, game_id: str, player_id: str) -> set[str]:
         """本轮里这个玩家只感到过气息、一次都没看见的人（写反馈时用）。"""
         now, end = self.round_window(game_id)
         mine = set(self.controlled(game_id, player_id))
@@ -6684,8 +6665,8 @@ class Engine:
                 sensed |= set(sp.senses(e)) - mine
         return sensed - seen
 
-    def anon_presence(
-        self, game_id: str, player_id: str, ahead: bool = False
+    def _anon_presence(
+        self, game_id: str, player_id: str, ahead: bool = False, space: Space | None = None
     ) -> dict[str, tuple[str, str]]:
         """只感到气息的人：实体 -> (匿名编号, 称呼)。ahead=True 是写反馈时用的（本轮里只感到过气息的人，
         编号按下一轮算：玩家在下一轮读到反馈，和那时画面上的编号一样）。"""
@@ -6694,37 +6675,60 @@ class Engine:
         except NotFound:
             return {}  # 还没开局：谁也察觉不到谁
         ids = (
-            self.round_presence_only(game_id, player_id)
+            self._round_presence_only(game_id, player_id)
             if ahead
-            else self.presence_only(game_id, player_id)
+            else self._presence_only(space or self._player_space(game_id, player_id), player_id)
         )
         return {
             eid: self._anon_label(game_id, player_id, eid, r + (1 if ahead else 0)) for eid in ids
         }
 
-    def ref_for_entity(self, player_id: str, entity_id: str) -> str | None:
-        h = self._handles.get(player_id, entity_id)
-        return h.ref if h is not None else None
+    def names(self, game_id: str, player_id: str, ahead: bool = False) -> NameBook:
+        """这一局的每个实体在这个玩家眼里是谁：自己的角色（名字）、看见过的人（代号）、此刻只感到气息的人
+        （匿名编号，哪怕以前看见过、有代号）。发给玩家的东西里提到实体、玩家发来的引用翻译回实体，都只经过它，
+        实体编号（可能就是真名，例如按身份起的 NPC 编号）不出服务器。此刻看见、还没有代号的人在这里起好代号。
+        ahead=True 是写反馈时用的：气息是本轮里只感到过的人，编号按下一轮算（见 _anon_presence）。"""
+        return self._names(game_id, player_id, ahead)
 
-    def player_names(self, game_id: str, player_id: str) -> dict[str, tuple[str | None, str]]:
-        """这一局每个实体在这个玩家眼里的（引用, 叫法）：自己的角色是名字，有代号的是代号，此刻只感到气息的是
-        匿名编号和“气息XX”，其余的（不认识的）是 (None, "?")。发给玩家的东西里出现实体编号时用它换掉，
-        不让实体编号（可能就是真名，例如按身份起的 NPC 编号）漏给玩家。"""
-        state = self._state(game_id)
-        pack = self.rulepack(game_id)
-        out: dict[str, tuple[str | None, str]] = {
-            eid: (None, "?") for eid in _obj(state.get("entities"))
-        }
-        for eid, (ref, label) in self.anon_presence(game_id, player_id).items():
-            out[eid] = (ref, label)
-        for h in self._live_handles(player_id):
-            out[h.entity_id] = (h.ref, h.label)
-        for eid in self.controlled(game_id, player_id):
-            h = self._handles.get(player_id, eid)
-            out[eid] = (h.ref if h else None, self._entity_name(state, eid, pack))
-        return out
+    def _names(
+        self, game_id: str, player_id: str, ahead: bool = False, space: Space | None = None
+    ) -> NameBook:
+        """names；space 是调用的一方已经算好的这个玩家的时间点的世界（省得再算一遍）。"""
+        with self._lock:
+            state = self._state(game_id)
+            pack = self.rulepack(game_id)
+            mine = self.controlled(game_id, player_id)
+            if not ahead:
+                space = space or self._player_space(game_id, player_id)
+                for other in sorted(space.player_sees(player_id)):
+                    self._handles.ensure(player_id, other)
+            out: list[Persona] = []
+            for e in mine:
+                h = self._handles.get(player_id, e) or self._handles.ensure(player_id, e)
+                out.append(
+                    Persona(
+                        ref=h.ref, entity=e, label=self._entity_name(state, e, pack), kind="own"
+                    )
+                )
+            out += [
+                Persona(ref=h.ref, entity=h.entity_id, label=h.label, kind="seen", note=h.note)
+                for h in self._live_handles(player_id)
+                if h.entity_id not in mine
+            ]
+            out += [
+                Persona(ref=ref, entity=eid, label=label, kind="sensed")
+                for eid, (ref, label) in sorted(
+                    self._anon_presence(game_id, player_id, ahead, space).items()
+                )
+            ]
+            return NameBook(personas=tuple(out))
+
+    def entity_ids(self, game_id: str) -> list[str]:
+        """这一局全部实体的编号（服务器内部用，例如把发给玩家的报错里的实体编号换成他的叫法，不能发给玩家）。"""
+        return sorted(_obj(self._state(game_id).get("entities")))
 
     def handles(self, player_id: str) -> list[Handle]:
+        """代号表本身（管理代号用：起外号、改名）。给玩家称呼实体用 names。"""
         return self._live_handles(player_id)
 
     def _live_handles(self, player_id: str) -> list[Handle]:
@@ -6830,8 +6834,7 @@ class Engine:
         space = self._player_space(game_id, player_id)
         state = space.state
         mine = space.controls.get(player_id, [])
-        handles = {h.entity_id: h for h in self._live_handles(player_id)}
-        anon = self.anon_presence(game_id, player_id)
+        book = self._names(game_id, player_id, space=space)
         pack = self.rulepack(game_id)
         own: list[OwnEntity] = []
         corpses: set[str] = set()  # 此刻看得见的尸体：看见了就知道他死了
@@ -6843,30 +6846,35 @@ class Engine:
                     continue
                 b = space.bodies[other]
                 dead = self._dead(state, other)
-                if dead and other in anon:
-                    continue  # 尸体没有气息
+                who = book.now(other)
+                if who is None:
+                    continue  # names 给此刻看见的人都起好了代号，这里不会发生
+                if who.kind == "sensed":
+                    # 只感到气息：匿名编号，不给代号和备注（不能借它们认出是谁）；尸体没有气息
+                    if not dead:
+                        presence.append(
+                            PresenceEntry(
+                                ref=who.ref,
+                                label=who.label,
+                                pos=b.pos,
+                                inside=b.inside,
+                                sensed=True,
+                            )
+                        )
+                    continue
                 if dead:
                     corpses.add(other)
-                if other in anon:
-                    # 只感到气息：匿名编号，不给代号和备注（不能借它们认出是谁）
-                    ref, label = anon[other]
-                    presence.append(
-                        PresenceEntry(ref=ref, label=label, pos=b.pos, inside=b.inside, sensed=True)
-                    )
-                    continue
-                h = handles.get(other) or self._handles.ensure(player_id, other)
                 presence.append(
                     PresenceEntry(
-                        ref=h.ref,
-                        label=h.label,
-                        note=h.note,
+                        ref=who.ref,
+                        label=who.label,
+                        note=who.note,
                         pos=b.pos,
                         inside=b.inside,
                         dead=dead,
                     )
                 )
             presence.sort(key=lambda x: (x.label, x.ref))
-            h_own = handles.get(e) or self._handles.ensure(player_id, e)
             inside = ent.get("inside")
             places = placements_of(state.get("placements"))
             seen_places = tuple(
@@ -6884,7 +6892,7 @@ class Engine:
             tpl = pack.template(str(ent.get("template", "")))
             own.append(
                 OwnEntity(
-                    ref=h_own.ref,
+                    ref=book.ref(e),
                     name=self._entity_name(state, e, pack),
                     pos=point_of(ent.get("pos")),
                     inside=inside if isinstance(inside, str) else None,
@@ -6896,7 +6904,7 @@ class Engine:
                     status=status_of(self._rules, pack, tpl, ent, peers_of(state, e))
                     if tpl
                     else (),
-                    **self._ride_view(game_id, space, player_id, e, mine),
+                    **self._ride_view(game_id, space, player_id, e, mine, book),
                 )
             )
         changes = tuple(
@@ -6904,7 +6912,7 @@ class Engine:
             for c in space.changes
             if c.public or player_id in c.known_by
         )
-        known = self.player_intel(game_id, player_id)
+        known = self.player_intel(game_id, player_id, book)
 
         def known_dead(eid: str) -> bool:
             """知道他死了：此刻看得见尸体，或者有死讯（见 sightings）。"""
@@ -6917,11 +6925,10 @@ class Engine:
                 ref=h.ref,
                 label=h.label,
                 note=h.note,
-                intel=known.get(h.entity_id, ()),
-                dead=known_dead(h.entity_id),
+                intel=known.get(h.entity, ()),
+                dead=known_dead(h.entity),
             )
-            for h in sorted(self._live_handles(player_id), key=lambda x: (x.label, x.ref))
-            if h.entity_id not in mine
+            for h in sorted(book.of_kind("seen"), key=lambda x: (x.label, x.ref))
         )
         cars = tuple(
             VehicleSeen(
@@ -6930,7 +6937,7 @@ class Engine:
                 label=v.label or self._kind_label(space, v.kind),
                 pos=v.pos,
                 inside=v.inside,
-                driver=self.ref_for_entity(player_id, v.driver) if v.driver else None,
+                driver=book.ref(v.driver) if v.driver else None,
             )
             for vid, v in sorted(vehicles.vehicles_of(state).items())
             if v.owner == player_id
@@ -6943,13 +6950,19 @@ class Engine:
         return (vdef.label or vdef.kind) if vdef is not None else kind
 
     def _ride_view(
-        self, game_id: str, space: Space, player_id: str, e: str, mine: Sequence[str]
+        self,
+        game_id: str,
+        space: Space,
+        player_id: str,
+        e: str,
+        mine: Sequence[str],
+        book: NameBook,
     ) -> dict[str, Any]:
         """场景里一个自己的角色和交通工具有关的部分（见 OwnEntity）。"""
         state = space.state
 
         def ref(eid: str) -> str:
-            return self.ref_for_entity(player_id, eid) or ""
+            return book.ref(eid, unknown="")
 
         rides = vehicles.table(state, "rides")
         offers = vehicles.table(state, "ride_offers")
@@ -7013,8 +7026,8 @@ class Engine:
         state = space.state
         pack = space.pack
         mine = space.controls.get(player_id, [])
-        known = self.player_intel(game_id, player_id)
-        anon = self.anon_presence(game_id, player_id)
+        book = self._names(game_id, player_id, space=space)
+        known = self.player_intel(game_id, player_id, book)
         own: list[JsonValue] = []
         for e in mine:
             ent = _obj(space.entities.get(e))
@@ -7025,11 +7038,14 @@ class Engine:
                 if other in mine:
                     continue
                 b = space.bodies[other]
-                if other in anon:
+                who = book.now(other)
+                if who is None:
+                    continue
+                if who.kind == "sensed":
                     # 只感到气息：不给外观和已知情报（不能借它们认出是谁）
                     perceived.append(
                         {
-                            "handle": anon[other][1],
+                            "handle": who.label,
                             "appearance": PRESENCE_ONLY,
                             "known": [],
                             "distance_m": round(
@@ -7039,10 +7055,9 @@ class Engine:
                         }
                     )
                     continue
-                h = self._handles.ensure(player_id, other)
                 perceived.append(
                     {
-                        "handle": h.label,
+                        "handle": who.label,
                         "appearance": self._appearance(state, pack, other),
                         "known": [x.model_dump(mode="json") for x in known.get(other, ())],
                         "distance_m": round(self._spatial.distance(space.bodies[e].pos, b.pos), 1),
@@ -7589,9 +7604,10 @@ class Engine:
             ops.append(PatchOp(op="add", path=f"/places/{pid}", value=new.model_dump(mode="json")))
         return ops, problems
 
-    def _link_people(self, player_id: str, text: str) -> str:
+    def _link_people(self, game_id: str, player_id: str, text: str) -> str:
         """给这个玩家的 KP 文字里写的 @代号 换成可以点的链接（指向他的代号，改名后跟着变）。"""
-        return link_labels(text, {h.label: h.ref for h in self._live_handles(player_id)})
+        book = self.names(game_id, player_id)
+        return link_labels(text, {p.label: p.ref for p in book.of_kind("own", "seen")})
 
     def _link_places(self, game_id: str, text: str, state: State | None = None) -> str:
         """KP 文字里的 {{place:名字}} 换成可以点的链接。"""

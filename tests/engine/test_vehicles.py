@@ -58,9 +58,9 @@ def ents(t: Table) -> dict[str, Any]:
 
 
 def ref(t: Table, pid: str, eid: str) -> str:
-    out = t.engine.ref_for_entity(pid, eid)
-    assert out
-    return out
+    who = t.engine.names(t.game_id, pid).now(eid)
+    assert who is not None
+    return who.ref
 
 
 def mount_up(t: Table, eid: str) -> None:

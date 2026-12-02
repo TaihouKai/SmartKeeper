@@ -13,7 +13,8 @@ from tests.engine.test_vehicles import place
 def seen(t: Table, pid: str) -> set[str]:
     """“见过的人”里列出来的（知道死了的不列，但数据里还在，标着 dead）。"""
     e = t.engine
-    return {e.entity_for_ref(pid, s.ref) for s in e.scene(t.game_id, pid).seen if not s.dead}
+    book = e.names(t.game_id, pid)
+    return {book.entity(s.ref) for s in e.scene(t.game_id, pid).seen if not s.dead}
 
 
 def test_only_players_who_know_of_a_death_stop_listing_the_dead() -> None:
@@ -66,7 +67,7 @@ def test_a_visible_body_is_shown_as_dead_and_cannot_be_talked_to() -> None:
         g, [PatchOp(op="add", path=f"/entities/{b}/sheet/statuses/-", value={"tag": DEAD_TAG})]
     )
     near = e.scene(g, p0).entities[0].presence
-    assert [(e.entity_for_ref(p0, x.ref), x.dead) for x in near] == [(b, True)]
+    assert [(e.names(t.game_id, p0).entity(x.ref), x.dead) for x in near] == [(b, True)]
     assert b not in seen(t, p0)  # 就在眼前：不用等下一轮也知道他死了
     with pytest.raises(ValidationFailed) as err:
         e.start_talk(p0, a, b)

@@ -116,6 +116,7 @@ from smartkeeper.contracts.llm import (
     Message,
     SearchRecord,
 )
+from smartkeeper.contracts.names import NameBook, Persona, PersonaKind
 from smartkeeper.contracts.rulepack import (
     COOLDOWN_TAG,
     DEAD_TAG,
@@ -308,6 +309,7 @@ __all__ = [
     "MemoryStore",
     "Message",
     "Movement",
+    "NameBook",
     "NamedPlace",
     "NewEvent",
     "NewSeat",
@@ -319,6 +321,8 @@ __all__ = [
     "ParamDef",
     "PatchOp",
     "Peers",
+    "Persona",
+    "PersonaKind",
     "Place",
     "PlaceIn",
     "PlaceNameIn",

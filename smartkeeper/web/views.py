@@ -14,6 +14,7 @@ from smartkeeper.contracts import (
     Intent,
     Location,
     MapData,
+    NameBook,
     Point,
     RideView,
     RulePack,
@@ -60,9 +61,9 @@ class EventOut(BaseModel):
     game_seconds: int | None = None
 
 
-def _intent_to_refs(engine: Engine, player_id: str, raw: JsonValue) -> JsonValue:
+def _intent_to_refs(book: NameBook, raw: JsonValue) -> JsonValue:
     intent = Intent.model_validate(raw)
-    return RefIntent.from_intent(engine, player_id, intent).model_dump(mode="json")
+    return RefIntent.from_intent(book, intent).model_dump(mode="json")
 
 
 def event_for_player(
@@ -70,8 +71,10 @@ def event_for_player(
     player_id: str,
     e: Event,
     names: dict[str, str],
+    book: NameBook,
     seconds: dict[int, int] | None = None,
 ) -> EventOut:
+    """一条事件给这个玩家看的样子。names 是玩家显示名，book 是这个玩家眼里的人（engine.names）。"""
     if seconds is None:
         seconds = engine.event_seconds(e.game_id, player_id, [e.seq])
     if e.type.startswith("talk_"):
@@ -88,14 +91,14 @@ def event_for_player(
         )
     payload = dict(e.payload)
     if e.type == "action_declared" and "intent" in payload:
-        payload["intent"] = _intent_to_refs(engine, player_id, payload["intent"])
+        payload["intent"] = _intent_to_refs(book, payload["intent"])
     if e.type == "character_approved":
         payload.pop("entities", None)
     if e.type == "character_submitted":
         payload = {}
     if e.type == "intel_gained":
         # 实体 id 不给玩家：换成他的代号
-        payload = engine.intel_event_view(e.game_id, player_id, payload)
+        payload = engine.intel_event_view(e.game_id, player_id, payload, book)
     actor: Literal["kp", "me", "player", "engine", "anonymous"] | None
     name: str | None = None
     if e.actor is None:
@@ -155,9 +158,12 @@ class RefIntent(BaseModel):
     unresolved: list[str] = []
 
     @staticmethod
-    def from_intent(engine: Engine, player_id: str, intent: Intent) -> RefIntent:
+    def from_intent(book: NameBook, intent: Intent) -> RefIntent:
+        """以前声明的行动：按“他是谁”写（自己的角色、代号）。当时的气息编号早已作废，不拿现在的气息编号去对。"""
+
         def ref(eid: str) -> str:
-            return engine.ref_for_entity(player_id, eid) or "?"
+            p = book.known_as(eid)
+            return p.ref if p is not None else "?"
 
         items = [
             RefItem(
@@ -231,10 +237,7 @@ def echo(
     engine: Engine, game_id: str, player_id: str, text: str, intent: Intent, parse_id: str
 ) -> ActionEcho:
     m = engine.map_data(game_id)
-    names = engine.player_names(game_id, player_id)
-
-    def label(eid: str) -> str:
-        return names.get(eid, (None, "?"))[1]
+    book = engine.names(game_id, player_id)
 
     # 地物的叫法：我知道名字的地点（例如教会所在的楼）优先，其次是地图上的名字；都没有是空，界面上写成“地图上的点”
     named = engine.feature_place_names(game_id, player_id)
@@ -251,7 +254,9 @@ def echo(
             if t.kind == "entity" and t.id:
                 targets.append(
                     EchoTarget(
-                        kind="entity", label=label(t.id), ref=names.get(t.id, (None, "?"))[0]
+                        kind="entity",
+                        label=book.label(t.id),
+                        ref=who.ref if (who := book.now(t.id)) is not None else None,
                     )
                 )
             elif t.kind == "feature" and t.id:
@@ -265,7 +270,7 @@ def echo(
                 dest_label = place_label(it.destination.inside) or None
         items.append(
             EchoItem(
-                actor_label=label(it.actor),
+                actor_label=book.label(it.actor),
                 verb=it.verb,
                 targets=targets,
                 destination=dest,
@@ -286,7 +291,9 @@ def echo(
         conflict=intent.conflict,
         instant=engine.instant_ok_intent(game_id, player_id, intent),
         total_seconds=engine.intent_seconds(game_id, intent),
-        replaces=[label(e) for e in dict.fromkeys(it.actor for it in intent.items) if e in busy],
+        replaces=[
+            book.label(e) for e in dict.fromkeys(it.actor for it in intent.items) if e in busy
+        ],
     )
 
 
@@ -315,15 +322,17 @@ class TalkOut(BaseModel):
 def talk_for_player(engine: Engine, game_id: str, player_id: str, t: Talk) -> TalkOut:
     incoming = t.b_player == player_id
     mine, other = (t.b_entity, t.a_entity) if incoming else (t.a_entity, t.b_entity)
-    labels = {h.entity_id: h.label for h in engine.handles(player_id)}
+    # 对话是“和谁说话”：按他是谁（代号）称呼
+    book = engine.names(game_id, player_id)
+    me, them = book.known_as(mine), book.known_as(other)
     return TalkOut(
         id=t.id,
         status=t.status,
         incoming=incoming,
-        me_ref=engine.ref_for_entity(player_id, mine) or "?",
+        me_ref=me.ref if me else "?",
         me_name=engine.entity_name(game_id, mine),
-        other_ref=engine.ref_for_entity(player_id, other) or "?",
-        other_label=labels.get(other, "?"),
+        other_ref=them.ref if them else "?",
+        other_label=them.label if them else "?",
         lines=[TalkLineOut(seq=m.seq, mine=m.speaker == mine, text=m.text) for m in t.messages],
     )
 
@@ -420,10 +429,8 @@ class SceneOut(BaseModel):
 def scene(engine: Engine, game_id: str, player_id: str) -> SceneOut:
     s = engine.scene(game_id, player_id)
     m = engine.map_data(game_id)
-    routes = {
-        engine.ref_for_entity(player_id, eid): pts
-        for eid, pts in engine.routes(game_id, player_id).items()
-    }
+    book = engine.names(game_id, player_id)
+    routes = {book.ref(eid): pts for eid, pts in engine.routes(game_id, player_id).items()}
     return SceneOut(
         entities=[
             OwnOut(

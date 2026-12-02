@@ -463,7 +463,8 @@ class Contexts:
         g = p.game_id
         resolved, _targets = self.e.resolve_mentions(g, player_id, text)
         scene = self.e.scene(g, player_id)
-        refs: dict[str, str] = {}
+        # 玩家（和 KP）能用的每个引用：自己的、看见过的、此刻只感到气息的（见 engine.names）
+        refs = {x.ref: x.entity for x in self.e.names(g, player_id).personas}
         own: list[JsonValue] = []
         skills = self.e.skills(g, player_id)
         m = self.e.map_data(g)
@@ -498,7 +499,6 @@ class Contexts:
             }
 
         for ent in scene.entities:
-            refs[ent.ref] = self.e.entity_for_ref(player_id, ent.ref)
             busy = ongoing(refs[ent.ref])
             own.append(
                 {
@@ -533,7 +533,6 @@ class Contexts:
             )
         seen: list[JsonValue] = []
         for s in scene.seen:
-            refs[s.ref] = self.e.entity_for_ref(player_id, s.ref)
             seen.append(
                 {
                     "ref": s.ref,
@@ -572,8 +571,10 @@ class Contexts:
     def _fixed_items(self, game_id: str, player_id: str, fixed: Intent) -> list[JsonValue]:
         """界面上点好的行动，按玩家的叫法写给 KP。"""
 
+        book = self.e.names(game_id, player_id)
+
         def ref(eid: str) -> str:
-            return self.e.ref_for_entity(player_id, eid) or eid
+            return book.ref(eid, unknown=eid)
 
         out: list[JsonValue] = []
         for n, it in enumerate(fixed.items, start=1):
@@ -873,10 +874,10 @@ class Contexts:
     # ---------------- 分发 ----------------
 
     def _labels(self, game_id: str, player_id: str) -> dict[str, str]:
-        out = {h.entity_id: f"@{h.label}" for h in self.e.handles(player_id)}
-        for ent in self.e.scene(game_id, player_id).entities:
-            out[self.e.entity_for_ref(player_id, ent.ref)] = ent.name
-        return out
+        """反馈里按这个玩家的叫法写人（见 engine.names）：自己的角色写名字，看见过的写 @代号；
+        本轮只感到过气息的人用匿名编号（下一轮的，玩家读到反馈时画面上就是这个），哪怕以前看见过、有代号。"""
+        book = self.e.names(game_id, player_id, ahead=True)
+        return {eid: p.mention for eid in book.entities() if (p := book.now(eid)) is not None}
 
     def feedback_facts(self, game_id: str, player_id: str, adj: Adjudication) -> str:
         """这份反馈依据的事实（按这个玩家的叫法）。发布后 KP 的上下文里只看这个，不看带修饰的反馈文字。"""
@@ -893,9 +894,6 @@ class Contexts:
         以及用到的叫法（实体 id -> 称呼）。"""
         lang = self.language(game_id)
         labels = self._labels(game_id, player_id)
-        # 本轮只感到过气息的人：用匿名编号（每轮一换，和代号不挂钩），哪怕以前看见过、有代号
-        for eid, (_, label) in self.e.anon_presence(game_id, player_id, ahead=True).items():
-            labels[eid] = label
         unknown = UNKNOWN.get(lang, UNKNOWN["en"])
         outcome = next((o for o in adj.outcomes if o.player_id == player_id), None)
         # 本轮才见到、还没有外号的人（外号在发布之后才起）：临时叫“某人A”“某人B”，外观照样给，
@@ -953,7 +951,7 @@ class Contexts:
         # 本轮反馈里提到的人（和他自己的角色）的外观：性别、相貌照这个写，不按名字和传说猜
         told = dumps([mine, seen, learned, public])
         own = set(self.e.controlled(game_id, player_id))
-        sensed = set(self.e.anon_presence(game_id, player_id, ahead=True))
+        sensed = {p.entity for p in self.e.names(game_id, player_id, ahead=True).of_kind("sensed")}
         looks = {
             label: (
                 SENSED_ONLY
