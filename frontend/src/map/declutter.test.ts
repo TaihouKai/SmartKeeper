@@ -18,4 +18,8 @@ describe("stackLabels", () => {
     ]);
     expect(shifts).toEqual([0, 18, 36]);
   });
+  it("does not cover the fixed things (the dots) either", () => {
+    // 点占 95..105；名牌底边在 104，盖住了点：挪到点的上面（底边 93）
+    expect(stackLabels([{ x: 0, y: 104, w: 40, h: 16 }], [{ x: 0, y: 105, w: 10, h: 10 }])).toEqual([11]);
+  });
 });

@@ -6,6 +6,10 @@ from pydantic import Field
 
 from smartkeeper.contracts.base import Frozen
 
+# 看东西的高度：人的位置（z）是脚底，眼睛在这么高（米）。两个人之间看不看得见是两人眼睛之间的视线
+# （被看的人露出头就算），所以站在楼边的人看得到楼下，楼下的人也看得到他。
+EYE_HEIGHT = 1.5
+
 
 class Point(Frozen):
     x: float

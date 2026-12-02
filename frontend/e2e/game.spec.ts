@@ -325,11 +325,17 @@ test("three players create characters and play two rounds without the console", 
     const tag = a.locator(".sk-marker-own.sk-marker-drag").first();
     await expect(tag).toBeVisible({ timeout: 15_000 });
     await a.locator(".maplibregl-canvas").scrollIntoViewIfNeeded();
-    const t0 = (await tag.boundingBox())!;
+    // 按住自己位置上的点拖（名牌在点的右边，点也能拖）
+    const t0 = (await a.locator(".sk-ent-drag .sk-ent-dot").first().boundingBox())!;
     await a.mouse.move(t0.x + t0.width / 2, t0.y + t0.height / 2);
     await a.mouse.down();
-    await a.mouse.move(t0.x + t0.width / 2 + 40, t0.y + t0.height / 2 + 10, { steps: 5 });
-    await a.mouse.move(t0.x + t0.width / 2 + 80, t0.y + t0.height / 2 + 20, { steps: 5 });
+    // 鼠标指着楼时目标名牌停在楼顶（看到的是哪里就停在哪里）：找一块鼠标下面是空地的地方（往右、往上找，左下角是地图面板）
+    const ghostText = () => a.evaluate(() => document.querySelector(".sk-marker-ghost")?.textContent ?? "");
+    for (const [dx, dy] of [[80, 9], [70, 60], [110, 30], [40, -60], [0, -70], [120, -40], [130, 70]] as const) {
+      await a.mouse.move(t0.x + t0.width / 2 + dx, t0.y + t0.height / 2 + dy, { steps: 5 });
+      if (!(await ghostText()).includes("Rooftop")) break;
+    }
+    expect(await ghostText()).not.toContain("Rooftop");
     // 先开始等（升到 5 米的那次请求可能在按键时就发出去了，松手后不会再发）
     const route = a.waitForResponse((x) => x.url().endsWith("/api/route") && x.ok() && JSON.stringify(x.request().postDataJSON()).includes('"z":5'));
     for (let i = 0; i < 5; i++) await a.keyboard.press("r");

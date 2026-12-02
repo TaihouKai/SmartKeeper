@@ -35,6 +35,9 @@ def layer(slabs: tuple[ViewSlab, ...], h: float) -> tuple[ViewSlab, BaseGeometry
 
 
 def seen(slabs: tuple[ViewSlab, ...], x: float, y: float, h: float) -> bool:
+    """(x, y) 处、高 h 的人在不在视野里（这一高度什么都看不到时没有这一层）。"""
+    if not any(x.base <= h < x.top for x in slabs):
+        return False
     return layer(slabs, h)[1].covers(P2(x, y))
 
 
@@ -73,7 +76,7 @@ def test_a_closed_channel_sees_nothing() -> None:
 
 
 def test_matches_point_to_point_sight_at_every_height() -> None:
-    """随机撒点（各层中间的高度）：离这一层边界超过 1.5 米的点，在视野里 <=> line_of_sight 看得到它。"""
+    """随机撒点（各层中间的高度）：离这一层边界超过 1.5 米的点，在视野里 <=> sees（两人眼睛之间的视线）。"""
     rng = random.Random(7)
     for o in (Point(x=-20, y=10, z=0), Point(x=30, y=-30, z=25), Point(x=100, y=-20, z=60)):
         radius = 160.0
@@ -92,7 +95,9 @@ def test_matches_point_to_point_sight_at_every_height() -> None:
                 if math.hypot(x - o.x, y - o.y) > reach - 2 or edge.distance(P2(x, y)) < 1.5:
                     continue
                 t = Point(x=x, y=y, z=h)
-                visible = S.building_at(M, [], t) is None and S.line_of_sight(M, [], o, t).visible
+                visible = S.building_at(M, [], t) is None and G.sees(
+                    M, [], o, None, t, None, radius
+                )
                 assert g.covers(P2(x, y)) == visible, (o, h, x, y)
                 checked += 1
         assert checked > 800
@@ -114,67 +119,74 @@ def test_an_open_view_follows_the_sphere_not_a_staircase_of_wide_cylinders() -> 
     assert top_r < 0.2 * radius
 
 
-# tower 楼顶（30 米）中央
+# tower（0..20 × 0..20，30 米）的楼顶：中央、西边楼边上（离边 0.3 米）
 ROOF = Point(x=10, y=10, z=30)
+EDGE = Point(x=0.3, y=10, z=30)
 
 
-def test_from_a_roof_anywhere_on_the_roof_counts_but_whoever_is_seen_stays_where_they_are() -> None:
-    """站在楼顶中央：走到楼边就看得到楼下的人（脚下的楼不再把下面整个挡掉）；
-    反过来楼下的人看楼顶中央的人，还是被楼顶挡住。"""
+def test_on_a_roof_sight_is_from_where_you_stand_like_anywhere_else() -> None:
+    """楼顶和别处一样按站的位置看：楼顶中央往下看被楼顶挡住；走到楼边看得到楼下的街，
+    楼下的人也看得到他（两人眼睛之间的视线）。距离按实际位置算。"""
     street = Point(x=-30, y=10, z=0)
-    assert not S.line_of_sight(M, [], ROOF, street).visible  # 从楼顶中央这一个点看不到
-    assert G.visible_now(M, [], ROOF, "bldg_tower", street, None)
+    assert not G.visible_now(M, [], ROOF, "bldg_tower", street, None)
     assert not G.visible_now(M, [], street, None, ROOF, "bldg_tower")
-    # 距离按楼顶上最近的一处算
-    far = Point(x=-45, y=10, z=0)
-    assert G.dist3(ROOF, far) > 56  # 从楼顶中央算超出
-    assert G.sees(M, [], ROOF, "bldg_tower", far, None, 56)  # 从楼边算在范围内
+    assert G.visible_now(M, [], EDGE, "bldg_tower", street, None)
+    assert G.visible_now(M, [], street, None, EDGE, "bldg_tower")
+    assert not G.sees(M, [], EDGE, "bldg_tower", street, None, G.dist3(EDGE, street) - 0.1)
+    # 楼边往下看，紧贴着墙根的地方被楼顶的边挡住
+    assert not G.visible_now(M, [], EDGE, "bldg_tower", Point(x=-1, y=10, z=0), None)
 
 
-def test_the_view_from_a_roof_is_the_whole_sphere_below_the_roof_too() -> None:
+def test_the_view_from_the_middle_of_a_roof_is_only_above_it() -> None:
     slabs = S.viewshed(M, [], ROOF, "bldg_tower", 100)
-    assert slabs[0].base == 0  # 一直到地面
-    assert seen(slabs, -30, 10, 1)  # 楼下的街
-    assert seen(slabs, 10, -40, 1)
+    assert not seen(slabs, -30, 10, 1)  # 楼下的街看不到
     assert seen(slabs, 10, 10, 60)  # 头顶
-    assert not seen(slabs, 10, 10, 15)  # 脚下的楼里
+    assert seen(slabs, 10, -40, 45)  # 远处高处
+    edge = S.viewshed(M, [], EDGE, "bldg_tower", 100)
+    assert seen(edge, -30, 10, 1)  # 走到楼边就看得到楼下的街
+    assert not seen(edge, 10, 10, 15)  # 脚下的楼里
 
 
 def test_the_view_from_a_roof_matches_point_to_point_sight() -> None:
-    """楼顶：随机撒点，在视野里 <=> sees（同样按楼顶各处）。"""
+    """楼顶中央、楼边：随机撒点，在视野里 <=> sees。"""
     rng = random.Random(3)
     radius = 120.0
-    slabs = S.viewshed(M, [], ROOF, "bldg_tower", radius)
     checked = 0
-    for sl in slabs:
-        if sl.top > 60:
-            continue
-        g = shape(sl)
-        edge = g.boundary
-        prepare(edge)
-        h = (sl.base + sl.top) / 2
-        for _ in range(300):
-            x, y = rng.uniform(-100, 140), rng.uniform(-100, 140)
-            if edge.distance(P2(x, y)) < 3:
+    for o in (ROOF, EDGE):
+        slabs = S.viewshed(M, [], o, "bldg_tower", radius)
+        for sl in slabs:
+            if sl.top > 60:
                 continue
-            t = Point(x=x, y=y, z=h)
-            inside = S.building_at(M, [], t)
-            assert g.covers(P2(x, y)) == G.sees(M, [], ROOF, "bldg_tower", t, inside, radius), (
-                h,
-                x,
-                y,
-            )
-            checked += 1
-    assert checked > 500
+            g = shape(sl)
+            edge = g.boundary
+            prepare(edge)
+            h = (sl.base + sl.top) / 2
+            for _ in range(300):
+                x, y = rng.uniform(-100, 140), rng.uniform(-100, 140)
+                if edge.distance(P2(x, y)) < 3:
+                    continue
+                t = Point(x=x, y=y, z=h)
+                if S.building_at(M, [], t) is not None:
+                    continue  # 楼里的人（同一栋楼按楼层算，不归视野管）
+                assert g.covers(P2(x, y)) == G.sees(M, [], o, "bldg_tower", t, None, radius), (
+                    o,
+                    h,
+                    x,
+                    y,
+                )
+                checked += 1
+    assert checked > 1000
 
 
-def test_someone_on_a_roof_sees_a_passer_by_below() -> None:
-    """持续时间的判断也按楼顶各处：楼顶上站着不动的人，看得到楼下走过的人。"""
+def test_walking_to_the_edge_of_a_roof_brings_the_street_into_view() -> None:
+    """持续时间的判断也一样：从楼顶中央走到楼边，走到边上才和楼下站着的人互相看得到。"""
     from smartkeeper.contracts import Track
 
-    roof = Track(times=(0, 100), points=(ROOF, ROOF), inside=("bldg_tower",))
-    walker = Track(
-        times=(0, 100), points=(Point(x=-40, y=-30, z=0), Point(x=-40, y=50, z=0)), inside=(None,)
-    )
-    assert S.seen_spans(M, [], roof, walker, 200)
-    assert not S.seen_spans(M, [], walker, roof, 200)
+    roofer = Track(times=(0, 100), points=(ROOF, EDGE), inside=("bldg_tower",))
+    below = Point(x=-30, y=10, z=0)
+    street = Track(times=(0, 100), points=(below, below), inside=(None,))
+    for spans in (
+        S.seen_spans(M, [], roofer, street, 200),
+        S.seen_spans(M, [], street, roofer, 200),
+    ):
+        assert spans and spans[0][0] > 80 and spans[-1][1] == 100, spans

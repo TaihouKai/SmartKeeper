@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildingUnder, ghostHeight, toMeters, type Footprint } from "./drag";
+import { buildingUnder, ghostHeight, surfaceAt, toMeters, type Footprint } from "./drag";
 
 describe("toMeters", () => {
   it("matches the server's projection to within a few centimetres near the origin", () => {
@@ -42,5 +42,47 @@ describe("ghostHeight", () => {
     expect(ghostHeight(20, 12, 30)).toBe(20); // 在楼顶上空
     expect(ghostHeight(20, null, 0)).toBe(0); // 不会飞：在地面
     expect(ghostHeight(20, 12, 0)).toBe(12); // 不会飞：楼顶
+  });
+});
+
+describe("surfaceAt", () => {
+  const sq = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+    [x0, y0],
+  ];
+  const fps: Footprint[] = [
+    { id: "low", name: "Low", height: 10, box: [0, 0, 1, 1], polys: [[sq(0, 0, 1, 1)]] },
+    { id: "tall", name: "Tall", height: 30, box: [1.5, 1.5, 3, 3], polys: [[sq(1.5, 1.5, 3, 3)]] },
+    { id: "bridge", name: "Bridge", height: 40, base: 20, box: [5, 0, 6, 1], polys: [[sq(5, 0, 6, 1)]] },
+    { id: "back", name: "Back", height: 60, box: [2, 3.5, 3, 4], polys: [[sq(2, 3.5, 3, 4)]] },
+  ];
+  // 视线：越高的地方投在越南边（相机在南边往北看）
+  const ray = (x: number, y0: number) => (z: number): [number, number] => [x, y0 - 0.02 * z];
+  it("pointing at the edge of a roof stays on the roof, though the ground under the cursor is beyond the building", () => {
+    const r = surfaceAt(fps, ray(2.5, 3.5), 0); // 30 米处在楼里（2.9），地面上在楼外（3.5）
+    expect(r.roof?.id).toBe("tall");
+    expect(r.z).toBe(30);
+    expect(r.lat).toBeCloseTo(2.9);
+  });
+  it("pointing at a wall goes to the top of that wall", () => {
+    const r = surfaceAt(fps, ray(2.5, 1.8), 0); // 30 米处在楼外（1.2），地面上在楼里（1.8）：碰到南墙
+    expect(r.roof?.id).toBe("tall");
+    expect(r.z).toBe(30);
+    expect(r.lat).toBeGreaterThanOrEqual(1.5);
+    expect(r.lat).toBeLessThan(1.51);
+  });
+  it("misses every building: the ground, or the height a flyer wants", () => {
+    expect(surfaceAt(fps, ray(4, 4), 0)).toEqual({ lon: 4, lat: 4, z: 0, roof: null });
+    const over = surfaceAt(fps, ray(0.5, 0.5), 20); // 20 米高，低楼只有 10 米
+    expect(over.roof).toBeNull();
+    expect(over.z).toBe(20);
+  });
+  it("passes under a raised building and takes the nearer of two", () => {
+    expect(surfaceAt(fps, ray(5.5, 0.2), 0)).toMatchObject({ z: 0, roof: null }); // 20 米以上在天桥南边，从桥下穿过去
+    const r = surfaceAt(fps, ray(2.5, 3.55), 0); // 先碰到 tall 的楼顶；再往下才会碰到后面 back 的墙
+    expect(r.roof?.id).toBe("tall");
   });
 });

@@ -81,6 +81,7 @@ from smartkeeper.contracts.game import (
     SavePlayer,
 )
 from smartkeeper.contracts.geometry import (
+    EYE_HEIGHT,
     Location,
     NamedPlace,
     Place,
@@ -212,6 +213,7 @@ __all__ = [
     "COOLDOWN_TAG",
     "DEAD_TAG",
     "ENGINE",
+    "EYE_HEIGHT",
     "HP_FIELD",
     "KP",
     "NAME_FIELD",

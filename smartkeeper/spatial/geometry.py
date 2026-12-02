@@ -20,6 +20,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from smartkeeper.contracts import (
+    EYE_HEIGHT,
     Body,
     BuildingHit,
     LosResult,
@@ -422,26 +423,16 @@ def sees(
     b_inside: str | None,
     reach: float,
 ) -> bool:
-    """a 看不看得见 b：同一栋楼里只看是不是同一层（高差小于 SAME_FLOOR），不建室内几何；否则看视线
-    （楼里楼外之间隔着墙，看不见）。距离不超过 reach。
-    a 站在楼顶上：楼顶上任何一点能看到就算（人可以走到楼边往下看），见 eyes；b 还是按他站的位置。"""
+    """a 看不看得见 b（两人的位置都是脚底）：同一栋楼里只看是不是同一层（高差小于 SAME_FLOOR），不建室内几何；
+    否则看两人眼睛（eye）之间的视线（楼里楼外之间隔着墙，看不见）。距离不超过 reach。
+    站在楼顶上和别处一样：站在楼边看得到楼下，站在楼顶中间往下看被楼顶挡住。"""
     if a_inside is not None and a_inside == b_inside:
         return abs(a.z - b.z) < SAME_FLOOR and dist3(a, b) <= reach + EPS
-    return any(
-        dist3(e, b) <= reach + EPS and line_of_sight(m, changes, e, b).visible
-        for e in eyes(m, changes, a, a_inside, b.z, b.z)
-    )
+    return dist3(a, b) <= reach + EPS and line_of_sight(m, changes, eye(a), eye(b)).visible
 
 
 # 站在楼顶上算的高差（米）：离楼顶这么近以内
 ROOF_TOL = 0.5
-# 楼顶上取的看的位置：沿楼边每隔这么多米一个（最少、最多几个），楼顶中间按格子再取几个
-ROOF_EDGE_STEP = 6.0
-ROOF_EDGE_MIN = 8
-ROOF_EDGE_MAX = 24
-ROOF_INNER_MAX = 9
-# 楼边的点放在轮廓外面这么一点：从那里往外看，视线不会擦进自己站的楼
-ROOF_EDGE_OUT = 0.05
 
 
 def roof_under(
@@ -462,84 +453,15 @@ def roof_under(
     return None
 
 
-_EYES: dict[tuple[str, str, float, float], tuple[tuple[Point, ...], tuple[Point, ...]]] = {}
-
-
-def roof_points(m: MapData, building: str, z: float) -> tuple[tuple[Point, ...], tuple[Point, ...]]:
-    """楼顶上取的看的位置（高 z）：(楼边的，楼顶中间的)。楼边的沿轮廓均匀取（放在轮廓外一点点），
-    中间的按格子取几个。楼顶的视野是这些点各自视野的并集（站在楼顶的人可以走到任何一处）。"""
-    f = index(m).by_id.get(building)
-    if f is None or not isinstance(f.geom, Polygon):
-        return (), ()
-    key = (m.id, building, round(z, 2), float(len(m.features)))
-    with _LOCK:
-        hit = _EYES.get(key)
-    if hit is not None:
-        return hit
-    poly = f.geom
-    ring = poly.exterior
-    length = ring.length
-    n = min(ROOF_EDGE_MAX, max(ROOF_EDGE_MIN, math.ceil(length / ROOF_EDGE_STEP)))
-    out: list[Point] = []
-    for k in range(n):
-        d = length * k / n
-        q = ring.interpolate(d)
-        a, b = ring.interpolate(d - 0.5), ring.interpolate(d + 0.5)
-        tx, ty = b.x - a.x, b.y - a.y
-        norm = math.hypot(tx, ty) or 1.0
-        nx, ny = -ty / norm, tx / norm
-        for sgn in (1.0, -1.0):
-            x, y = q.x + sgn * nx * ROOF_EDGE_OUT, q.y + sgn * ny * ROOF_EDGE_OUT
-            if not poly.covers(P2(x, y)):
-                out.append(Point(x=x, y=y, z=z))
-                break
-    minx, miny, maxx, maxy = poly.bounds
-    side = max(math.sqrt(poly.area / ROOF_INNER_MAX), 1.0)
-    inner: list[Point] = []
-    y = miny + side / 2
-    while y < maxy:
-        x = minx + side / 2
-        while x < maxx:
-            if poly.covers(P2(x, y)):
-                inner.append(Point(x=x, y=y, z=z))
-            x += side
-        y += side
-    rp = poly.representative_point()
-    got = (tuple(out), tuple(inner[:ROOF_INNER_MAX] or [Point(x=rp.x, y=rp.y, z=z)]))
-    with _LOCK:
-        if len(_EYES) > 256:
-            _EYES.clear()
-        _EYES[key] = got
-    return got
-
-
-def eyes(
-    m: MapData,
-    changes: Sequence[MapChange],
-    p: Point,
-    inside: str | None,
-    lo: float = -math.inf,
-    hi: float = math.inf,
-) -> tuple[Point, ...]:
-    """看高度在 [lo, hi] 之间的东西时从哪些位置看：一般就是 p 自己；站在楼顶上是楼顶上取的位置
-    （roof_points）。楼顶中间的位置往下看都被楼顶挡住，只用来看高过楼顶的；楼顶以下只有楼边的位置看得到；
-    高过楼顶的从哪儿看都差不多，楼边的每三个用一个。视野、感知判定、持续时间的判断都按这个规则。"""
-    roof = roof_under(m, changes, p, inside)
-    if roof is None:
-        return (p,)
-    edge, inner = roof_points(m, roof, p.z)
-    out: list[Point] = []
-    if lo <= p.z:
-        out += edge
-    if hi > p.z:
-        out += [e for k, e in enumerate(edge) if k % 3 == 0 and lo > p.z] + list(inner)
-    return tuple(out)
+def eye(p: Point) -> Point:
+    """站在 p 的人的眼睛（看别人、被别人看都按这一点）。"""
+    return Point(x=p.x, y=p.y, z=p.z + EYE_HEIGHT)
 
 
 def perceivable(
     m: MapData, changes: Sequence[MapChange], observer: Body, bodies: Sequence[Body]
 ) -> list[str]:
-    """视觉：距离不超过“观察者的视觉半径 × 对方的匿踪系数”、看得见（sees，站在楼顶上按整个楼顶算）、
+    """视觉：距离不超过“观察者的视觉半径 × 对方的匿踪系数”、看得见（sees）、
     对方没有隐形。观察者视觉半径 <= 0、对方匿踪系数 <= 0 或隐形时直接看不见，不代进距离计算。"""
     out: list[str] = []
     if observer.sight_radius <= 0:
@@ -803,7 +725,7 @@ def viewshed(
 ) -> tuple[ViewSlab, ...]:
     """视觉看得到的空间：和 sees 同样的规则，按高度切成一层层（ViewSlab）。每层取中间的高度，
     从看的位置向四周射 rays 条射线，每条射线上去掉被楼挡住的段，相邻射线之间拼成扇形；
-    离看的位置不超过 radius（球在这一高度截出的圆）。站在楼顶上是楼顶上各个位置（eyes）的视野合起来。
+    离看的位置不超过 radius（球在这一高度截出的圆）。高度是被看的人脚底的高度，视线和 sees 一样连两人的眼睛。
     在楼里（不在楼顶）只看得到这栋楼里同一层（高差小于 SAME_FLOOR）：这一层的楼的轮廓。"""
     if radius <= 0:
         return ()
@@ -818,25 +740,11 @@ def viewshed(
             hi = min(prism[1], observer.z + SAME_FLOOR)
             area = _area(f.geom.intersection(here.buffer(radius, quad_segs=32)))
             return (ViewSlab(base=lo, top=hi, polygons=area),) if area and hi > lo else ()
-    pts = eyes(m, changes, observer, inside)  # 全部看的位置（选哪些看哪一层按 eyes 的规则）
-    many = len(pts) > 1
-    region = MultiPoint([(e.x, e.y) for e in pts]).convex_hull.buffer(radius, quad_segs=32)
+    region = here.buffer(radius, quad_segs=32)
     near = [(f, pr) for f in idx.candidates(region) if (pr := prism_of(f, eff)) is not None]
     tree = STRtree([f.geom for f, _ in near]) if near else None
     slabs = _slabs(observer.z, radius)
-    layers: list[list[BaseGeometry]] = [[] for _ in slabs]
-    # 每一层按中间的高度选看的位置（和 sees 同一个规则）
-    use = [
-        {(e.x, e.y) for e in eyes(m, changes, observer, inside, (lo + hi) / 2, (lo + hi) / 2)}
-        for lo, hi in slabs
-    ]
-    for e in pts:
-        wanted = [(e.x, e.y) in u for u in use]
-        if not any(wanted):
-            continue
-        got = _eye_layers(e, radius, slabs, near, tree, rays // 2 if many else rays, wanted)
-        for k, g in enumerate(got):
-            layers[k] += g
+    layers = _eye_layers(observer, radius, slabs, near, tree, rays)
     out: list[ViewSlab] = []
     for (lo, hi), parts in zip(slabs, layers, strict=True):
         if not parts:
@@ -850,17 +758,16 @@ def viewshed(
 
 
 def _eye_layers(
-    eye: Point,
+    at: Point,
     radius: float,
     slabs: Sequence[tuple[float, float]],
     near: Sequence[tuple[_Feat, tuple[float, float]]],
     tree: STRtree | None,
     rays: int,
-    wanted: Sequence[bool],
 ) -> list[list[BaseGeometry]]:
-    """从一个位置看，每一层看得到的范围（几块多边形，还没合并）；wanted 是哪几层要算。
+    """站在 at 的人看，每一层看得到的范围（几块多边形，还没合并）：视线从他的眼睛连到这一层的人的眼睛。
     每条射线从这个位置起看得到的第一段连成一个星形多边形，后面零散看得到的段是一块块扇形。"""
-    here = P2(eye.x, eye.y)
+    here = P2(at.x, at.y)
     step = 2 * math.pi / rays
     # 扇形的边：相邻两个扇形共用同一组数，合并时严丝合缝
     edges = [(math.cos((k - 0.5) * step), math.sin((k - 0.5) * step)) for k in range(rays + 1)]
@@ -868,8 +775,8 @@ def _eye_layers(
     crossings: list[list[tuple[float, float, float, float]]] = []
     for i in range(rays):
         ang = i * step
-        end = (eye.x + radius * math.cos(ang), eye.y + radius * math.sin(ang))
-        ray = LineString([(eye.x, eye.y), end])
+        end = (at.x + radius * math.cos(ang), at.y + radius * math.sin(ang))
+        ray = LineString([(at.x, at.y), end])
         hits: list[tuple[float, float, float, float]] = []
         for j in tree.query(ray) if tree is not None else ():
             f, (base, top) = near[int(j)]
@@ -878,10 +785,10 @@ def _eye_layers(
                 hits.append((min(ts), max(ts), base, top))
         crossings.append(hits)
     out: list[list[BaseGeometry]] = []
-    for (lo, hi), want in zip(slabs, wanted, strict=True):
+    for lo, hi in slabs:
         h = (lo + hi) / 2
-        reach = math.sqrt(max(0.0, radius * radius - (h - eye.z) ** 2))
-        if reach <= EPS or not want:
+        reach = math.sqrt(max(0.0, radius * radius - (h - at.z) ** 2))
+        if reach <= EPS:
             out.append([])
             continue
         star: list[tuple[float, float]] = []
@@ -889,7 +796,9 @@ def _eye_layers(
         open_all = True  # 这一层哪条射线都没被挡：直接是圆
         for i, hits in enumerate(crossings):
             blocked = sorted(
-                iv for a, b, base, top in hits for iv in _blocked(a, b, base, top, eye.z, h)
+                iv
+                for a, b, base, top in hits
+                for iv in _blocked(a, b, base, top, at.z + EYE_HEIGHT, h + EYE_HEIGHT)
             )
             t = 0.0
             runs: list[tuple[float, float]] = []
@@ -907,17 +816,17 @@ def _eye_layers(
             # 星形：这条射线从起点看得到多远（一出发就被挡是 0，用一点点代替，免得多边形退化）
             first = runs[0][1] if runs and runs[0][0] <= EPS else 0.0
             r = max(first, 0.01)
-            star += [(eye.x + r * c0, eye.y + r * s0), (eye.x + r * c1, eye.y + r * s1)]
+            star += [(at.x + r * c0, at.y + r * s0), (at.x + r * c1, at.y + r * s1)]
             for t0, t1 in runs:
                 if t0 <= EPS or t1 - t0 <= EPS:
                     continue
                 pieces.append(
                     Polygon(
                         [
-                            (eye.x + t0 * c0, eye.y + t0 * s0),
-                            (eye.x + t1 * c0, eye.y + t1 * s0),
-                            (eye.x + t1 * c1, eye.y + t1 * s1),
-                            (eye.x + t0 * c1, eye.y + t0 * s1),
+                            (at.x + t0 * c0, at.y + t0 * s0),
+                            (at.x + t1 * c0, at.y + t1 * s0),
+                            (at.x + t1 * c1, at.y + t1 * s1),
+                            (at.x + t0 * c1, at.y + t0 * s1),
                         ]
                     )
                 )

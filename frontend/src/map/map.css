@@ -41,6 +41,73 @@
   border-color: #fff;
 }
 
+/* 地图上的人：点正好在他的位置（大小为 0 的容器，点居中在上面），名牌在点的右边 */
+.sk-ent {
+  width: 0;
+  height: 0;
+}
+.sk-ent.sk-ent-drag {
+  z-index: 1;
+}
+.sk-ent-drag .sk-ent-dot {
+  cursor: grab;
+}
+.sk-ent-dot {
+  position: absolute;
+  left: -5px;
+  top: -5px;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #333;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.8);
+  cursor: pointer;
+}
+.sk-ent.sk-ent-own .sk-ent-dot {
+  background: #1f5fbf;
+  border-color: #fff;
+  box-shadow: 0 0 0 1px #1f5fbf;
+}
+.sk-ent.sk-ent-vehicle .sk-ent-dot {
+  border-radius: 2px;
+  background: #e9ecef;
+  border: 2px dashed #1f5fbf;
+}
+.sk-ent.sk-ent-sensed .sk-ent-dot {
+  opacity: 0.7;
+  border-style: dashed;
+}
+.sk-ent.sk-ent-dead .sk-ent-dot {
+  background: #c9cdd2;
+  border-color: #777;
+}
+.sk-ent.sk-ent-ghost .sk-ent-dot {
+  opacity: 0.7;
+  pointer-events: none;
+}
+/* 名牌那一栏：左上角在点的右上方（LABEL_DX、LABEL_DY），被挪上去时整栏往上 */
+.sk-ent-side {
+  position: absolute;
+  left: 9px;
+  top: -11px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+/* 名牌被挪上去时，点到名牌的细线 */
+.sk-ent-leader {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 1px;
+  background: rgba(0, 0, 0, 0.6);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
 /* 点选位置的图钉 */
 .sk-pin {
   width: 18px;
@@ -190,17 +257,12 @@
   border-style: dashed;
   pointer-events: none;
 }
-.sk-ghost-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
 .sk-ghost-menu:empty {
   display: none;
 }
 /* 计划里的停靠点：按住拖到别处 */
 .sk-route-stop.sk-route-stop-drag {
+  z-index: 2; /* 在人的点和名牌上面：停靠点小，被名牌盖住就拖不到了 */
   pointer-events: auto;
   cursor: grab;
   touch-action: none;

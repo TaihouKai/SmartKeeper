@@ -4,8 +4,9 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useI18n } from "../i18n";
 import { applyChanges, circle, heightCode, sphereSlices } from "./layers";
-import { buildingUnder, footprints, ghostHeight } from "./drag";
+import { buildingUnder, footprints, ghostHeight, surfaceAt } from "./drag";
 import { convexHull } from "./hull";
+import { DOT, LABEL_DX, LABEL_DY, entityTag } from "./tag";
 import { nearestRoad, roadSegments } from "./snap";
 import { stackLabels } from "./declutter";
 import type { AimPoint, AreaView, DisplayMap, FeatureKind, GhostView, MapChangeView, MarkerView, Pick, PlaceView, RouteView, SightArea, SphereView } from "./types";
@@ -130,6 +131,8 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     else pendingRef.current.push(fn);
   };
   const markerRefs = useRef<maplibregl.Marker[]>([]);
+  // 和 markerRefs 一一对应：名牌、把名牌往上挪
+  const tagRefs = useRef<{ label: HTMLElement; setShift: (px: number) => void }[]>([]);
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
   const snapRef = useRef(snap);
@@ -415,28 +418,36 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     let timer = 0;
     const tag = document.createElement("div");
     tag.className = "sk-marker sk-marker-own sk-marker-ghost";
-    const mk = new maplibregl.Marker({ element: tag, anchor: "bottom" }).setLngLat([mv.lon, mv.lat]);
+    const mk = new maplibregl.Marker({ element: entityTag(tag, "sk-marker-own sk-ent-ghost").root, anchor: "center" }).setLngLat([mv.lon, mv.lat]);
     const at = (z: number) => underCursor(m, cursor, z);
     const place = (): GhostView => {
-      let z = ghostHeight(wanted, null, drag.ceiling);
-      let ll = at(z);
-      let b = buildingUnder(fpsRef.current, ll.lng, ll.lat);
-      const onTop = ghostHeight(wanted, b ? b.height : null, drag.ceiling);
-      if (onTop !== z) {
-        ll = at(onTop);
-        b = buildingUnder(fpsRef.current, ll.lng, ll.lat);
-      }
+      // 视线最低到哪：不会飞的是地面，会飞的是想停的高度；名牌停在视线最先碰到的地方（楼顶、墙顶或这个高度）
+      const floor = ghostHeight(wanted, null, drag.ceiling);
+      const fps = fpsRef.current;
+      const high = Math.max(floor + 1, ...fps.map((f) => f.height));
+      const a = at(floor);
+      const b = at(high);
+      const track = (z: number): [number, number] => {
+        const k = (z - floor) / (high - floor);
+        return [a.lng + (b.lng - a.lng) * k, a.lat + (b.lat - a.lat) * k];
+      };
+      const hit = surfaceAt(fps, track, floor);
+      let ll = new maplibregl.LngLat(hit.lon, hit.lat);
       let road = "";
-      if (snapRef.current) {
-        const hit = roadNear(m, roadsRef.current, m.project(ll));
-        if (hit) {
-          ll = m.unproject([hit.x, hit.y]);
-          road = hit.seg.name;
-          b = buildingUnder(fpsRef.current, ll.lng, ll.lat);
+      if (snapRef.current && !hit.roof) {
+        // 吸附到路：只在没碰到楼的时候；吸过去的地方在楼里（楼比这个高度高）就不吸
+        const near = roadNear(m, roadsRef.current, m.project(ll));
+        if (near) {
+          const to = m.unproject([near.x, near.y]);
+          const under = buildingUnder(fps, to.lng, to.lat);
+          if (!under || under.height <= floor) {
+            ll = to;
+            road = near.seg.name;
+          }
         }
       }
-      z = ghostHeight(wanted, b ? b.height : null, drag.ceiling);
-      const roof = b && Math.abs(z - b.height) < 0.5 ? b : null;
+      const roof = hit.roof;
+      const z = hit.z;
       const h = heightCode(z, roof ? { height: roof.height } : null);
       return { ref: mv.ref, lon: ll.lng, lat: ll.lat, z, roof: roof?.id ?? null, place: roof?.name || road, label: `${mv.label} · ${tRef.current(h.key, h.params)}` };
     };
@@ -516,15 +527,20 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     const m = mapRef.current;
     if (!m) return;
     markerRefs.current.forEach((mk) => mk.remove());
+    tagRefs.current = [];
     markerRefs.current = markers.map((mv) => {
       const el = document.createElement("button");
       el.type = "button";
-      el.className = mv.vehicle ? "sk-marker sk-marker-vehicle" : mv.own ? "sk-marker sk-marker-own" : mv.sensed ? "sk-marker sk-marker-sensed" : mv.dead ? "sk-marker sk-marker-dead" : "sk-marker";
+      const kind = mv.vehicle ? "sk-marker-vehicle" : mv.own ? "sk-marker-own" : mv.sensed ? "sk-marker-sensed" : mv.dead ? "sk-marker-dead" : "";
+      el.className = `sk-marker ${kind}`.trim();
       if (hitsRef.current.includes(mv.ref)) el.classList.add("sk-marker-hit");
+      // 点正好在他的位置，名牌在点的右边；点、名牌都能点、能拖
+      const tag = entityTag(el, kind);
+      const root = tag.root;
       el.textContent = mv.label;
       el.title = mv.label;
       let dragged = false;
-      el.addEventListener("click", (e) => {
+      root.addEventListener("click", (e) => {
         e.stopPropagation();
         if (dragged) {
           dragged = false; // 刚拖完：不算点
@@ -534,32 +550,42 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       });
       if (mv.drag) {
         el.classList.add("sk-marker-drag");
+        root.classList.add("sk-ent-drag"); // 和别人的点叠在一起时（例如设在脚下的结界），自己能拖的在最上面
         el.title = `${mv.label}\n${tRef.current("map.drag_hint")}`;
         // 按在自己的名牌上：不让地图跟着拖（地图听的是 mousedown）
-        el.addEventListener("mousedown", (ev) => ev.stopPropagation());
-        el.addEventListener("pointerdown", (ev) => {
+        root.addEventListener("mousedown", (ev) => ev.stopPropagation());
+        root.addEventListener("pointerdown", (ev) => {
           if (ev.button !== 0 || !mv.drag) return;
           ev.stopPropagation();
           startDrag(m, mv, ev, () => (dragged = true));
         });
       }
-      return new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([mv.lon, mv.lat]).addTo(m);
+      tagRefs.current.push({ label: el, setShift: tag.setShift });
+      return new maplibregl.Marker({ element: root, anchor: "center" }).setLngLat([mv.lon, mv.lat]).addTo(m);
     });
-    // 在高处的人（楼顶、空中）：名牌挂在他所在的高度，地面到他画一根细竖线。
-    // 名牌互相盖住时往上错开（自己的角色先放、不挪），名字一个字都不被别的名牌挡住
-    const all = markers.map((mv, i) => ({ mk: markerRefs.current[i]!, mv }));
+    // 在高处的人（楼顶、空中）：点和名牌挂在他所在的高度，地面到他画一根细竖线。
+    // 名牌互相盖住、或盖住别人的点时往上错开（自己的角色先放），点不动；名字一个字都不被挡住
+    const all = markers.map((mv, i) => ({ mk: markerRefs.current[i]!, tag: tagRefs.current[i]!, mv }));
     const lifted = all.filter((x) => x.mv.z > 0.5);
     const order = [...all.filter((x) => x.mv.own), ...all.filter((x) => !x.mv.own)];
     const lift = () => {
-      const base = order.map(({ mv }) => (mv.z > 0.5 ? liftOffset(m, mv.lon, mv.lat, mv.z) : ([0, 0] as [number, number])));
+      const at = order.map(({ mv }) => {
+        const p = m.project([mv.lon, mv.lat]);
+        const [dx, dy] = mv.z > 0.5 ? liftOffset(m, mv.lon, mv.lat, mv.z) : [0, 0];
+        return { x: p.x + dx, y: p.y + dy, dx, dy };
+      });
       const shifts = stackLabels(
-        order.map(({ mk, mv }, i) => {
-          const p = m.project([mv.lon, mv.lat]);
-          const el = mk.getElement();
-          return { x: p.x + base[i]![0], y: p.y + base[i]![1], w: el.offsetWidth, h: el.offsetHeight };
+        order.map(({ tag }, i) => {
+          const w = tag.label.offsetWidth;
+          const h = tag.label.offsetHeight;
+          return { x: at[i]!.x + LABEL_DX + w / 2, y: at[i]!.y + LABEL_DY + h, w, h };
         }),
+        at.map((p) => ({ x: p.x, y: p.y + DOT / 2, w: DOT, h: DOT })),
       );
-      order.forEach(({ mk }, i) => mk.setOffset([base[i]![0], base[i]![1] - shifts[i]!]));
+      order.forEach(({ mk, tag }, i) => {
+        mk.setOffset([at[i]!.dx, at[i]!.dy]);
+        tag.setShift(shifts[i]!);
+      });
     };
     lift();
     m.on("move", lift);
@@ -660,7 +686,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
   // 范围会影响到的人：只换名牌的样式（名牌不重建，不闪）
   useEffect(() => {
     const on = new Set(hits);
-    markers.forEach((mv, i) => markerRefs.current[i]?.getElement().classList.toggle("sk-marker-hit", on.has(mv.ref)));
+    markers.forEach((mv, i) => tagRefs.current[i]?.label.classList.toggle("sk-marker-hit", on.has(mv.ref)));
   }, [hits, markers]);
 
   // 瞄范围技能：鼠标在地图上移动，瞄准点跟着走（在它的高度上）；R / F 抬高、放低；点地图确定（见上面的 click）、Esc 取消
@@ -804,25 +830,19 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
   useEffect(() => {
     const m = mapRef.current;
     if (!m || !ghost) return;
-    const el = document.createElement("div");
-    el.className = "sk-ghost-wrap";
     const tag = document.createElement("div");
     tag.className = "sk-marker sk-marker-own sk-marker-ghost";
     tag.textContent = ghost.label;
     ghostMenuEl.className = "sk-ghost-menu";
-    el.append(tag, ghostMenuEl);
-    const mk = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([ghost.lon, ghost.lat]).addTo(m);
-    const lift = () => {
-      const [dx, dy] = ghost.z > 0.5 ? liftOffset(m, ghost.lon, ghost.lat, ghost.z) : [0, 0];
-      // 名牌的底边在目标位置；按钮在名牌下面，所以整块往下挪按钮的高度
-      mk.setOffset([dx, dy + ghostMenuEl.offsetHeight + 4]);
-    };
+    // 点在目标位置，名牌在点的右边，按钮在名牌下面
+    const { root, side } = entityTag(tag, "sk-marker-own sk-ent-ghost");
+    side.classList.add("sk-ghost-wrap");
+    side.append(ghostMenuEl);
+    const mk = new maplibregl.Marker({ element: root, anchor: "center" }).setLngLat([ghost.lon, ghost.lat]).addTo(m);
+    const lift = () => mk.setOffset(ghost.z > 0.5 ? liftOffset(m, ghost.lon, ghost.lat, ghost.z) : [0, 0]);
     lift();
     m.on("move", lift);
-    const obs = new ResizeObserver(lift);
-    obs.observe(ghostMenuEl);
     return () => {
-      obs.disconnect();
       m.off("move", lift);
       mk.remove();
     };

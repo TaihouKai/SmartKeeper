@@ -24,6 +24,7 @@ from smartkeeper.contracts import (
     COOLDOWN_TAG,
     DEAD_TAG,
     ENGINE,
+    EYE_HEIGHT,
     KP,
     NAME_FIELD,
     USE_SEP,
@@ -3065,7 +3066,9 @@ class Engine:
                     continue
             if cfg.visible:
                 changes = [MapChange.model_validate(c) for c in _list(cur.get("map_changes"))]
-                if here is None or not self._spatial.line_of_sight(m, changes, here, at).visible:
+                # 从设置者的眼睛看放置点（地上的一点）
+                eye = None if here is None else here.model_copy(update={"z": here.z + EYE_HEIGHT})
+                if eye is None or not self._spatial.line_of_sight(m, changes, eye, at).visible:
                     problems.append(
                         Problem(code="use.not_in_sight", path=path, params={"entry": pin.entry})
                     )
@@ -7237,13 +7240,16 @@ class Engine:
             query_id=q.query_id, kind=q.kind, rows=tuple(keep[:limit]), total=len(keep)
         )
 
-    def _resolve_point(self, space: Space, ref: TargetRef | None, what: str) -> Point:
+    def _resolve_point(
+        self, space: Space, ref: TargetRef | None, what: str, eye: bool = False
+    ) -> Point:
         if ref is None:
             raise ValidationFailed("query.missing", param=what)
         if ref.kind == "point" and ref.point is not None:
             return ref.point
         if ref.kind == "entity" and ref.id in space.bodies:
-            return space.bodies[ref.id].pos
+            p = space.bodies[ref.id].pos
+            return p.model_copy(update={"z": p.z + EYE_HEIGHT}) if eye else p
         if ref.kind == "feature" and ref.id is not None:
             f = space.map.feature(ref.id)
             if f is not None:
@@ -7356,8 +7362,9 @@ class Engine:
                     query_id=query.query_id, kind=query.kind, shape=shape, result=hit
                 )
             elif query.kind == "line_of_sight":
-                a = self._resolve_point(space, query.a, "a")
-                b = self._resolve_point(space, query.b, "b")
+                # 实体按眼睛的高度算（和感知判定一样），地上的点、地物按原样
+                a = self._resolve_point(space, query.a, "a", eye=True)
+                b = self._resolve_point(space, query.b, "b", eye=True)
                 res = SpatialQueryResult(
                     query_id=query.query_id,
                     kind=query.kind,

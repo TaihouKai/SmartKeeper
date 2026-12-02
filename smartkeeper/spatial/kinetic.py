@@ -28,11 +28,10 @@ from smartkeeper.spatial.geometry import (
     SAME_FLOOR,
     dist3,
     effective,
-    eyes,
+    eye,
     index,
     line_of_sight,
     prism_of,
-    roof_under,
 )
 
 ROOT_EPS = 1e-9
@@ -169,10 +168,10 @@ def _events(
 def _visible(
     m: MapData, changes: Sequence[MapChange], a: Point, ai: str | None, b: Point, bi: str | None
 ) -> bool:
-    """一个位置看另一个位置（站在楼顶的情况在 seen_spans 里按楼顶各点分别算）。"""
+    """一个人看另一个人（两人的眼睛之间，见 geometry.sees）。"""
     if ai is not None and ai == bi:
         return abs(a.z - b.z) < SAME_FLOOR
-    return line_of_sight(m, changes, a, b).visible
+    return line_of_sight(m, changes, eye(a), eye(b)).visible
 
 
 def _floor_range(dz0: float, wz: float, lo: float, hi: float) -> tuple[float, float] | None:
@@ -197,8 +196,7 @@ def _merge(spans: list[tuple[float, float]]) -> list[tuple[float, float]]:
 def seen_spans(
     m: MapData, changes: Sequence[MapChange], observer: Track, target: Track, radius: float
 ) -> list[tuple[float, float]]:
-    """observer 看得到 target 的时间段（距离不超过 radius、有视线、同一栋楼里要同一层）。
-    observer 站在楼顶上不动的那段时间：楼顶上任何一处能看到就算（和 geometry.sees 一样，按 roof_points）。"""
+    """observer 看得到 target 的时间段（距离不超过 radius、两人眼睛之间有视线、同一栋楼里要同一层）。"""
     spans: list[tuple[float, float]] = []
     cuts = _cuts(observer, target)
     if not cuts:
@@ -220,17 +218,7 @@ def seen_spans(
             vb = ((b1.x - b0.x) / length, (b1.y - b0.y) / length, (b1.z - b0.z) / length)
         else:
             va = vb = still
-        roof = (
-            roof_under(m, changes, a0, ai)
-            if dist3(a0, a1) <= EPS and not (ai is not None and ai == bi)
-            else None
-        )
-        if roof is not None:
-            # 这一段里对方的高度范围决定从楼顶哪些位置看（和 geometry.sees 同一个规则）
-            for e in eyes(m, changes, a0, ai, min(b0.z, b1.z), max(b0.z, b1.z)):
-                spans += _piece(m, changes, e, still, None, b0, vb, bi, t0, length, radius)
-        else:
-            spans += _piece(m, changes, a0, va, ai, b0, vb, bi, t0, length, radius)
+        spans += _piece(m, changes, a0, va, ai, b0, vb, bi, t0, length, radius)
     return _merge(spans)
 
 
@@ -261,7 +249,8 @@ def _piece(
         if fl is not None:
             spans.append((t0 + fl[0], t0 + fl[1]))
         return spans
-    marks = [lo, *_events(m, changes, a0, va, b0, vb, lo, hi), hi]
+    # 视线连两人的眼睛：时刻按眼睛的位置算（和脚底差一个固定的高度，速度一样）
+    marks = [lo, *_events(m, changes, eye(a0), va, eye(b0), vb, lo, hi), hi]
     for s0, s1 in itertools.pairwise(marks):
         mid = (s0 + s1) / 2
         pa = Point(x=a0.x + va[0] * mid, y=a0.y + va[1] * mid, z=a0.z + va[2] * mid)
