@@ -219,6 +219,16 @@
   fill: rgba(214, 48, 49, 0.08);
   stroke-dasharray: 6 5;
 }
+.sk-aim-ring {
+  fill: none;
+  stroke: #d63031;
+  stroke-width: 1.5;
+  opacity: 0.8;
+}
+.sk-aim-ring.sk-aim-planned {
+  stroke-dasharray: 6 5;
+  opacity: 0.6;
+}
 .sk-aim-shadow {
   fill: rgba(0, 0, 0, 0.07);
   stroke: rgba(214, 48, 49, 0.45);

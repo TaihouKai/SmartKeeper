@@ -138,9 +138,16 @@ def test_the_preview_draws_the_strip_and_marks_who_is_in_it() -> None:
     e, g = t.engine, t.game_id
     p0 = t.players[0]
     out = e.aim_preview(g, p0, a, "beam", Point(x=100, y=Y, z=0))
-    assert len(out.outline) == 4
-    assert {round(q.x) for q in out.outline} == {0, 100}  # 两头是平的：正好 0 到 100 米
-    assert {round(q.y) for q in out.outline} == {Y - 10, Y + 10}
+    # 两头的圆：在 x=0 和 x=100 两个竖直平面上（两头是平的），半径 10 米（宽 20 米）
+    assert len(out.rings) == 2
+    assert [{round(q.x) for q in r} for r in out.rings] == [{0}, {100}]
+    for r in out.rings:
+        assert min(q.y for q in r) == pytest.approx(Y - 10) and max(
+            q.y for q in r
+        ) == pytest.approx(Y + 10)
+        assert min(q.z for q in r) == pytest.approx(-10) and max(q.z for q in r) == pytest.approx(
+            10
+        )
     # 看得见 b（在长条里）和 npc_1（在南边，不在里面）；只标 b
     assert set(out.hits) == {b}
     # 看不见的人不标：b 进了楼（a 在楼外看不见他），范围照样罩住他（长条不受墙挡），但不告诉 p0
@@ -162,7 +169,7 @@ def test_the_preview_draws_the_strip_and_marks_who_is_in_it() -> None:
     assert b in inside
     # 从计划里的停靠点出手：范围从那里展开
     moved = e.aim_preview(g, p0, a, "beam", Point(x=100, y=Y, z=0), start=Point(x=-20, y=Y, z=0))
-    assert {round(q.x) for q in moved.outline} == {-20, 80}
+    assert [{round(q.x) for q in r} for r in moved.rings] == [{-20}, {80}]
     with pytest.raises(ValidationFailed):
         e.aim_preview(g, p0, a, "zap", Point(x=100, y=Y, z=0))
 

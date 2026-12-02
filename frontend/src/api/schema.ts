@@ -2009,8 +2009,8 @@ export interface components {
             hits: string[];
             /** In Range */
             in_range: boolean;
-            /** Outline */
-            outline: components["schemas"]["LonLatPoint"][];
+            /** Rings */
+            rings: components["schemas"]["LonLatPoint"][][];
         };
         /** AlightIn */
         AlightIn: {

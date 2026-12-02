@@ -5,6 +5,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { useI18n } from "../i18n";
 import { applyChanges, circle, heightCode, sphereSlices } from "./layers";
 import { buildingUnder, footprints, ghostHeight } from "./drag";
+import { convexHull } from "./hull";
 import { nearestRoad, roadSegments } from "./snap";
 import { stackLabels } from "./declutter";
 import type { AimPoint, AreaView, DisplayMap, FeatureKind, GhostView, MapChangeView, MarkerView, Pick, PlaceView, RouteView, SightArea, SphereView } from "./types";
@@ -42,6 +43,8 @@ export interface MapViewProps {
   onAim?: (p: AimPoint | null, done: boolean) => void;
   /** 范围技能的范围：正在瞄的和计划里的 */
   areas?: AreaView[];
+  /** 正在瞄的范围会影响到的人（标记的 ref）：名牌标红。只改名牌的样式，不重建名牌 */
+  hits?: string[];
   /** 叠在地图上的东西（例如操作面板） */
   children?: ReactNode;
 }
@@ -113,7 +116,7 @@ function screenAt(m: maplibregl.Map, lon: number, lat: number, z: number): { x: 
   return { x: p.x + dx, y: p.y + dy };
 }
 
-export function MapView({ map, markers, changes, onPick, selected, height = "60vh", pin = null, places = [], focus = null, routes = [], spheres = [], sightAreas = [], snap = false, onGhost, ghost = null, ghostMenu, aim = null, onAim, areas = [], children }: MapViewProps) {
+export function MapView({ map, markers, changes, onPick, selected, height = "60vh", pin = null, places = [], focus = null, routes = [], spheres = [], sightAreas = [], snap = false, onGhost, ghost = null, ghostMenu, aim = null, onAim, areas = [], hits = [], children }: MapViewProps) {
   const { t } = useI18n();
   const container = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -161,6 +164,8 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
   onAimRef.current = onAim;
   const areasRef = useRef(areas);
   areasRef.current = areas;
+  const hitsRef = useRef(hits);
+  hitsRef.current = hits;
 
   // 浏览器开不了 WebGL（显卡驱动、远程桌面、一些手机浏览器）：地图的位置显示一句提示，页面其余部分照常能用
   const [failed, setFailed] = useState(false);
@@ -515,7 +520,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       const el = document.createElement("button");
       el.type = "button";
       el.className = mv.vehicle ? "sk-marker sk-marker-vehicle" : mv.own ? "sk-marker sk-marker-own" : mv.sensed ? "sk-marker sk-marker-sensed" : mv.dead ? "sk-marker sk-marker-dead" : "sk-marker";
-      if (mv.hit) el.classList.add("sk-marker-hit");
+      if (hitsRef.current.includes(mv.ref)) el.classList.add("sk-marker-hit");
       el.textContent = mv.label;
       el.title = mv.label;
       let dragged = false;
@@ -610,10 +615,14 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       const shape = (pts: { x: number; y: number }[], cls: string) => {
         if (pts.length >= 3) parts.push(`<polygon class="${cls}" points="${pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}"/>`);
       };
-      // 范围技能的范围：在空中的先在地面上画影子，再按高度画
+      // 范围技能的范围（立体）：在空中的先在地面上画影子；所有点投到屏幕上的凸包是外形，再描出每一圈（例如长条两头的圆）。
+      // 地面以下的部分不存在，贴着地面画
       for (const a of areasRef.current) {
-        if (a.coords.some((c) => c[2] > 0.5)) shape(a.coords.map(([lon, lat]) => screenAt(m, lon, lat, 0)), "sk-aim-shadow");
-        shape(a.coords.map(([lon, lat, z]) => screenAt(m, lon, lat, z)), a.ghost ? "sk-aim-area" : "sk-aim-area sk-aim-planned");
+        const all = a.rings.flat();
+        if (all.some((c) => c[2] > 0.5)) shape(convexHull(all.map(([lon, lat]) => screenAt(m, lon, lat, 0))), "sk-aim-shadow");
+        const at = (ring: [number, number, number][]) => ring.map(([lon, lat, z]) => screenAt(m, lon, lat, Math.max(0, z)));
+        shape(convexHull(at(all)), a.ghost ? "sk-aim-area" : "sk-aim-area sk-aim-planned");
+        for (const ring of a.rings) shape(at(ring), a.ghost ? "sk-aim-ring" : "sk-aim-ring sk-aim-planned");
       }
       const aimAt = aimAtRef.current;
       if (aimAt) {
@@ -647,6 +656,12 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
   useEffect(() => {
     drawRef.current();
   }, [routes, ghost, areas]);
+
+  // 范围会影响到的人：只换名牌的样式（名牌不重建，不闪）
+  useEffect(() => {
+    const on = new Set(hits);
+    markers.forEach((mv, i) => markerRefs.current[i]?.getElement().classList.toggle("sk-marker-hit", on.has(mv.ref)));
+  }, [hits, markers]);
 
   // 瞄范围技能：鼠标在地图上移动，瞄准点跟着走（在它的高度上）；R / F 抬高、放低；点地图确定（见上面的 click）、Esc 取消
   useEffect(() => {

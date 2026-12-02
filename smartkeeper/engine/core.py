@@ -142,7 +142,7 @@ from smartkeeper.engine import (
     vehicles,
 )
 from smartkeeper.engine import entries as entry_refs
-from smartkeeper.engine.aim import outline
+from smartkeeper.engine.aim import rings
 from smartkeeper.engine.applier import StepApplier, status_op
 from smartkeeper.engine.contacts import SIGHT, SearchChance, Span, perceived_spans, search_chances
 from smartkeeper.engine.contacts import tracks as round_tracks
@@ -3675,7 +3675,7 @@ class Engine:
                 else None
             )
             return AimPreview(
-                outline=tuple(outline(sweep)),
+                rings=rings(sweep),
                 hits=tuple(v for v in hit if v in known),
                 in_range=reach is None or self._spatial.distance(origin, aim) <= reach + 1e-6,
             )
