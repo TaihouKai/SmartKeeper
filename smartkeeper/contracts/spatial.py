@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, cast
 
-from pydantic import JsonValue
+from pydantic import JsonValue, model_validator
 
 from smartkeeper.contracts.actions import TargetRef
 from smartkeeper.contracts.base import Frozen
@@ -16,7 +16,19 @@ FeatureKind = Literal["building", "road", "park", "water", "landmark"]
 type Ring = tuple[tuple[float, float], ...]
 
 
+class BuildingPart(Frozen):
+    """楼的一个部件：平面轮廓（外环在前，其余为洞）× 底高到顶高（米）。裙楼和塔楼、架空的连廊各是一个部件。"""
+
+    polygon: tuple[Ring, ...]
+    height: float
+    min_height: float = 0.0
+
+
 class MapFeature(Frozen):
+    """地图上的一个地物。建筑的实体是它的部件（parts）；没有部件时整栋就是一个部件：
+    轮廓（polygon）× 底高（min_height）到顶高（height）。有部件时 polygon 是整栋的轮廓（名字、在不在楼里按它），
+    height、min_height 由部件算出（最高的顶、最低的底），不用另外给。"""
+
     id: str
     kind: FeatureKind
     name: str = ""
@@ -25,9 +37,42 @@ class MapFeature(Frozen):
     point: tuple[float, float] | None = None
     height: float = 0.0  # 顶高，米；只对建筑有意义
     min_height: float = 0.0  # 底高，米
+    parts: tuple[BuildingPart, ...] = ()
     # 这是什么地方（自由文本）：真实地图取自 OSM 标签（例如 "amenity=hospital"），
     # 自己画的地图由作者写（例如 "德鲁伊圣所"）；不知道是空的
     type: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _envelope(cls, data: object) -> object:
+        """有部件时，整栋的顶高、底高按部件算。"""
+        if not isinstance(data, dict):
+            return data
+        d = cast(dict[str, object], data)
+        parts = d.get("parts")
+        if not parts:
+            return d
+        tops: list[float] = []
+        bases: list[float] = []
+        for p in cast(list[object], parts):
+            if isinstance(p, BuildingPart):
+                tops.append(p.height)
+                bases.append(p.min_height)
+            elif isinstance(p, dict):
+                q = cast(dict[str, object], p)
+                tops.append(float(cast(float, q.get("height", 0.0))))
+                bases.append(float(cast(float, q.get("min_height", 0.0))))
+        if not tops:
+            return d
+        return {**d, "height": max(tops), "min_height": min(bases)}
+
+    def solids(self) -> tuple[BuildingPart, ...]:
+        """建筑的实体部件：有 parts 就是它们，没有是整栋一个。不是建筑（或没有轮廓）是空的。"""
+        if self.kind != "building" or self.polygon is None:
+            return ()
+        if self.parts:
+            return self.parts
+        return (BuildingPart(polygon=self.polygon, height=self.height, min_height=self.min_height),)
 
 
 class MapOrigin(Frozen):

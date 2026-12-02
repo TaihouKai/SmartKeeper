@@ -10,9 +10,9 @@ const map: DisplayMap = {
   bounds_lonlat: [0, 0, 1, 1],
   attribution: "osm",
   features: [
-    { type: "Feature", geometry: square, properties: { id: "a", kind: "building", name: "", height: 30, min_height: 0 } },
-    { type: "Feature", geometry: square, properties: { id: "b", kind: "building", name: "", height: 30, min_height: 5 } },
-    { type: "Feature", geometry: square, properties: { id: "c", kind: "building", name: "", height: 30, min_height: 0 } },
+    { type: "Feature", geometry: square, properties: { id: "a", kind: "building", name: "", height: 30, min_height: 0, top: 30 } },
+    { type: "Feature", geometry: square, properties: { id: "b", kind: "building", name: "", height: 30, min_height: 5, top: 30 } },
+    { type: "Feature", geometry: square, properties: { id: "c", kind: "building", name: "", height: 30, min_height: 0, top: 30 } },
   ],
 };
 

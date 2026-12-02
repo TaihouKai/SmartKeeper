@@ -6,8 +6,10 @@ export interface MapFeatureProps {
   id: string;
   kind: FeatureKind;
   name: string;
+  // 楼由几个部件组成时一个部件画一块（id 都是这栋楼的）：height、min_height 是这一块的，top 是整栋最高的顶
   height: number;
   min_height: number;
+  top: number;
 }
 
 export interface DisplayMap {
@@ -96,7 +98,8 @@ export interface RouteView {
 export type Pick =
   | { kind: "entity"; ref: string; label: string }
   | { kind: "place"; id: string }
-  | { kind: "feature"; id: string; name: string; featureKind: FeatureKind; height: number; lon: number; lat: number }
+  // height：点到的那一块楼顶的高度；top：整栋最高的顶
+  | { kind: "feature"; id: string; name: string; featureKind: FeatureKind; height: number; top: number; lon: number; lat: number }
   | { kind: "point"; lon: number; lat: number };
 
 /** 视觉看得到的空间（按视线和楼层算好的），按高度切成一层层：离地 base 到 top 米之间看得到这几块多边形

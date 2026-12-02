@@ -305,11 +305,11 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
         const hit = roadNear(m, roadsRef.current, pt);
         if (hit) {
           const ll = m.unproject([hit.x, hit.y]);
-          return { kind: "feature", id: hit.seg.id, name: hit.seg.name, featureKind: "road", height: 0, lon: ll.lng, lat: ll.lat };
+          return { kind: "feature", id: hit.seg.id, name: hit.seg.name, featureKind: "road", height: 0, top: 0, lon: ll.lng, lat: ll.lat };
         }
       }
       const p = m.queryRenderedFeatures(pt, { layers: ["landmark", "building", "park", "water", "road"] })[0]?.properties as Record<string, unknown> | undefined;
-      if (p) return { kind: "feature", id: String(p.id), name: typeof p.name === "string" ? p.name : "", featureKind: String(p.kind) as FeatureKind, height: Number(p.height), lon: at.lng, lat: at.lat };
+      if (p) return { kind: "feature", id: String(p.id), name: typeof p.name === "string" ? p.name : "", featureKind: String(p.kind) as FeatureKind, height: Number(p.height), top: Number(p.top ?? p.height), lon: at.lng, lat: at.lat };
       return { kind: "point", lon: at.lng, lat: at.lat };
     };
     m.on("click", (ev) => {

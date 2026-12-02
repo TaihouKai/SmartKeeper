@@ -45,6 +45,23 @@ function inRing(ring: [number, number][], x: number, y: number): boolean {
   return inside;
 }
 
+/** 楼 id 在 (lon, lat) 处的楼顶高度：这一点上这栋楼最高的那一块的顶（楼由几个部件组成时各块高度不同）；
+ * 这一点不在这栋楼的哪一块上时是整栋最高的顶。不是楼是 null。 */
+export function roofAt(features: GeoJSON.Feature<GeoJSON.Geometry, { id: string; kind: string; height: number; top: number }>[], id: string, lon: number, lat: number): number | null {
+  let top: number | null = null;
+  let here: number | null = null;
+  for (const f of features) {
+    const p = f.properties;
+    if (p.id !== id || p.kind !== "building") continue;
+    top = Math.max(top ?? 0, p.top ?? p.height);
+    const g = f.geometry;
+    const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+    const hit = polys.some((poly) => inRing(poly[0]?.map((q) => [q[0] ?? 0, q[1] ?? 0] as [number, number]) ?? [], lon, lat) && !poly.slice(1).some((h) => inRing(h.map((q) => [q[0] ?? 0, q[1] ?? 0] as [number, number]), lon, lat)));
+    if (hit) here = Math.max(here ?? 0, p.height);
+  }
+  return here ?? top;
+}
+
 /** (lon, lat) 正下方的楼（几栋叠在一起时取最高的）；没有是 null。 */
 export function buildingUnder(fps: Footprint[], lon: number, lat: number): Footprint | null {
   let best: Footprint | null = null;

@@ -5,6 +5,10 @@
     uv run python -m smartkeeper.mapdata --enrich maps/demo.geojson   # 给已有的地图补上类型和设施
 
 运行时只读导出的地图文件，不联网；联网只发生在这个工具里（从 Overpass 下载导出数据）。
+
+建筑取 OSM 的普通闭合线和多边形关系（multipolygon：带天井、中庭的楼，几块分开的楼）；楼的部件
+（building:part，OSM 的“简单三维建筑”约定，全世界通用）按所在的楼归进去：有部件的楼，实体就是这些部件
+（各自的高度、底高），整栋的轮廓只管名字和在不在楼里。部件没写高度的取整栋的高度。
 """
 
 from __future__ import annotations
@@ -16,15 +20,24 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 
+from shapely import STRtree
 from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
+from shapely.ops import polygonize, unary_union
 from shapely.prepared import prep
 from shapely.validation import make_valid
 
-from smartkeeper.contracts import FeatureKind, MapData, MapFeature, MapOrigin
+from smartkeeper.contracts import BuildingPart, FeatureKind, MapData, MapFeature, MapOrigin
 from smartkeeper.mapdata.areas import fetch_boundaries, fetch_tiled
 from smartkeeper.mapdata.fileformat import dump_map, parse_map
-from smartkeeper.mapdata.heights import DEFAULT_HEIGHTS, building_height, building_min_height
+from smartkeeper.mapdata.heights import (
+    DEFAULT_HEIGHTS,
+    FLOOR_HEIGHT,
+    building_height,
+    building_min_height,
+    parse_length,
+    parse_levels,
+)
 from smartkeeper.mapdata.overpass import OVERPASS_URLS, PLACES, overpass_query
 from smartkeeper.mapdata.projection import to_lonlat, to_meters
 
@@ -119,6 +132,76 @@ def _kind(tags: Mapping[str, str]) -> FeatureKind | None:
     return None
 
 
+type XY = tuple[float, float]
+
+
+def _polygons(geom: BaseGeometry) -> list[Polygon]:
+    """合法的多边形块（面积不到 1 平方米的不要）。"""
+    if not geom.is_valid:
+        geom = make_valid(geom)
+    out: list[Polygon] = []
+    for g in getattr(geom, "geoms", [geom]):
+        if isinstance(g, Polygon) and g.area >= 1.0:
+            out.append(g)
+        elif hasattr(g, "geoms"):
+            out += _polygons(g)
+    return out
+
+
+def _assemble(outer: list[list[XY]], inner: list[list[XY]]) -> list[Polygon]:
+    """多边形关系的成员线拼成多边形：外圈（可能分成几段）连成环，内圈是洞。"""
+
+    def rings(lines: list[list[XY]]) -> list[Polygon]:
+        segs = [LineString(ln) for ln in lines if len(ln) >= 2]
+        if not segs:
+            return []
+        return list(polygonize(segs))
+
+    holes = unary_union(rings(inner)) if inner else None
+    out: list[Polygon] = []
+    for p in rings(outer):
+        shape: BaseGeometry = p.difference(holes) if holes is not None else p
+        out += _polygons(shape)
+    return out
+
+
+def _ring_tuple(poly: Polygon) -> tuple[tuple[XY, ...], ...]:
+    return tuple(
+        tuple((round(x, 2), round(y, 2)) for x, y in r.coords)
+        for r in [poly.exterior, *poly.interiors]
+    )
+
+
+def _explicit_height(tags: Mapping[str, str], floor_h: float) -> float | None:
+    """写明的顶高：height，或者层数 × 层高；都没写是 None。"""
+    h = parse_length(tags.get("height"))
+    if h is not None and h > 0:
+        return h
+    levels = parse_levels(tags.get("building:levels"))
+    if levels is not None and levels > 0:
+        return levels * floor_h
+    return None
+
+
+def _explicit_base(tags: Mapping[str, str], floor_h: float) -> float:
+    """写明的底高：min_height，或者底下空着的层数 × 层高；都没写是 0。"""
+    h = parse_length(tags.get("min_height"))
+    if h is not None and h >= 0:
+        return h
+    levels = parse_levels(tags.get("building:min_level"))
+    return levels * floor_h if levels is not None else 0.0
+
+
+def _floor_height(tags: Mapping[str, str]) -> float:
+    """这栋楼一层多高：整栋写了高度又写了层数时按两者算（高层办公楼一层常有四五米），否则 3 米。
+    部件只写层数时用它换算成米。"""
+    h = parse_length(tags.get("height"))
+    levels = parse_levels(tags.get("building:levels"))
+    if h is not None and h > 0 and levels is not None and levels >= 1:
+        return h / levels
+    return FLOOR_HEIGHT
+
+
 def convert(
     data: Mapping[str, Any],
     *,
@@ -163,6 +246,39 @@ def convert(
         g = Point(lonlats[0]) if len(lonlats) == 1 else LineString(lonlats)
         return bool(region.intersects(g))
 
+    # 楼和部件先收起来，最后把部件归到楼里：(id, 标签, 多边形)
+    buildings: list[tuple[str, Mapping[str, str], Polygon]] = []
+    parts: list[tuple[str, Mapping[str, str], Polygon]] = []
+    # 多边形关系的外圈本身也标了 building 的线：按关系算，线不再单算一栋
+    in_relation: set[int] = set()
+    for el in elements:
+        tags = cast(dict[str, str], el.get("tags") or {})
+        if el.get("type") != "relation" or tags.get("type") != "multipolygon":
+            continue
+        if "building" not in tags and "building:part" not in tags:
+            continue
+        members = cast(list[dict[str, Any]], el.get("members") or [])
+        lines: dict[str, list[list[XY]]] = {"outer": [], "inner": []}
+        lonlats: list[tuple[float, float]] = []
+        for mb in members:
+            if mb.get("type") != "way" or not mb.get("geometry"):
+                continue
+            pts = [(p["lon"], p["lat"]) for p in cast(list[dict[str, float]], mb["geometry"])]
+            lonlats += pts
+            role = "inner" if mb.get("role") == "inner" else "outer"
+            lines[role].append([m(lon, lat) for lon, lat in pts])
+            if role == "outer" and "building" in tags:
+                in_relation.add(int(mb.get("ref", 0)))
+        if not lonlats or not inside(lonlats):
+            continue
+        polys = _assemble(lines["outer"], lines["inner"])
+        for k, poly in enumerate(polys):
+            if "building" in tags:
+                fid = f"bldg_r{el['id']}" if len(polys) == 1 else f"bldg_r{el['id']}_{k}"
+                buildings.append((fid, tags, poly))
+            else:
+                pid = f"bldgpart_r{el['id']}" if len(polys) == 1 else f"bldgpart_r{el['id']}_{k}"
+                parts.append((pid, tags, poly))
     for el in elements:
         tags = cast(dict[str, str], el.get("tags") or {})
         if el.get("type") == "node":
@@ -182,6 +298,20 @@ def convert(
                 )
             continue
         if el.get("type") != "way":
+            continue
+        if "building:part" in tags and "building" not in tags:
+            pts = [
+                (p["lon"], p["lat"]) for p in cast(list[dict[str, float]], el.get("geometry") or [])
+            ]
+            if len(pts) >= 4 and pts[0] == pts[-1] and inside(pts):
+                parts += [
+                    (f"bldgpart_{el['id']}", tags, p)
+                    for p in _polygons(Polygon([m(lon, lat) for lon, lat in pts]))
+                ]
+            # 同时是别的东西（例如楼顶上的公园）：照样按那个算
+            if _kind(tags) is None:
+                continue
+        if "building" in tags and int(el.get("id", 0)) in in_relation:
             continue
         kind = _kind(tags)
         geom = cast(list[dict[str, float]], el.get("geometry") or [])
@@ -227,21 +357,10 @@ def convert(
             continue
         ring = tuple((round(x, 2), round(y, 2)) for x, y in poly.exterior.coords)
         if kind == "building":
-            h = building_height(tags, defaults)
-            mh = min(building_min_height(tags), h - 0.5)
-            features.append(
-                MapFeature(
-                    id=fid,
-                    kind="building",
-                    name=label,
-                    polygon=(ring,),
-                    height=h,
-                    min_height=max(mh, 0.0),
-                    type=what,
-                )
-            )
+            buildings.append((fid, tags, poly))
         else:
             features.append(MapFeature(id=fid, kind=kind, name=label, polygon=(ring,), type=what))
+    features = _buildings(buildings, parts, defaults) + features
     return MapData(
         id=map_id,
         name=name,
@@ -249,6 +368,92 @@ def convert(
         bounds=bounds,
         features=tuple(features),
     )
+
+
+# 部件和楼重叠不到部件面积的这个比例，就不算这栋楼的部件
+PART_OVERLAP = 0.5
+# 轮廓里没被部件盖住的地方，比轮廓面积的这个比例小（或者窄得不到 1 米）就不管
+REMAINDER_MIN = 0.02
+
+
+def _buildings(
+    buildings: list[tuple[str, Mapping[str, str], Polygon]],
+    parts: list[tuple[str, Mapping[str, str], Polygon]],
+    defaults: Mapping[str, float],
+) -> list[MapFeature]:
+    """楼加上各自的部件。
+
+    - 部件归到和它重叠最多的那栋楼（重叠要超过部件面积的一半）；不在任何楼里的部件自己算一栋楼。
+    - 部件只写层数时，层高按整栋的高度和层数算（见 _floor_height）；没写高度的部件取整栋的高度。
+    - 有部件的楼，实体是部件（OSM 的约定：整栋的轮廓只是外框，高度是最高的部件）。实际数据常常不守约定，
+      两种情况下轮廓本身也算实体：
+      1. 轮廓写明的高度比最高的部件矮：画图的人把裙楼画成了轮廓、只把塔楼画成部件。轮廓整个算一块（裙楼）。
+      2. 部件没把轮廓盖满：没盖住的地方按轮廓的高度算（数据没说那里多高，按整栋的算，和没有部件时一样）。"""
+    tree = STRtree([b for _, _, b in buildings]) if buildings else None
+    owned: dict[int, list[tuple[Mapping[str, str], Polygon]]] = {}
+    alone: list[tuple[str, Mapping[str, str], Polygon]] = []
+    for pid, tags, poly in parts:
+        best: tuple[float, float, int] | None = None
+        for i in [int(i) for i in tree.query(poly)] if tree is not None else []:
+            shared = buildings[i][2].intersection(poly).area
+            key = (shared, -buildings[i][2].area, i)
+            if shared > poly.area * PART_OVERLAP and (best is None or key > best):
+                best = key
+        if best is not None:
+            owned.setdefault(best[2], []).append((tags, poly))
+        else:
+            alone.append((pid, tags, poly))
+    out: list[MapFeature] = []
+    for i, (fid, tags, poly) in enumerate(buildings):
+        floor_h = _floor_height(tags)
+        told = _explicit_height(tags, floor_h)
+        h = building_height(tags, defaults)
+        mh = max(min(building_min_height(tags), h - 0.5), 0.0)
+        pieces: list[BuildingPart] = []
+        for ptags, ppoly in owned.get(i, []):
+            ph = _explicit_height(ptags, floor_h) or h
+            pmh = max(min(_explicit_base(ptags, floor_h), ph - 0.5), 0.0)
+            pieces.append(BuildingPart(polygon=_ring_tuple(ppoly), height=ph, min_height=pmh))
+        if pieces:
+            tallest = max(x.height for x in pieces)
+            if told is not None and told < tallest - 0.5:
+                pieces.insert(0, BuildingPart(polygon=_ring_tuple(poly), height=h, min_height=mh))
+            else:
+                h = max(h, tallest) if told is None else h
+                covered = unary_union([Polygon(x.polygon[0], x.polygon[1:]) for x in pieces])
+                rest = poly.difference(covered).buffer(-0.5).buffer(0.5, join_style="mitre")
+                for piece in _polygons(rest.intersection(poly)):
+                    if piece.area >= poly.area * REMAINDER_MIN:
+                        pieces.append(
+                            BuildingPart(polygon=_ring_tuple(piece), height=h, min_height=mh)
+                        )
+        out.append(
+            MapFeature(
+                id=fid,
+                kind="building",
+                name=tags.get("name", ""),
+                polygon=_ring_tuple(poly),
+                height=h,
+                min_height=mh,
+                parts=tuple(pieces),
+                type=feature_type(tags),
+            )
+        )
+    for pid, tags, poly in alone:
+        h = _explicit_height(tags, FLOOR_HEIGHT) or building_height(tags, defaults)
+        mh = max(min(_explicit_base(tags, FLOOR_HEIGHT), h - 0.5), 0.0)
+        out.append(
+            MapFeature(
+                id=pid,
+                kind="building",
+                name=tags.get("name", ""),
+                polygon=_ring_tuple(poly),
+                height=h,
+                min_height=mh,
+                type=feature_type(tags),
+            )
+        )
+    return out
 
 
 def enrich(m: MapData, data: Mapping[str, Any]) -> MapData:
@@ -301,8 +506,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--overpass-url", action="append", help="Overpass 服务地址，可重复；默认依次试几个公共镜像"
     )
     ap.add_argument("--areas", help="按行政区导入：区名，逗号分隔（例如 港区,渋谷区,新宿区）")
-    ap.add_argument("--within", default="東京都", help="行政区所在的上级区域名")
-    ap.add_argument("--admin-level", type=int, default=7)
+    ap.add_argument(
+        "--within", help="行政区所在的上级区域名（和 --areas 一起用，例如 東京都、Île-de-France）"
+    )
+    ap.add_argument(
+        "--admin-level", type=int, default=7, help="这些行政区在 OSM 里的 admin_level（各国不同）"
+    )
     ap.add_argument("--tile", type=float, default=0.02, help="分块下载的块大小（度）")
     args = ap.parse_args(argv)
     if args.enrich:
@@ -335,6 +544,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     clip = None
     urls = args.overpass_url or OVERPASS_URLS
     if args.areas:
+        if not args.within:
+            ap.error("--areas needs --within")
         clip = fetch_boundaries(
             [a.strip() for a in args.areas.split(",")], args.within, urls, args.admin_level
         )

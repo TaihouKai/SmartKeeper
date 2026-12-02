@@ -220,3 +220,177 @@ def test_invalid_maps_rejected(mutate: object) -> None:
 def test_bad_map_id(tmp_path: Path) -> None:
     with pytest.raises(ValidationFailed):
         FileMapStore(tmp_path).load("../etc")
+
+
+def relation(
+    id: int, tags: dict[str, str], members: list[tuple[str, int, list[tuple[float, float]]]]
+) -> dict[str, object]:
+    return {
+        "type": "relation",
+        "id": id,
+        "tags": {"type": "multipolygon", **tags},
+        "members": [
+            {
+                "type": "way",
+                "ref": ref,
+                "role": role,
+                "geometry": [{"lon": a, "lat": b} for a, b in pts],
+            }
+            for role, ref, pts in members
+        ],
+    }
+
+
+def test_multipolygon_buildings_keep_their_courtyards_and_split_outer_rings() -> None:
+    lon, lat, d = 139.7000, 35.6600, 0.0006
+    # 外圈分成两段（OSM 里常见），中间一个天井
+    outer_a = [(lon, lat), (lon + d, lat), (lon + d, lat + d)]
+    outer_b = [(lon + d, lat + d), (lon, lat + d), (lon, lat)]
+    hole = sq(lon + d / 3, lat + d / 3, d / 3)
+    data = {
+        "elements": [
+            relation(
+                50,
+                {"building": "yes", "name": "Court House", "height": "20"},
+                [("outer", 501, outer_a), ("outer", 502, outer_b), ("inner", 503, hole)],
+            ),
+            # 外圈本身也标了 building 的线：不另算一栋
+            way(502, {"building": "yes"}, [*outer_b, outer_b[0]]),
+        ]
+    }
+    m = convert(data, map_id="t", name="T", bbox=(35.659, 139.699, 35.662, 139.703))
+    bldgs = [f for f in m.features if f.kind == "building"]
+    assert [f.id for f in bldgs] == ["bldg_r50"]
+    f = bldgs[0]
+    assert f.name == "Court House" and f.height == 20
+    assert f.polygon is not None and len(f.polygon) == 2  # 外圈加天井
+    parse_map(dump_map(m))  # 写出去再读回来仍然合法
+
+
+def test_building_parts_go_into_their_building() -> None:
+    lon, lat, d = 139.7000, 35.6600, 0.0004
+    data = {
+        "elements": [
+            way(
+                60, {"building": "commercial", "name": "Complex", "height": "180"}, sq(lon, lat, d)
+            ),
+            # 裙楼占整个底座，塔楼只占东半边、从 30 米起
+            way(61, {"building:part": "yes", "height": "30"}, sq(lon, lat, d)),
+            way(
+                62,
+                {"building:part": "yes", "height": "180", "min_height": "30"},
+                [
+                    (lon + d / 2, lat),
+                    (lon + d, lat),
+                    (lon + d, lat + d),
+                    (lon + d / 2, lat + d),
+                    (lon + d / 2, lat),
+                ],
+            ),
+            # 没写高度的部件取整栋的高度
+            way(63, {"building:part": "yes"}, sq(lon + d / 4, lat + d / 4, d / 8)),
+            # 不在任何楼里的部件自己算一栋
+            way(64, {"building:part": "yes", "building:levels": "2"}, sq(lon + 3 * d, lat, d / 2)),
+        ]
+    }
+    m = convert(data, map_id="t", name="T", bbox=(35.659, 139.699, 35.662, 139.703))
+    by = {f.id: f for f in m.features}
+    assert set(by) == {"bldg_60", "bldgpart_64"}
+    c = by["bldg_60"]
+    assert sorted((p.min_height, p.height) for p in c.parts) == [(0, 30), (0, 180), (30, 180)]
+    assert (c.min_height, c.height) == (0, 180)
+    assert by["bldgpart_64"].height == 6 and not by["bldgpart_64"].parts
+    again = parse_map(dump_map(m))
+    assert again.features == m.features
+    disp = display_geojson(again)
+    pieces = [x for x in disp["features"] if x["properties"]["id"] == "bldg_60"]
+    assert len(pieces) == 3 and {x["properties"]["top"] for x in pieces} == {180}
+
+
+def test_parts_given_in_levels_use_the_building_s_own_floor_height() -> None:
+    lon, lat, d = 139.7000, 35.6600, 0.0004
+    data = {
+        "elements": [
+            # 整栋 220 米 44 层：一层 5 米
+            way(
+                70,
+                {"building": "office", "height": "220", "building:levels": "44"},
+                sq(lon, lat, d),
+            ),
+            way(71, {"building:part": "yes", "building:levels": "40"}, sq(lon, lat, d)),
+            way(
+                72,
+                {"building:part": "yes", "building:levels": "44", "building:min_level": "40"},
+                sq(lon + d / 4, lat + d / 4, d / 2),
+            ),
+        ]
+    }
+    m = convert(data, map_id="t", name="T", bbox=(35.659, 139.699, 35.662, 139.703))
+    f = m.feature("bldg_70")
+    assert f is not None
+    assert sorted((p.min_height, p.height) for p in f.parts) == [(0, 200), (200, 220)]
+
+
+def test_an_outline_lower_than_its_tower_is_the_podium() -> None:
+    # 轮廓画的是 5 层的裙楼，塔楼画成从第 5 层起的部件：裙楼不能丢（不然塔楼悬空）
+    lon, lat, d = 139.7000, 35.6600, 0.0004
+    data = {
+        "elements": [
+            way(80, {"building": "retail", "building:levels": "5"}, sq(lon, lat, d)),
+            way(
+                81,
+                {"building:part": "yes", "building:levels": "24", "building:min_level": "5"},
+                sq(lon, lat, d / 2),
+            ),
+        ]
+    }
+    m = convert(data, map_id="t", name="T", bbox=(35.659, 139.699, 35.662, 139.703))
+    f = m.feature("bldg_80")
+    assert f is not None
+    assert sorted((p.min_height, p.height) for p in f.parts) == [(0, 15), (15, 72)]
+
+
+def test_the_part_of_an_outline_no_part_covers_keeps_the_outline_s_height() -> None:
+    # 只把塔楼画成部件、只占西半边：东半边按整栋的高度算，不会变成空地
+    lon, lat, d = 139.7000, 35.6600, 0.0004
+    data = {
+        "elements": [
+            way(90, {"building": "yes", "height": "100"}, sq(lon, lat, d)),
+            way(
+                91,
+                {"building:part": "yes", "height": "100"},
+                [
+                    (lon, lat),
+                    (lon + d / 2, lat),
+                    (lon + d / 2, lat + d),
+                    (lon, lat + d),
+                    (lon, lat),
+                ],
+            ),
+        ]
+    }
+    m = convert(data, map_id="t", name="T", bbox=(35.659, 139.699, 35.662, 139.703))
+    f = m.feature("bldg_90")
+    assert f is not None and len(f.parts) == 2
+    from shapely.geometry import Polygon
+
+    total = sum(Polygon(p.polygon[0], p.polygon[1:]).area for p in f.parts)
+    assert f.polygon is not None
+    assert abs(total - Polygon(f.polygon[0]).area) < 0.02 * total
+
+
+def test_a_roof_park_stays_a_park_too() -> None:
+    lon, lat, d = 139.7000, 35.6600, 0.0004
+    data = {
+        "elements": [
+            way(95, {"building": "commercial", "building:levels": "3"}, sq(lon, lat, d)),
+            way(
+                96,
+                {"building:part": "roof", "leisure": "park", "name": "Roof Park"},
+                sq(lon, lat, d),
+            ),
+        ]
+    }
+    m = convert(data, map_id="t", name="T", bbox=(35.659, 139.699, 35.662, 139.703))
+    by = {f.id: f for f in m.features}
+    assert by["park_96"].kind == "park" and len(by["bldg_95"].parts) == 1

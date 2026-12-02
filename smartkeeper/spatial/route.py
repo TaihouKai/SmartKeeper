@@ -3,7 +3,7 @@
 - 路网取自地图里的道路（kind=road 的折线）。折线的顶点按 0.5 米对齐合并，相邻顶点之间连边；
   路口在原始数据里是共用的顶点，对齐以后自然连上。
 - 被地图边缘切断、或者只差几米没连上的断头路：断头（只连着一条边的顶点）接到 BRIDGE 米以内最近的别的路上。
-- 起点、终点各自接到最近的一段路上（接在垂足处），中间沿路网走。两点之间直线不穿过建筑时直接走直线。
+- 起点、终点各自接到最近的一段路上（接在垂足处；从起点直线走到垂足要不穿楼，穿楼就换下一段近的路），中间沿路网走。两点之间直线不穿过建筑时直接走直线。
 - 不考虑单行道、红绿灯和人行道宽度：只是“沿着路走”，让路线和耗时像样。
 """
 
@@ -25,6 +25,7 @@ from smartkeeper.spatial.geometry import index
 
 SNAP = 0.5  # 顶点对齐的格子（米）
 BRIDGE = 8.0  # 断头路最多跨多远接到别的路上（米）
+ATTACH_SEARCH = 50.0  # 起点、终点找路接上时先看多远以内（米），找不到不穿楼的就加倍
 
 XY = tuple[float, float]
 
@@ -144,15 +145,37 @@ def clear_path(m: MapData, a: XY, b: XY) -> bool:
     return True
 
 
-def _attach(g: _Graph, p: XY) -> tuple[int, XY] | None:
-    """离 p 最近的一段路和垂足。"""
+def _attach(m: MapData, g: _Graph, p: XY) -> tuple[int, XY] | None:
+    """p 接到哪段路上、接在哪（垂足）：从 p 直线走到垂足不穿楼的路里最近的一段。
+    由近到远找（搜索半径逐次加倍到整张图）；哪段都得穿楼（例如被楼围死的天井）时取最近的一段。"""
     if g.tree is None:
         return None
-    i = g.tree.nearest(P2(p))
-    if i is None:
+    nearest = g.tree.nearest(P2(p))
+    if nearest is None:
         return None
-    a, b = g.segs[int(i)]
-    return int(i), _foot(p, g.nodes[a], g.nodes[b])
+    x0, y0, x1, y1 = m.bounds
+    span = math.hypot(x1 - x0, y1 - y0) + _d(p, ((x0 + x1) / 2, (y0 + y1) / 2))
+    tried: set[int] = set()
+    r = ATTACH_SEARCH
+    while True:
+        found: list[tuple[float, int, XY]] = []
+        for i in g.tree.query(P2(p).buffer(r)):
+            i = int(i)
+            if i in tried:
+                continue
+            a, b = g.segs[i]
+            q = _foot(p, g.nodes[a], g.nodes[b])
+            if _d(p, q) <= r:
+                found.append((_d(p, q), i, q))
+        for _, i, q in sorted(found):
+            tried.add(i)
+            if clear_path(m, p, q):
+                return i, q
+        if r >= span:
+            break
+        r *= 2
+    a, b = g.segs[int(nearest)]
+    return int(nearest), _foot(p, g.nodes[a], g.nodes[b])
 
 
 def route(m: MapData, a: Point, b: Point) -> list[XY]:
@@ -161,7 +184,7 @@ def route(m: MapData, a: Point, b: Point) -> list[XY]:
     if clear_path(m, pa, pb):
         return []
     g = graph(m)
-    sa, sb = _attach(g, pa), _attach(g, pb)
+    sa, sb = _attach(m, g, pa), _attach(m, g, pb)
     if sa is None or sb is None:
         return []
     (ia, fa), (ib, fb) = sa, sb

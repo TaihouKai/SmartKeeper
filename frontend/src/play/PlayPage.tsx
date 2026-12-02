@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { IntelFacts } from "./intel";
 import { statusLow, statusText } from "./status";
 import { whereCode } from "./where";
-import { MapView, featureCenter, heightCode, toMeters, type AimPoint, type AreaView, type DisplayMap, type GhostView, type MarkerView, type Pick, type PlaceView, type RouteView, type SightArea, type SphereView } from "../map";
+import { MapView, featureCenter, heightCode, roofAt, toMeters, type AimPoint, type AreaView, type DisplayMap, type GhostView, type MarkerView, type Pick, type PlaceView, type RouteView, type SightArea, type SphereView } from "../map";
 import { MapPanel, isShown, type Channel, type Shown } from "./MapPanel";
 import type { PlaceTarget } from "./PlaceText";
 import { ErrorBox, LangSwitch, formatDuration, formatGameTime } from "../ui/components";
@@ -21,7 +21,8 @@ type Picked = {
   lat: number;
   x: number;
   y: number;
-  feature: { id: string; name: string; kind: string; height: number } | null;
+  // height：楼顶的高度（点到的那一块；楼由几个部件组成时各块不同）；top：整栋最高的顶（层数按它算）
+  feature: { id: string; name: string; kind: string; height: number; top: number } | null;
   list: Schemas["TravelOut"][];
   title?: string; // 起了名字的地点：卡片上写这个名字
   z?: number; // 这个地点的高度（例如楼里的某一层）
@@ -35,11 +36,12 @@ function PickCard({ picked, onStop, onMention, onClose }: { picked: Picked; onSt
   const { t } = useI18n();
   const f = picked.feature;
   const height = f && f.kind === "building" ? Math.max(0, f.height) : 0;
-  const floors = Math.max(1, Math.floor(height / FLOOR_M));
+  const top = f && f.kind === "building" ? Math.max(height, f.top) : 0;
+  const floors = Math.max(1, Math.floor(top / FLOOR_M));
   const z0 = picked.z ?? 0;
   const [where, setWhere] = useState<"ground" | "floor" | "roof">(height > 0 && z0 > 0 ? (Math.abs(z0 - height) < 0.5 ? "roof" : "floor") : "ground");
   const [floor, setFloor] = useState(Math.floor(z0 / FLOOR_M) + 1);
-  const z = where === "roof" ? height : where === "floor" ? Math.min(height, (Math.min(Math.max(floor, 1), floors) - 1) * FLOOR_M) : 0;
+  const z = where === "roof" ? height : where === "floor" ? Math.min(top, (Math.min(Math.max(floor, 1), floors) - 1) * FLOOR_M) : 0;
   const place = picked.title || f?.name || (f ? t(`map.kind.${f.kind}`) : t("kp.a_point"));
   const h = heightCode(z, height ? { height } : null);
   const heightText = t(h.key, Object.fromEntries(Object.entries(h.params).map(([k, v]) => [k, String(v)])));
@@ -49,7 +51,7 @@ function PickCard({ picked, onStop, onMention, onClose }: { picked: Picked; onSt
       <div className="pl-pick-head">
         <strong>{place}</strong>
         {f && place !== t(`map.kind.${f.kind}`) && <span className="sk-hint">{picked.title && f.name && f.name !== picked.title ? `${f.name} · ` : ""}{t(`map.kind.${f.kind}`)}</span>}
-        {height > 0 && <span className="sk-hint">{t("map.building_size", { m: String(Math.round(height)), n: String(floors) })}</span>}
+        {height > 0 && <span className="sk-hint">{t("map.building_size", { m: String(Math.round(top)), n: String(floors) })}</span>}
       </div>
       {height > 0 && (
         <div className="pl-pick-height">
@@ -743,8 +745,8 @@ export function PlayPage() {
   // 别人在哪一层、离地多高（站在楼外地面上的不写）：找过去用
   const whereOf = useCallback(
     (p: Schemas["PresenceOut"]): string | null => {
-      const b = p.inside ? map.data?.features.find((x) => x.properties.id === p.inside) : undefined;
-      const c = whereCode(p.pos.z, p.inside, b && b.properties.kind === "building" ? b.properties.height : null);
+      const roof = p.inside && map.data ? roofAt(map.data.features, p.inside, p.pos.lon, p.pos.lat) : null;
+      const c = whereCode(p.pos.z, p.inside, roof);
       return c ? t(c.key, c.params) : null;
     },
     [map.data, t],
@@ -794,7 +796,7 @@ export function PlayPage() {
         await openPlace({ kind: "place", id: p.id, name: "" });
         return;
       }
-      const feature = p.kind === "feature" ? { id: p.id, name: p.name, kind: p.featureKind, height: p.height } : null;
+      const feature = p.kind === "feature" ? { id: p.id, name: p.name, kind: p.featureKind, height: p.height, top: p.top } : null;
       // 点到的地物是一个我知道名字的地点（例如教会所在的楼）：卡片上写这个名字
       // 一栋楼有几个名字时（例如“教会”和一片范围“教会中立区”）用不带范围的、最短的那个
       const named = feature
@@ -811,7 +813,8 @@ export function PlayPage() {
   };
   const featureInfo = (id: string): Picked["feature"] => {
     const f = map.data?.features.find((x) => x.properties.id === id);
-    return f ? { id, name: f.properties.name, kind: f.properties.kind, height: f.properties.height } : null;
+    // 没有点到具体哪一块：楼顶是整栋最高的顶
+    return f ? { id, name: f.properties.name, kind: f.properties.kind, height: f.properties.top ?? f.properties.height, top: f.properties.top ?? f.properties.height } : null;
   };
   // 消息里点了地名、地图上点了地名的小旗子：移过去，开卡片
   const openPlace = async (target: PlaceTarget) => {

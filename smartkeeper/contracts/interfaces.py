@@ -492,6 +492,24 @@ class Spatial(Protocol):
         """p 在哪栋楼里（站在楼顶不算）；不在楼里是 None。"""
         ...
 
+    def surface_below(
+        self, m: MapData, changes: Sequence[MapChange], x: float, y: float
+    ) -> tuple[float, str | None]:
+        """(x, y) 正下方落脚的地方：最高的那块楼顶的高度和那栋楼（楼由几个部件组成时按部件）；没有楼是 (0, None)。"""
+        ...
+
+    def building_spot(
+        self,
+        m: MapData,
+        changes: Sequence[MapChange],
+        feature_id: str,
+        z: float | None,
+        roof: bool = False,
+    ) -> Point:
+        """楼里高度 z（不给是地面）的一个代表点；roof 是最高那块楼顶上的一点。
+        z 正好是某个部件的顶时站在那块楼顶上。没有合适的点抛 ValidationFailed。"""
+        ...
+
     def flight_blockers(
         self, m: MapData, changes: Sequence[MapChange], pts: Sequence[Point]
     ) -> list[str]:

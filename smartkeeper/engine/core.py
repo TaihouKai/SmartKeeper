@@ -5354,25 +5354,8 @@ class Engine:
         return ops, problems
 
     def _ground_below(self, space: Space, x: float, y: float) -> Location:
-        m = space.map
-        cut: dict[str, float | None] = {}
-        for c in space.changes:
-            if c.status == "destroyed":
-                # 被毁了几次取最低的；整栋没了（above_z 是 None）就一直没了
-                prev = cut.get(c.feature, math.inf)
-                cut[c.feature] = None if c.above_z is None or prev is None else min(prev, c.above_z)
-        best: tuple[float, str] | None = None
-        here = Point(x=x, y=y, z=0)
-        for fid in self._spatial.locate(m, point=here):
-            f = m.feature(fid)
-            if f is None or f.kind != "building" or not self._spatial.inside_feature(m, fid, here):
-                continue
-            top = cut.get(fid, f.height)
-            if top is not None and (best is None or top > best[0]):
-                best = (top, fid)
-        if best is None:
-            return Location(pos=here)
-        return Location(pos=Point(x=x, y=y, z=best[0]), inside=best[1])
+        z, fid = self._spatial.surface_below(space.map, space.changes, x, y)
+        return Location(pos=Point(x=x, y=y, z=z), inside=fid)
 
     def _check_move_distance(
         self, space: Space, eid: str, to: Point, ability: str | None, seconds: int, path: str
@@ -7491,7 +7474,12 @@ class Engine:
                 f = m.feature(fid)
                 if f is None or not f.name:
                     continue
-                loc = self.feature_location(game_id, fid) if f.kind != "road" else None
+                loc: Location | None = None
+                if f.kind != "road":
+                    try:
+                        loc = self._feature_location(space, fid)
+                    except ValidationFailed:  # 整栋被毁了的楼
+                        loc = None
                 d = self._spatial.distance(b.pos, loc.pos) if loc else radius
                 key = (f.name, f.kind)
                 if key not in best or d < best[key][0]:
@@ -7612,11 +7600,10 @@ class Engine:
         f = m.feature(fid)
         assert f is not None
         z: float | None = None
-        if place.roof and f.kind == "building":
-            z = f.height
-        elif place.floor is not None:
+        roof = place.roof and f.kind == "building"
+        if place.floor is not None and not roof:
             z = (place.floor - 1) * 3.0 if place.floor >= 1 else place.floor * 3.0
-        return self.feature_location(game_id, fid, z), fid
+        return self.feature_location(game_id, fid, z, roof=roof), fid
 
     @staticmethod
     def _feature_named(m: MapData, name: str) -> str | None:
@@ -7728,29 +7715,29 @@ class Engine:
         named = places.of(state if state is not None else self._state(game_id))
         return places.link(text, named, lambda n: self._feature_named(m, n))
 
-    def feature_location(self, game_id: str, feature_id: str, z: float | None = None) -> Location:
-        """地物里的一个代表点：建筑取轮廓内的一点，z 默认地面（楼顶写建筑高度）。"""
-        m = self._map(game_id)
+    def feature_location(
+        self, game_id: str, feature_id: str, z: float | None = None, roof: bool = False
+    ) -> Location:
+        """地物里的一个代表点，z 默认地面。建筑：楼里高度 z 的一点（z 正好是某块楼顶的高度时站在那块楼顶上），
+        roof 是最高那块楼顶上的一点（被毁的按剩下的高度）。"""
+        return self._feature_location(self._space(game_id), feature_id, z, roof)
+
+    def _feature_location(
+        self, space: Space, feature_id: str, z: float | None = None, roof: bool = False
+    ) -> Location:
+        m = space.map
         f = m.feature(feature_id)
         if f is None:
             raise NotFound("map.unknown_feature", id=feature_id)
         if f.point is not None:
             return Location(pos=Point(x=f.point[0], y=f.point[1], z=z or 0.0))
+        if f.kind == "building":
+            pt = self._spatial.building_spot(m, space.changes, feature_id, z, roof)
+            return Location(pos=pt, inside=feature_id)
         ring = f.polygon[0] if f.polygon else f.line
         assert ring
-        cands = [
-            ((ring[0][0] + ring[i][0]) / 2, (ring[0][1] + ring[i][1]) / 2)
-            for i in range(1, len(ring))
-        ]
-        cands.insert(0, (sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring)))
-        for x, y in cands:
-            pt = Point(x=x, y=y, z=z or 0.0)
-            if f.kind != "building" or self._spatial.inside_feature(m, feature_id, pt):
-                inside = feature_id if f.kind == "building" else None
-                if inside and z is not None and not (f.min_height - 1e-6 <= z <= f.height + 1e-6):
-                    raise ValidationFailed("space.height_outside_building", id=feature_id)
-                return Location(pos=pt, inside=inside)
-        raise ValidationFailed("space.no_point_inside", id=feature_id)
+        x, y = sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring)
+        return Location(pos=Point(x=x, y=y, z=z or 0.0))
 
     # ================= 内部 =================
 

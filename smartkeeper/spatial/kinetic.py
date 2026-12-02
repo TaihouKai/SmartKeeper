@@ -130,7 +130,7 @@ def _events(
     bx, by, bz = b0.x, b0.y, b0.z
     dx, dy = bx - ax, by - ay
     wx, wy = vb[0] - va[0], vb[1] - va[1]
-    for f in index(m).candidates(region):
+    for f in index(m).solids_near(region):
         prism = prism_of(f, eff)
         if prism is None or not isinstance(f.geom, Polygon) or not f.geom.intersects(region):
             continue

@@ -45,7 +45,7 @@ def _over(
     seg = LineString([(a.x, a.y), (b.x, b.y)])
     eff = effective(changes)
     pts: list[tuple[float, float]] = [(0.0, a.z), (flat, b.z)]
-    for f in index(m).candidates(seg.buffer(WALL_CLEAR)):
+    for f in index(m).solids_near(seg.buffer(WALL_CLEAR)):
         prism = prism_of(f, eff)
         if prism is None:
             continue

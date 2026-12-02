@@ -96,6 +96,21 @@ class ShapelySpatial:
     def building_at(self, m: MapData, changes: Sequence[MapChange], p: Point) -> str | None:
         return g.building_at(m, changes, p)
 
+    def surface_below(
+        self, m: MapData, changes: Sequence[MapChange], x: float, y: float
+    ) -> tuple[float, str | None]:
+        return g.surface_below(m, changes, x, y)
+
+    def building_spot(
+        self,
+        m: MapData,
+        changes: Sequence[MapChange],
+        feature_id: str,
+        z: float | None,
+        roof: bool = False,
+    ) -> Point:
+        return g.building_spot(m, changes, feature_id, z, roof)
+
     def flight_blockers(
         self, m: MapData, changes: Sequence[MapChange], pts: Sequence[Point]
     ) -> list[str]:

@@ -2,7 +2,7 @@
 
 {
   "type": "FeatureCollection",
-  "smartkeeper": {"format": "smartkeeper.map", "format_version": 1, "id": ..., "name": ...,
+  "smartkeeper": {"format": "smartkeeper.map", "format_version": 2, "id": ..., "name": ...,
                   "origin": {"lon": ..., "lat": ...}, "bounds": [minx, miny, maxx, maxy],
                   "attribution": "© OpenStreetMap contributors"},
   "features": [
@@ -12,6 +12,10 @@
      "geometry": {"type": "Polygon", "coordinates": [[[x, y], ...], ...]}}
   ]
 }
+
+由几个部件组成的楼（裙楼加塔楼、架空的连廊……）在 properties 里另有
+"parts": [{"polygon": [[[x, y], ...], ...], "height": 180, "min_height": 0}, ...]：楼的实体是这些部件，
+geometry 是整栋的轮廓；这时 height、min_height 按部件算（写了也以部件为准）。版本 1 的文件没有 parts，照样能读。
 
 type（可省略）是这个地方是什么，自由文本：导入的真实地图取自 OSM 标签，自己画的地图（例如跑团副本）
 由作者写（“德鲁伊圣所”“盗贼公会的后门”）。KP 看地图挑地方时会看到它。
@@ -25,6 +29,7 @@ from typing import Any, cast
 from shapely.geometry import LineString, Polygon
 
 from smartkeeper.contracts import (
+    BuildingPart,
     MapData,
     MapFeature,
     MapOrigin,
@@ -34,7 +39,8 @@ from smartkeeper.contracts import (
 from smartkeeper.mapdata.projection import to_lonlat
 
 FORMAT = "smartkeeper.map"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
+READABLE_VERSIONS = (1, 2)
 KINDS = ("building", "road", "park", "water", "landmark")
 
 
@@ -57,7 +63,7 @@ def parse_map(text: str) -> MapData:
     if not isinstance(meta, dict):
         raise ValidationFailed("map.missing_meta")
     meta = cast(dict[str, Any], meta)
-    if meta.get("format") != FORMAT or meta.get("format_version") != FORMAT_VERSION:
+    if meta.get("format") != FORMAT or meta.get("format_version") not in READABLE_VERSIONS:
         raise ValidationFailed("map.bad_format")
     problems: list[Problem] = []
     features: list[MapFeature] = []
@@ -107,6 +113,14 @@ def _feature(raw: dict[str, Any]) -> MapFeature:
         point = (float(coords[0]), float(coords[1]))
     else:
         raise ValueError(gtype)
+    parts = tuple(
+        BuildingPart(
+            polygon=tuple(_ring(r) for r in cast(list[Any], q["polygon"])),
+            height=float(q["height"]),
+            min_height=float(q.get("min_height", 0.0)),
+        )
+        for q in cast(list[dict[str, Any]], props.get("parts") or [])
+    )
     return MapFeature(
         id=str(raw["id"]),
         kind=kind,
@@ -116,6 +130,7 @@ def _feature(raw: dict[str, Any]) -> MapFeature:
         point=point,
         height=float(props.get("height", 0.0)),
         min_height=float(props.get("min_height", 0.0)),
+        parts=parts,
         type=str(props.get("type", "")),
     )
 
@@ -129,14 +144,29 @@ def _check_feature(f: MapFeature, path: str) -> list[Problem]:
             problems.append(Problem(code="map.building_needs_polygon", path=path))
         if not f.height > f.min_height >= -1000:
             problems.append(Problem(code="map.bad_height", path=path, params={"id": f.id}))
-    if f.polygon is not None:
-        if len(f.polygon[0]) < 4:
-            problems.append(Problem(code="map.bad_polygon", path=path, params={"id": f.id}))
-        elif not Polygon(f.polygon[0], f.polygon[1:]).is_valid:
-            problems.append(Problem(code="map.invalid_polygon", path=path, params={"id": f.id}))
+    if f.parts and f.kind != "building":
+        problems.append(Problem(code="map.parts_need_building", path=path, params={"id": f.id}))
+    for rings in [f.polygon] if f.polygon is not None else []:
+        problems += _check_polygon(rings, f.id, path)
+    for k, part in enumerate(f.parts):
+        problems += _check_polygon(part.polygon, f.id, f"{path}.parts[{k}]")
+        if not part.height > part.min_height >= -1000:
+            problems.append(
+                Problem(code="map.bad_height", path=f"{path}.parts[{k}]", params={"id": f.id})
+            )
     if f.line is not None and (len(f.line) < 2 or LineString(f.line).length == 0):
         problems.append(Problem(code="map.bad_line", path=path, params={"id": f.id}))
     return problems
+
+
+def _check_polygon(
+    rings: tuple[tuple[tuple[float, float], ...], ...], fid: str, path: str
+) -> list[Problem]:
+    if len(rings[0]) < 4:
+        return [Problem(code="map.bad_polygon", path=path, params={"id": fid})]
+    if not Polygon(rings[0], rings[1:]).is_valid:
+        return [Problem(code="map.invalid_polygon", path=path, params={"id": fid})]
+    return []
 
 
 def dump_map(m: MapData) -> str:
@@ -156,6 +186,15 @@ def dump_map(m: MapData) -> str:
         if f.kind == "building":
             props["height"] = round(f.height, 2)
             props["min_height"] = round(f.min_height, 2)
+        if f.parts:
+            props["parts"] = [
+                {
+                    "polygon": [[list(p) for p in r] for r in part.polygon],
+                    "height": round(part.height, 2),
+                    "min_height": round(part.min_height, 2),
+                }
+                for part in f.parts
+            ]
         if f.type:
             props["type"] = f.type
         feats.append({"type": "Feature", "id": f.id, "properties": props, "geometry": geom})
@@ -176,7 +215,9 @@ def dump_map(m: MapData) -> str:
 
 
 def display_geojson(m: MapData) -> dict[str, Any]:
-    """给地图组件用的经纬度 GeoJSON（MapLibre 只认经纬度）。"""
+    """给地图组件用的经纬度 GeoJSON（MapLibre 只认经纬度）。由几个部件组成的楼画成几块（每个部件一块，
+    properties 里的 id 都是这栋楼的 id，height、min_height 是这个部件的，top 是整栋的顶高）；
+    其余的楼 top 就是 height。"""
     lon0, lat0 = m.origin.lon, m.origin.lat
 
     def ll(p: tuple[float, float]) -> list[float]:
@@ -185,6 +226,27 @@ def display_geojson(m: MapData) -> dict[str, Any]:
 
     feats: list[dict[str, Any]] = []
     for f in m.features:
+        if f.parts:
+            for k, part in enumerate(f.parts):
+                feats.append(
+                    {
+                        "type": "Feature",
+                        "id": f"{f.id}#{k}",
+                        "properties": {
+                            "id": f.id,
+                            "kind": f.kind,
+                            "name": f.name,
+                            "height": part.height,
+                            "min_height": part.min_height,
+                            "top": f.height,
+                        },
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [[ll(p) for p in r] for r in part.polygon],
+                        },
+                    }
+                )
+            continue
         if f.polygon is not None:
             geom: dict[str, Any] = {
                 "type": "Polygon",
@@ -205,6 +267,7 @@ def display_geojson(m: MapData) -> dict[str, Any]:
                     "name": f.name,
                     "height": f.height,
                     "min_height": f.min_height,
+                    "top": f.height,
                 },
                 "geometry": geom,
             }

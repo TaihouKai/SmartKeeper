@@ -1,4 +1,6 @@
-"""空间查询的实现。建筑一律当作柱体：先在平面上求交，再比较高度区间。不需要完整的 3D 引擎。"""
+"""空间查询的实现。建筑由一个或几个部件组成，每个部件是一个柱体（平面轮廓 × 底高到顶高）：
+先在平面上求交，再比较高度区间。不需要完整的 3D 引擎。挡视线、撞飞行、站在楼顶上都按部件算；
+“这是哪栋楼”（名字、在不在楼里、地图上列出来）按整栋。"""
 
 from __future__ import annotations
 
@@ -52,8 +54,12 @@ class _Feat:
 
 
 class _Index:
+    """地物（按整栋）和建筑的实体部件（solids：id 是所属的楼，几何和高度是这个部件的）各一棵树。
+    没有部件的楼，它的实体就是它自己。"""
+
     def __init__(self, m: MapData) -> None:
         feats: list[_Feat] = []
+        solids: list[_Feat] = []
         for f in m.features:
             if f.polygon is not None:
                 g: BaseGeometry = Polygon(f.polygon[0], f.polygon[1:])
@@ -62,14 +68,39 @@ class _Index:
             else:
                 assert f.point is not None
                 g = P2(f.point)
-            feats.append(_Feat(f.id, f.kind, f.name, g, f.min_height, f.height))
+            feat = _Feat(f.id, f.kind, f.name, g, f.min_height, f.height)
+            feats.append(feat)
+            if f.kind == "building" and f.parts:
+                solids += [
+                    _Feat(
+                        f.id,
+                        f.kind,
+                        f.name,
+                        Polygon(p.polygon[0], p.polygon[1:]),
+                        p.min_height,
+                        p.height,
+                    )
+                    for p in f.parts
+                ]
+            elif f.kind == "building":
+                solids.append(feat)
         self.feats = feats
         self.by_id = {f.id: f for f in feats}
         self.tree = STRtree([f.geom for f in feats])
+        self.solids = solids
+        self.solid_tree = STRtree([sd.geom for sd in solids])
+        self.solids_of: dict[str, list[_Feat]] = {}
+        for sd in solids:
+            self.solids_of.setdefault(sd.id, []).append(sd)
 
     def candidates(self, g: BaseGeometry) -> Iterable[_Feat]:
         for i in self.tree.query(g):
             yield self.feats[int(i)]
+
+    def solids_near(self, g: BaseGeometry) -> Iterable[_Feat]:
+        """平面上和 g 的外接框挨着的建筑部件。"""
+        for i in self.solid_tree.query(g):
+            yield self.solids[int(i)]
 
 
 _CACHE: dict[tuple[str, int, tuple[float, float, float, float]], _Index] = {}
@@ -105,7 +136,8 @@ def effective(changes: Sequence[MapChange]) -> dict[str, float | None]:
 
 
 def prism_of(f: _Feat, eff: dict[str, float | None]) -> tuple[float, float] | None:
-    """建筑的有效高度区间 [底高, 顶高]；不是建筑或已全毁时返回 None。"""
+    """建筑（或建筑的一个部件）的有效高度区间 [底高, 顶高]；不是建筑或已全毁时返回 None。
+    楼被毁掉某个高度以上（MapChange.above_z）时，每个部件都截到这个高度。"""
     if f.kind != "building":
         return None
     top = f.h
@@ -117,6 +149,22 @@ def prism_of(f: _Feat, eff: dict[str, float | None]) -> tuple[float, float] | No
     if top <= f.min_h + EPS:
         return None
     return f.min_h, top
+
+
+def _merge(hits: Sequence[BuildingHit]) -> list[BuildingHit]:
+    """同一栋楼几个部件的命中合成一条（高度取并起来的范围），按楼排好。"""
+    by: dict[str, tuple[float, float]] = {}
+    for h in hits:
+        lo, hi = by.get(h.feature, (h.z_from, h.z_to))
+        by[h.feature] = (min(lo, h.z_from), max(hi, h.z_to))
+    return [BuildingHit(feature=k, z_from=v[0], z_to=v[1]) for k, v in sorted(by.items())]
+
+
+def _hits(ents: Sequence[str], hits: Sequence[BuildingHit]) -> QueryResult:
+    merged = _merge(hits)
+    return QueryResult(
+        entities=tuple(ents), features=tuple(h.feature for h in merged), buildings=tuple(merged)
+    )
 
 
 def dist3(a: Point, b: Point) -> float:
@@ -157,27 +205,25 @@ def within(
     eff = effective(changes)
     ents = sorted(b.id for b in bodies if dist3(b.pos, center) <= radius + EPS)
     c2 = P2(center.x, center.y)
-    feats: list[str] = []
+    feats: set[str] = set()
     hits: list[BuildingHit] = []
-    for f in idx.candidates(c2.buffer(radius)):
-        d_xy = f.geom.distance(c2)
+    region = c2.buffer(radius)
+    for f in idx.candidates(region):
+        if f.kind != "building" and math.hypot(f.geom.distance(c2), center.z) <= radius + EPS:
+            feats.add(f.id)
+    for f in idx.solids_near(region):
         prism = prism_of(f, eff)
-        if f.kind == "building":
-            if prism is None:
-                continue
-            d = math.hypot(d_xy, _interval_dist(center.z, *prism))
-            if d <= radius + EPS:
-                feats.append(f.id)
-                span = math.sqrt(max(radius * radius - d_xy * d_xy, 0.0))
-                iv = _clip(prism[0], prism[1], center.z - span, center.z + span)
-                if iv is not None:
-                    hits.append(BuildingHit(feature=f.id, z_from=iv[0], z_to=iv[1]))
-        elif math.hypot(d_xy, center.z) <= radius + EPS:
-            feats.append(f.id)
+        if prism is None:
+            continue
+        d_xy = f.geom.distance(c2)
+        if math.hypot(d_xy, _interval_dist(center.z, *prism)) <= radius + EPS:
+            feats.add(f.id)
+            span = math.sqrt(max(radius * radius - d_xy * d_xy, 0.0))
+            iv = _clip(prism[0], prism[1], center.z - span, center.z + span)
+            if iv is not None:
+                hits.append(BuildingHit(feature=f.id, z_from=iv[0], z_to=iv[1]))
     return QueryResult(
-        entities=tuple(ents),
-        features=tuple(sorted(feats)),
-        buildings=tuple(sorted(hits, key=lambda h: h.feature)),
+        entities=tuple(ents), features=tuple(sorted(feats)), buildings=tuple(_merge(hits))
     )
 
 
@@ -230,7 +276,7 @@ def _sweep_capsule(
     # 地面上的投影：两头是平的（不往 a 之前、b 之后多出半圆）
     footprint = seg2.buffer(r, cap_style="flat") if seg2 is not None else P2(a.x, a.y).buffer(r)
     hits: list[BuildingHit] = []
-    for f in idx.candidates(footprint):
+    for f in idx.solids_near(footprint):
         prism = prism_of(f, eff)
         if prism is None or not f.geom.intersects(footprint):
             continue
@@ -250,9 +296,7 @@ def _sweep_capsule(
         iv = _clip(prism[0], prism[1], zlo, zhi)
         if iv is not None and iv[1] > iv[0] + EPS:
             hits.append(BuildingHit(feature=f.id, z_from=iv[0], z_to=iv[1]))
-    return QueryResult(
-        entities=tuple(ents), features=tuple(h.feature for h in hits), buildings=tuple(hits)
-    )
+    return _hits(ents, hits)
 
 
 def _box_polygon(s: SweepShape) -> tuple[Polygon, float, float]:
@@ -284,16 +328,14 @@ def _sweep_box(
         if zlo - EPS <= x.pos.z <= zhi + EPS and poly.buffer(EPS).covers(P2(x.pos.x, x.pos.y))
     )
     hits: list[BuildingHit] = []
-    for f in index(m).candidates(poly):
+    for f in index(m).solids_near(poly):
         prism = prism_of(f, eff)
         if prism is None or not f.geom.intersects(poly):
             continue
         iv = _clip(prism[0], prism[1], zlo, zhi)
         if iv is not None and iv[1] > iv[0] + EPS:
             hits.append(BuildingHit(feature=f.id, z_from=iv[0], z_to=iv[1]))
-    return QueryResult(
-        entities=tuple(ents), features=tuple(h.feature for h in hits), buildings=tuple(hits)
-    )
+    return _hits(ents, hits)
 
 
 def _sweep_cone(
@@ -341,7 +383,7 @@ def _sweep_cone(
     hull = MultiPoint([(p[0], p[1]) for p in pts3]).convex_hull
     zlo, zhi = min(p[2] for p in pts3), max(p[2] for p in pts3)
     hits: list[BuildingHit] = []
-    for f in index(m).candidates(hull):
+    for f in index(m).solids_near(hull):
         prism = prism_of(f, eff)
         if prism is None or not f.geom.intersects(hull):
             continue
@@ -349,9 +391,7 @@ def _sweep_cone(
         iv = _clip(prism[0], prism[1], zlo, zhi)
         if iv is not None and iv[1] > iv[0] + EPS:
             hits.append(BuildingHit(feature=f.id, z_from=iv[0], z_to=iv[1]))
-    return QueryResult(
-        entities=tuple(ents), features=tuple(h.feature for h in hits), buildings=tuple(hits)
-    )
+    return _hits(ents, hits)
 
 
 def sweep(
@@ -376,20 +416,20 @@ def line_of_sight(m: MapData, changes: Sequence[MapChange], a: Point, b: Point) 
     """两点之间的视线被哪些楼挡住。"""
     eff = effective(changes)
     idx = index(m)
-    blockers: list[str] = []
+    blockers: set[str] = set()
     flat = math.hypot(b.x - a.x, b.y - a.y) <= EPS
     if flat:
         p = P2(a.x, a.y)
         zlo, zhi = min(a.z, b.z), max(a.z, b.z)
-        for f in idx.candidates(p):
+        for f in idx.solids_near(p):
             prism = prism_of(f, eff)
             if prism and f.geom.covers(p) and zhi >= prism[0] - EPS and zlo < prism[1] - EPS:
-                blockers.append(f.id)
+                blockers.add(f.id)
         return LosResult(visible=not blockers, blockers=tuple(sorted(blockers)))
     seg = LineString([(a.x, a.y), (b.x, b.y)])
-    for f in idx.candidates(seg):
+    for f in idx.solids_near(seg):
         prism = prism_of(f, eff)
-        if prism is None:
+        if prism is None or f.id in blockers:
             continue
         for piece in _pieces(seg.intersection(f.geom)):
             zs = [
@@ -397,7 +437,7 @@ def line_of_sight(m: MapData, changes: Sequence[MapChange], a: Point, b: Point) 
             ]
             # 楼底闭、楼顶开：地面上的视线会被楼挡住，正好贴着楼顶的视线不算被挡
             if max(zs) >= prism[0] - EPS and min(zs) < prism[1] - EPS:
-                blockers.append(f.id)
+                blockers.add(f.id)
                 break
     return LosResult(visible=not blockers, blockers=tuple(sorted(blockers)))
 
@@ -435,22 +475,48 @@ def sees(
 ROOF_TOL = 0.5
 
 
+def _column(
+    idx: _Index, eff: dict[str, float | None], x: float, y: float
+) -> list[tuple[float, float, str]]:
+    """(x, y) 这一点上方叠着的建筑部件：(底高, 顶高, 楼)，按顶高从高到低。"""
+    here = P2(x, y)
+    out: list[tuple[float, float, str]] = []
+    for f in idx.solids_near(here):
+        prism = prism_of(f, eff)
+        if prism is not None and f.geom.covers(here):
+            out.append((prism[0], prism[1], f.id))
+    return sorted(out, key=lambda c: (-c[1], c[2]))
+
+
+def _inside_solid(col: Sequence[tuple[float, float, str]], z: float, roof_tol: float) -> str | None:
+    """高度 z 在这一列的哪个部件里面（楼底闭；离顶不到 roof_tol 算站在顶上，不算里面）。"""
+    for base, top, fid in col:
+        if base - EPS <= z < top - roof_tol:
+            return fid
+    return None
+
+
 def roof_under(
     m: MapData, changes: Sequence[MapChange], p: Point, inside: str | None = None
 ) -> str | None:
-    """p 站在哪栋楼的楼顶上（平面在轮廓里、高度离楼顶不到 ROOF_TOL）；不在楼顶是 None。
-    inside 给了就只看那一栋（站在楼顶的人也可能记成在这栋楼里）。"""
-    eff = effective(changes)
-    idx = index(m)
-    here = P2(p.x, p.y)
-    feats = (
-        [idx.by_id[inside]] if inside is not None and inside in idx.by_id else idx.candidates(here)
-    )
-    for f in feats:
-        prism = prism_of(f, eff)
-        if prism is not None and abs(p.z - prism[1]) <= ROOF_TOL and f.geom.covers(here):
-            return f.id
+    """p 站在哪栋楼的楼顶上：平面在某个部件的轮廓里、高度离这个部件的顶不到 ROOF_TOL，而且不在别的部件里面
+    （裙楼顶上压着塔楼的那一块是塔楼里面）；不在楼顶是 None。
+    inside 给了就只认那一栋（站在楼顶的人也可能记成在这栋楼里）。"""
+    col = _column(index(m), effective(changes), p.x, p.y)
+    if _inside_solid(col, p.z, ROOF_TOL) is not None:
+        return None
+    for _, top, fid in col:
+        if abs(p.z - top) <= ROOF_TOL and (inside is None or fid == inside):
+            return fid
     return None
+
+
+def surface_below(
+    m: MapData, changes: Sequence[MapChange], x: float, y: float
+) -> tuple[float, str | None]:
+    """(x, y) 正下方落脚的地方：最高的那个部件的顶（被毁的按剩下的高度）和所属的楼；没有楼是地面 (0, None)。"""
+    col = _column(index(m), effective(changes), x, y)
+    return (col[0][1], col[0][2]) if col else (0.0, None)
 
 
 def eye(p: Point) -> Point:
@@ -521,10 +587,10 @@ def survey(
             continue
         top = 0.0
         if f.kind == "building":
-            prism = prism_of(f, eff)
-            if prism is None:
+            tops = [pr[1] for sd in idx.solids_of.get(f.id, []) if (pr := prism_of(sd, eff))]
+            if not tops:
                 continue
-            top = prism[1]
+            top = max(tops)
         dist: float | None = None
         way = ""
         if o is not None:
@@ -563,9 +629,13 @@ def feature_within(
     f = index(m).by_id.get(feature_id)
     if f is None:
         return False
-    d_xy = f.geom.distance(P2(center.x, center.y))
-    lo, hi = (f.min_h, f.h) if f.kind == "building" else (0.0, 0.0)
-    return math.hypot(d_xy, _interval_dist(center.z, lo, hi)) <= radius + EPS
+    c2 = P2(center.x, center.y)
+    if f.kind != "building":
+        return math.hypot(f.geom.distance(c2), center.z) <= radius + EPS
+    return any(
+        math.hypot(sd.geom.distance(c2), _interval_dist(center.z, sd.min_h, sd.h)) <= radius + EPS
+        for sd in index(m).solids_of.get(feature_id, [])
+    )
 
 
 # ---------------- 飞行用 ----------------
@@ -611,18 +681,51 @@ def outside_point(
 def building_at(
     m: MapData, changes: Sequence[MapChange], p: Point, roof_tol: float = 0.5
 ) -> str | None:
-    """p 在哪栋楼里（平面在轮廓里、高度在楼底和楼顶之间，站在楼顶不算）；不在楼里是 None。"""
+    """p 在哪栋楼里（在某个部件里面：平面在轮廓里、高度在底和顶之间，站在顶上不算）；不在楼里是 None。"""
+    return _inside_solid(_column(index(m), effective(changes), p.x, p.y), p.z, roof_tol)
+
+
+def building_spot(
+    m: MapData, changes: Sequence[MapChange], feature_id: str, z: float | None, roof: bool = False
+) -> Point:
+    """楼里高度 z（不给是地面）的一个代表点；roof 是最高的那个部件的顶上。
+    z 正好是某个部件的顶时站在那个部件的顶上（例如裙楼的楼顶）；否则在高度跨过 z 的部件里面。
+    代表点依次试部件轮廓的中心、轮廓第一个点和其余各点连线的中点，取第一个落在这个部件里、
+    不在别的部件里面（或顶上不被别的部件压着）的。"""
+    idx = index(m)
     eff = effective(changes)
-    here = P2(p.x, p.y)
-    for f in index(m).candidates(here):
-        prism = prism_of(f, eff)
-        if (
-            prism is not None
-            and f.geom.covers(here)
-            and prism[0] - EPS <= p.z < prism[1] - roof_tol
-        ):
-            return f.id
-    return None
+    f = idx.by_id.get(feature_id)
+    solids = [
+        (sd, pr)
+        for sd in idx.solids_of.get(feature_id, [])
+        if (pr := prism_of(sd, eff)) is not None
+    ]
+    if f is None or not solids:
+        raise ValidationFailed("space.no_point_inside", id=feature_id)
+    if roof:
+        z = max(pr[1] for _, pr in solids)
+    h = 0.0 if z is None else z
+    on_top = [(sd, pr) for sd, pr in solids if abs(pr[1] - h) <= EPS]
+    within_ = [(sd, pr) for sd, pr in solids if pr[0] - EPS <= h < pr[1] - EPS]
+    pool = on_top + within_
+    if not pool:
+        raise ValidationFailed("space.height_outside_building", id=feature_id)
+    for sd, pr in pool:
+        assert isinstance(sd.geom, Polygon)
+        ring = list(sd.geom.exterior.coords)[:-1]
+        cands = [(sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring))]
+        cands += [((ring[0][0] + q[0]) / 2, (ring[0][1] + q[1]) / 2) for q in ring[1:]]
+        for x, y in cands:
+            if not (sd.geom.covers(P2(x, y)) and f.geom.covers(P2(x, y))):
+                continue
+            col = _column(idx, eff, x, y)
+            if abs(pr[1] - h) <= EPS:
+                ok = _inside_solid(col, h, ROOF_TOL) is None
+            else:
+                ok = _inside_solid(col, h, 0.0) == feature_id
+            if ok:
+                return Point(x=x, y=y, z=h)
+    raise ValidationFailed("space.no_point_inside", id=feature_id)
 
 
 def flight_blockers(m: MapData, changes: Sequence[MapChange], pts: Sequence[Point]) -> list[str]:
@@ -733,15 +836,19 @@ def viewshed(
     idx = index(m)
     here = P2(observer.x, observer.y)
     if inside is not None:
-        f = idx.by_id.get(inside)
-        prism = prism_of(f, eff) if f is not None else None
-        if f is not None and prism is not None and observer.z < prism[1] - ROOF_TOL:
-            lo = max(prism[0], observer.z - SAME_FLOOR, 0.0)
-            hi = min(prism[1], observer.z + SAME_FLOOR)
-            area = _area(f.geom.intersection(here.buffer(radius, quad_segs=32)))
+        col = _column(idx, eff, observer.x, observer.y)
+        if _inside_solid(col, observer.z, ROOF_TOL) == inside:
+            # 楼里：这一层（这栋楼在这个高度上的那些部件的轮廓）
+            spans = [
+                (sd.geom, pr) for sd in idx.solids_of.get(inside, []) if (pr := prism_of(sd, eff))
+            ]
+            floor = [g for g, pr in spans if pr[0] - EPS <= observer.z < pr[1]]
+            lo = max(min(pr[0] for _, pr in spans), observer.z - SAME_FLOOR, 0.0)
+            hi = min(max(pr[1] for _, pr in spans), observer.z + SAME_FLOOR)
+            area = _area(unary_union(floor).intersection(here.buffer(radius, quad_segs=32)))
             return (ViewSlab(base=lo, top=hi, polygons=area),) if area and hi > lo else ()
     region = here.buffer(radius, quad_segs=32)
-    near = [(f, pr) for f in idx.candidates(region) if (pr := prism_of(f, eff)) is not None]
+    near = [(f, pr) for f in idx.solids_near(region) if (pr := prism_of(f, eff)) is not None]
     tree = STRtree([f.geom for f, _ in near]) if near else None
     slabs = _slabs(observer.z, radius)
     layers = _eye_layers(observer, radius, slabs, near, tree, rays)

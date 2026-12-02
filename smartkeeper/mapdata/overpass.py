@@ -41,6 +41,9 @@ def overpass_query(s: float, w: float, n: float, e: float) -> str:
     return f"""[out:json][timeout:300];
 (
   way["building"]{bb};
+  relation["building"]["type"="multipolygon"]{bb};
+  way["building:part"]{bb};
+  relation["building:part"]["type"="multipolygon"]{bb};
   way["highway"]{bb};
   way["leisure"~"^(park|garden)$"]{bb};
   way["landuse"~"^(grass|recreation_ground|reservoir)$"]{bb};

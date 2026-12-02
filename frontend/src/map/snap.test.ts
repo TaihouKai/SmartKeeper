@@ -9,9 +9,9 @@ const map: DisplayMap = {
   bounds_lonlat: [0, 0, 100, 100],
   attribution: "osm",
   features: [
-    { type: "Feature", geometry: { type: "LineString", coordinates: [[0, 0], [100, 0]] }, properties: { id: "r1", kind: "road", name: "Long Road", height: 0, min_height: 0 } },
-    { type: "Feature", geometry: { type: "LineString", coordinates: [[50, 10], [50, 100]] }, properties: { id: "r2", kind: "road", name: "", height: 0, min_height: 0 } },
-    { type: "Feature", geometry: { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] }, properties: { id: "b", kind: "building", name: "", height: 9, min_height: 0 } },
+    { type: "Feature", geometry: { type: "LineString", coordinates: [[0, 0], [100, 0]] }, properties: { id: "r1", kind: "road", name: "Long Road", height: 0, min_height: 0, top: 0 } },
+    { type: "Feature", geometry: { type: "LineString", coordinates: [[50, 10], [50, 100]] }, properties: { id: "r2", kind: "road", name: "", height: 0, min_height: 0, top: 0 } },
+    { type: "Feature", geometry: { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] }, properties: { id: "b", kind: "building", name: "", height: 9, min_height: 0, top: 9 } },
   ],
 };
 const flat = ([x, y]: [number, number]) => ({ x, y });

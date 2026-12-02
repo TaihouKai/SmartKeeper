@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildingUnder, ghostHeight, surfaceAt, toMeters, type Footprint } from "./drag";
+import { buildingUnder, ghostHeight, roofAt, surfaceAt, toMeters, type Footprint } from "./drag";
 
 describe("toMeters", () => {
   it("matches the server's projection to within a few centimetres near the origin", () => {
@@ -84,5 +84,24 @@ describe("surfaceAt", () => {
     expect(surfaceAt(fps, ray(5.5, 0.2), 0)).toMatchObject({ z: 0, roof: null }); // 20 米以上在天桥南边，从桥下穿过去
     const r = surfaceAt(fps, ray(2.5, 3.55), 0); // 先碰到 tall 的楼顶；再往下才会碰到后面 back 的墙
     expect(r.roof?.id).toBe("tall");
+  });
+});
+
+describe("roofAt", () => {
+  const sq = (x0: number, y0: number, x1: number, y1: number): GeoJSON.Polygon => ({ type: "Polygon", coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]] });
+  // 一栋楼两块：裙楼 30 米（整个底座），塔楼 180 米（只占东半边）
+  const features = [
+    { type: "Feature" as const, geometry: sq(0, 0, 2, 1), properties: { id: "b", kind: "building", height: 30, top: 180 } },
+    { type: "Feature" as const, geometry: sq(1, 0, 2, 1), properties: { id: "b", kind: "building", height: 180, top: 180 } },
+    { type: "Feature" as const, geometry: sq(5, 5, 6, 6), properties: { id: "c", kind: "building", height: 9, top: 9 } },
+  ];
+  it("is the top of the highest piece of that building over the point", () => {
+    expect(roofAt(features, "b", 0.5, 0.5)).toBe(30);
+    expect(roofAt(features, "b", 1.5, 0.5)).toBe(180);
+  });
+  it("falls back to the whole building's top off its pieces, and is null for an unknown id", () => {
+    expect(roofAt(features, "b", 3, 3)).toBe(180);
+    expect(roofAt(features, "c", 5.5, 5.5)).toBe(9);
+    expect(roofAt(features, "zz", 0.5, 0.5)).toBeNull();
   });
 });
