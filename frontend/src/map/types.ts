@@ -42,6 +42,22 @@ export interface MarkerView {
   vehicle?: boolean;
   /** 能拖（自己的角色）：飞行高度上限（米，0 是不会飞，只能在地面或楼顶）、目标名牌起始的高度（计划里上一个停靠点的） */
   drag?: { ceiling: number; z0: number };
+  /** 正在瞄的范围技能会影响到他：标红 */
+  hit?: boolean;
+}
+
+/** 瞄范围技能时瞄准的那一点：经纬度、离地米数。 */
+export interface AimPoint {
+  lon: number;
+  lat: number;
+  z: number;
+}
+
+/** 范围技能的范围：三维的一圈点 [经度, 纬度, 离地米数]（首尾不重复），按高度画；在空中的另画地面上的影子。
+ * ghost 是正在瞄的（实线），否则是计划里的（虚线）。 */
+export interface AreaView {
+  coords: [number, number, number][];
+  ghost?: boolean;
 }
 
 /** 拖名牌放下的目标：在哪（经纬度、离地米数）、站在哪栋楼的楼顶上（不是是 null）、

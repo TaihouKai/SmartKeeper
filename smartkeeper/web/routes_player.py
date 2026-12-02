@@ -196,6 +196,21 @@ class RouteOut(BaseModel):
     ceiling: float  # 飞行高度上限（米）；0 是不能飞
 
 
+class AimIn(BaseModel):
+    """在地图上瞄一个范围技能：actor 用 entry，朝 point（米）；start 是计划里他出手前的最后一个停靠点（没有是现在的位置）。"""
+
+    actor: str
+    entry: str
+    point: Point
+    start: SpotIn | None = None
+
+
+class AimOut(BaseModel):
+    outline: list[LonLatPoint]  # 范围的轮廓：三维的一圈点（首尾不重复）
+    hits: list[str]  # 范围里会受影响的人（我感知得到的，包括自己的角色）：我对他们的引用
+    in_range: bool  # 射程够得着
+
+
 class ViewSlabOut(BaseModel):
     """视觉看得到的空间的一层：离地 base 到 top 米之间；几块多边形，每块是外圈和洞，点是 [经度, 纬度]。"""
 
@@ -788,6 +803,20 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
             seconds=secs,
             fly=fly,
             ceiling=e.fly_ceiling(g, eid),
+        )
+
+    @r.post("/aim")
+    def aim(p: Annotated[Player, Depends(require_player)], body: AimIn) -> AimOut:
+        """范围技能在地图上瞄的样子：范围的轮廓、范围里会受影响的人、射程够不够（和结算时同一个算法）。"""
+        g = p.game_id
+        book = e.names(g, p.id)
+        start = spot_location(g, p.id, body.start).pos if body.start is not None else None
+        out = e.aim_preview(g, p.id, book.entity(body.actor), body.entry, body.point, start)
+        m = e.map_data(g)
+        return AimOut(
+            outline=[lonlat(m, q) for q in out.outline],
+            hits=[book.ref(x) for x in out.hits],
+            in_range=out.in_range,
         )
 
     @r.get("/viewshed")

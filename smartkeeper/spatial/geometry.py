@@ -183,11 +183,16 @@ def within(
 # ---------------- sweep ----------------
 
 
-def _seg_dist(p: Point, a: Point, b: Point) -> float:
+def _axis_dist(p: Point, a: Point, b: Point) -> float | None:
+    """p 到轴线 a→b 的距离；p 在 a 之前或 b 之后（圆柱两头的平面以外）是 None。a、b 重合时是到 a 的距离。"""
     ab = (b.x - a.x, b.y - a.y, b.z - a.z)
     ap = (p.x - a.x, p.y - a.y, p.z - a.z)
     ll = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2
-    t = 0.0 if ll == 0 else max(0.0, min(1.0, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / ll))
+    if ll == 0:
+        return dist3(p, a)
+    t = (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / ll
+    if t < -EPS or t > 1 + EPS:
+        return None
     q = Point(x=a.x + ab[0] * t, y=a.y + ab[1] * t, z=a.z + ab[2] * t)
     return dist3(p, q)
 
@@ -216,10 +221,13 @@ def _sweep_capsule(
     m: MapData, eff: dict[str, float | None], bodies: Sequence[Body], s: SweepShape
 ) -> QueryResult:
     a, b, r = _need_pt(s.a, "a"), _need_pt(s.b, "b"), _need(s.radius, "radius")
-    ents = sorted(x.id for x in bodies if _seg_dist(x.pos, a, b) <= r + EPS)
+    ents = sorted(
+        x.id for x in bodies if (d := _axis_dist(x.pos, a, b)) is not None and d <= r + EPS
+    )
     idx = index(m)
     seg2 = LineString([(a.x, a.y), (b.x, b.y)]) if math.hypot(b.x - a.x, b.y - a.y) > EPS else None
-    footprint = seg2.buffer(r) if seg2 is not None else P2(a.x, a.y).buffer(r)
+    # 地面上的投影：两头是平的（不往 a 之前、b 之后多出半圆）
+    footprint = seg2.buffer(r, cap_style="flat") if seg2 is not None else P2(a.x, a.y).buffer(r)
     hits: list[BuildingHit] = []
     for f in idx.candidates(footprint):
         prism = prism_of(f, eff)

@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { IntelFacts } from "./intel";
 import { statusLow, statusText } from "./status";
 import { whereCode } from "./where";
-import { MapView, featureCenter, heightCode, toMeters, type DisplayMap, type GhostView, type MarkerView, type Pick, type PlaceView, type RouteView, type SightArea, type SphereView } from "../map";
+import { MapView, featureCenter, heightCode, toMeters, type AimPoint, type AreaView, type DisplayMap, type GhostView, type MarkerView, type Pick, type PlaceView, type RouteView, type SightArea, type SphereView } from "../map";
 import { MapPanel, isShown, type Channel, type Shown } from "./MapPanel";
 import type { PlaceTarget } from "./PlaceText";
 import { ErrorBox, LangSwitch, formatDuration, formatGameTime } from "../ui/components";
@@ -611,6 +611,77 @@ export function PlayPage() {
     ],
     [scene.data, planState.plan, plannedRoutes, ghostRoute, ghostKey, moving, dragging, own, collecting], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // 瞄范围技能：范围从这个角色出手的地方（计划里他最后一个停靠点，没有是现在的位置）朝瞄准的那一点展开。
+  // 瞄准点一变就问服务器范围的样子和谁在里面（只认最后一次问的）；点地图确定后加进行动列表
+  const aiming = planState.aiming;
+  const aimFrom = aiming ? lastStop(planState.plan, aiming.skill.entity_id) : null;
+  const aimZ0 = aimFrom?.z ?? own.find((o) => o.ref === aiming?.skill.entity_id)?.pos?.z ?? 0;
+  const aimMode = useMemo(() => (aiming ? { z0: aimZ0 } : null), [aiming]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [aimAt, setAimAt] = useState<AimPoint | null>(null);
+  type AimShot = { coords: [number, number, number][]; hits: string[]; inRange: boolean } | { error: unknown };
+  const [aimShot, setAimShot] = useState<{ key: string; shot: AimShot } | null>(null);
+  const aimSpot = (g: AimPoint): Schemas["SpotIn"] | null => ghostSpot({ ref: "", lon: g.lon, lat: g.lat, z: g.z, roof: null, place: "", label: "" });
+  const askAim = (actor: string, entry: string, point: Schemas["Point"], start: Schemas["SpotIn"] | null): Promise<AimShot> =>
+    call(api.POST("/api/aim", { body: { actor, entry, point, start } }))
+      .then((r): AimShot => ({ coords: r.outline.map((q) => [q.lon, q.lat, q.z] as [number, number, number]), hits: r.hits, inRange: r.in_range }))
+      .catch((error: unknown): AimShot => ({ error }));
+  const aimKey = aiming && aimAt ? `${aiming.skill.entity_id}|${aiming.skill.name}|${JSON.stringify(aimFrom?.to ?? null)}|${aimAt.lon.toFixed(7)}|${aimAt.lat.toFixed(7)}|${aimAt.z}` : "";
+  useEffect(() => {
+    if (!aiming || !aimAt) return;
+    const point = aimSpot(aimAt)?.point;
+    if (!point) return;
+    let alive = true;
+    void askAim(aiming.skill.entity_id, aiming.skill.name, point, aimFrom?.to ?? null).then((shot) => {
+      if (alive) setAimShot({ key: aimKey, shot });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [aimKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shotNow = aimShot && aimShot.key === aimKey ? aimShot.shot : null;
+  const stopAiming = () => {
+    planState.setAiming(null);
+    setAimAt(null);
+    setAimShot(null);
+  };
+  const onAim = (g: AimPoint | null, done: boolean) => {
+    if (!g || !aiming) return stopAiming();
+    if (!done) return setAimAt(g);
+    const to = aimSpot(g);
+    // 已知够不着（射程不够）：不加，接着瞄
+    if (!to || (shotNow && "inRange" in shotNow && !shotNow.inRange)) return;
+    const h = heightCode(g.z, null);
+    const label = [t("kp.a_point"), g.z > 0.5 ? t(h.key, h.params) : ""].filter(Boolean).join(" · ");
+    planState.setActor(aiming.skill.entity_id);
+    planState.add({ actor: aiming.skill.entity_id, entry: aiming.skill.name, aim: { to, label, z: g.z }, companions: [], params: aiming.params });
+    setChannel("kp");
+    stopAiming();
+  };
+  // 计划里瞄好的范围：一直画着（虚线）；出手的地方或瞄的地方变了就重新问
+  const areaKey = (p: Planned) => `${p.key}|${JSON.stringify(lastStop(planState.plan, p.actor, p.key)?.to ?? null)}|${JSON.stringify(p.aim?.to ?? null)}`;
+  const [plannedAreas, setPlannedAreas] = useState<Record<string, [number, number, number][]>>({});
+  useEffect(() => {
+    let alive = true;
+    for (const p of planState.plan) {
+      const key = areaKey(p);
+      const point = p.aim?.to.point;
+      if (!p.entry || !point || plannedAreas[key]) continue;
+      void askAim(p.actor, p.entry, point, lastStop(planState.plan, p.actor, p.key)?.to ?? null).then((shot) => {
+        if (alive && "coords" in shot) setPlannedAreas((x) => ({ ...x, [key]: shot.coords }));
+      });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [planState.plan]); // eslint-disable-line react-hooks/exhaustive-deps
+  const areas = useMemo<AreaView[]>(
+    () => [
+      ...planState.plan.flatMap((p) => (plannedAreas[areaKey(p)] ? [{ coords: plannedAreas[areaKey(p)]! }] : [])),
+      ...(shotNow && "coords" in shotNow ? [{ coords: shotNow.coords, ghost: true }] : []),
+    ],
+    [planState.plan, plannedAreas, shotNow], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const aimHits = useMemo(() => new Set(shotNow && "hits" in shotNow ? shotNow.hits : []), [shotNow]);
   // 地图上显示哪些角色的哪种感知范围（操作面板上的开关）
   const [shown, setShown] = useState<Shown>({});
   const toggleSphere = (ref: string, ch: Channel) => setShown((x) => ({ ...x, [ref]: { ...x[ref], [ch]: !isShown(x, ref, ch) } }));
@@ -690,8 +761,8 @@ export function PlayPage() {
       for (const p of e.presence) out.set(p.ref, { ref: p.ref, label: [p.label, whereOf(p)].filter(Boolean).join(" · "), lon: p.pos.lon, lat: p.pos.lat, z: p.pos.z, own: false, sensed: p.sensed, dead: p.dead });
       for (const x of e.placements ?? []) out.set(x.ref, { ref: x.ref, label: x.label || t("play.placement_unknown"), lon: x.pos.lon, lat: x.pos.lat, z: x.pos.z, own: x.mine });
     }
-    return [...out.values()];
-  }, [scene.data, t, whereOf, collecting, planState.plan]);
+    return [...out.values()].map((mv) => (aimHits.has(mv.ref) ? { ...mv, hit: true } : mv));
+  }, [scene.data, t, whereOf, collecting, planState.plan, aimHits]);
 
   if (status.error && !status.data) {
     return (
@@ -814,7 +885,8 @@ export function PlayPage() {
   // 角色卡上点“使用”：在行动面板里选对象和参数（不用的直接加进行动列表）
   const pickSkill = (s: Skill) => {
     planState.setActor(s.entity_id);
-    if (s.target === "single" || s.params.length > 0) planState.setConfiguring(s);
+    if (s.shape && s.params.length === 0) planState.setAiming({ skill: s, params: {} });
+    else if (s.target === "single" || s.params.length > 0) planState.setConfiguring(s);
     else planState.add({ actor: s.entity_id, entry: s.name, companions: [], params: {} });
     setChannel("kp");
   };
@@ -835,8 +907,28 @@ export function PlayPage() {
         <section className="pl-left">
           <div className="pl-map">
             {map.data && scene.data ? (
-              <MapView map={map.data} markers={markers} changes={scene.data.map_changes} onPick={onPick} height="100%" pin={picked ? { lon: picked.lon, lat: picked.lat } : null} places={placeViews} focus={focus} routes={routes} spheres={spheres} sightAreas={sightAreas} snap={snap} onGhost={onGhost} ghost={dropped} ghostMenu={ghostMenu}>
+              <MapView map={map.data} markers={markers} changes={scene.data.map_changes} onPick={onPick} height="100%" pin={picked ? { lon: picked.lon, lat: picked.lat } : null} places={placeViews} focus={focus} routes={routes} spheres={spheres} sightAreas={sightAreas} snap={snap} onGhost={onGhost} ghost={dropped} ghostMenu={ghostMenu} aim={aimMode} onAim={onAim} areas={areas}>
                 <MapPanel entities={panelEntities} shown={shown} onToggle={toggleSphere} snap={snap} onSnap={toggleSnap} />
+                {aiming && (
+                  <div className="pl-aim-bar" role="status" onClick={(e) => e.stopPropagation()}>
+                    <div>{t("map.aim_bar", { skill: aiming.skill.name, m: String(Math.round(aimAt?.z ?? aimZ0)) })}</div>
+                    {shotNow && "error" in shotNow ? (
+                      <div className="sk-warn">{describeError(lang, shotNow.error)}</div>
+                    ) : shotNow ? (
+                      <>
+                        {!shotNow.inRange && <div className="sk-warn">{t("map.aim_out_of_range")}</div>}
+                        <div className="sk-hint">
+                          {shotNow.hits.length
+                            ? t("map.aim_hits", { who: markers.filter((mv) => aimHits.has(mv.ref)).map((mv) => mv.label).join(t("intel.list_sep")) })
+                            : t("map.aim_nobody")}
+                        </div>
+                      </>
+                    ) : null}
+                    <button type="button" className="sk-link" onClick={stopAiming}>
+                      {t("common.cancel")}
+                    </button>
+                  </div>
+                )}
               </MapView>
             ) : (
               <p className="sk-hint">{t("common.loading")}</p>

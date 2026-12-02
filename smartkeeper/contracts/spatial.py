@@ -73,7 +73,7 @@ class Body(Frozen):
 class SweepShape(Frozen):
     """已经确定了尺寸和位置的扫掠形状。
 
-    - capsule：线段 a→b 加半径 radius
+    - capsule：长条，以线段 a→b 为轴、半径 radius 的圆柱，两头是平的（a 之前、b 之后都不算）
     - box：从 origin 出发朝 toward 的水平方向，长 length、宽 width、高 height（以 origin.z 为中心）
     - sphere：球心 center、半径 radius
     - cone：顶点 origin，朝 toward，长 length，半角 angle（度）
@@ -90,6 +90,15 @@ class SweepShape(Frozen):
     width: float | None = None
     height: float | None = None
     angle: float | None = None
+
+
+class AimPreview(Frozen):
+    """玩家在地图上瞄范围技能时看到的：范围的轮廓（三维的一圈点，首尾不重复，只用来画）、
+    范围里会受影响的人（实体 id，只有这个玩家此刻感知得到的，包括自己的角色），以及够不够得着（射程）。"""
+
+    outline: tuple[Point, ...] = ()
+    hits: tuple[str, ...] = ()
+    in_range: bool = True
 
 
 class BuildingHit(Frozen):

@@ -157,7 +157,7 @@ export function ActionPanel({
   onChanged: () => void;
 }) {
   const { t } = useI18n();
-  const { own, skills, plan, actor, setActor, configuring, setConfiguring, add, update, remove, clear } = useActionPlan();
+  const { own, skills, plan, actor, setActor, configuring, setConfiguring, setAiming, add, update, remove, clear } = useActionPlan();
   const [echo, setEcho] = useState<Schemas["ActionEcho"] | null>(null);
   const [note, setNote] = useState("");
   const send = useAction();
@@ -199,7 +199,8 @@ export function ActionPanel({
       }
     });
   const pick = (s: Skill) => {
-    if (s.target === "single" || s.params.length > 0) setConfiguring(s);
+    if (s.shape && s.params.length === 0) setAiming({ skill: s, params: {} });
+    else if (s.target === "single" || s.params.length > 0) setConfiguring(s);
     else add({ actor: s.entity_id, entry: s.name, companions: [], params: {} });
   };
 
@@ -287,7 +288,8 @@ export function ActionPanel({
       </div>
       {textBox}
       {configuring && <SkillSetup skill={configuring} targets={targets} onCancel={() => setConfiguring(null)} onAdd={(target, params) => {
-        add({ actor: configuring.entity_id, entry: configuring.name, target: target ?? undefined, companions: [], params });
+        if (configuring.shape) setAiming({ skill: configuring, params });
+        else add({ actor: configuring.entity_id, entry: configuring.name, target: target ?? undefined, companions: [], params });
         setConfiguring(null);
       }} />}
       <div className="pl-plan-send">
@@ -346,7 +348,9 @@ function SkillSetup({ skill, targets, onAdd, onCancel }: { skill: Skill; targets
   const [params, setParams] = useState<Record<string, number>>(() =>
     Object.fromEntries(skill.params.map((p) => [p.name, p.choices.length ? choiceParts(p.choices[0]!).value : (p.min ?? 0)])),
   );
-  const need = skill.target === "single";
+  // 范围技能按范围放：不选人，选好参数去地图上瞄
+  const area = Boolean(skill.shape);
+  const need = skill.target === "single" && !area;
   const chosen = targets.find((x) => x.ref === target) ?? null;
   return (
     <div className="pl-setup sk-card">
@@ -394,8 +398,8 @@ function SkillSetup({ skill, targets, onAdd, onCancel }: { skill: Skill; targets
         </label>
       ))}
       <div className="sk-row">
-        <button className="sk-primary" disabled={need && !chosen} onClick={() => onAdd(chosen, params)}>
-          {t("plan.add")}
+        <button className="sk-primary" disabled={need && !chosen} title={area ? t("plan.aim_hint") : undefined} onClick={() => onAdd(area ? null : chosen, params)}>
+          {area ? t("plan.aim") : t("plan.add")}
         </button>
         <button className="sk-link" onClick={onCancel}>
           {t("play.close")}

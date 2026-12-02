@@ -611,12 +611,15 @@ T: dict[str, tuple[str, str]] = {
         "a save the target makes after a hit (against difficulty); saved in the script",
     ),
     "docs.v.shape.0": (
-        "球：以对象为中心（没有对象时以自己为中心）",
-        "ball centred on the target (or you)",
+        "球：以瞄准的地方为中心（玩家在地图上瞄；没瞄时以对象、再没有以自己为中心）",
+        "ball centred where you aim (or on the target, or on you)",
     ),
-    "docs.v.shape.1": ("扇形：从自己朝对象展开", "cone from you toward the target"),
-    "docs.v.shape.2": ("长条：从自己朝对象", "strip from you toward the target"),
-    "docs.v.shape.3": ("长方体：从自己朝对象", "box from you toward the target"),
+    "docs.v.shape.1": ("扇形：从自己朝瞄准的地方展开", "cone from you toward where you aim"),
+    "docs.v.shape.2": (
+        "长条：从自己朝瞄准的地方，长度是总长、宽度是直径（截面是圆，两头是平的）",
+        "strip from you toward where you aim; length is the full length, width the diameter (round cross-section, flat ends)",
+    ),
+    "docs.v.shape.3": ("长方体：从自己朝瞄准的地方", "box from you toward where you aim"),
     "docs.v.shape.4": ("单体（默认）", "single target (default)"),
     "docs.v.affects.0": ("所有人（默认）", "everyone (default)"),
     "docs.v.affects.1": (
@@ -1209,7 +1212,7 @@ T: dict[str, tuple[str, str]] = {
     "character.add_entity": ("再加一个", "Add another"),
     "character.derived": ("推导值（试算）", "Derived values (preview)"),
     "character.submit": ("提交角色卡", "Submit character"),
-    "shape.capsule": ("胶囊（光束）", "Capsule (beam)"),
+    "shape.capsule": ("长条（光束）", "Strip (beam)"),
     "shape.box": ("长方体", "Box"),
     "shape.sphere": ("球", "Sphere"),
     "shape.cone": ("锥", "Cone"),
@@ -1314,6 +1317,18 @@ T: dict[str, tuple[str, str]] = {
     "plan.target": ("对象", "Target"),
     "plan.pick_target": ("选一个……", "Pick one…"),
     "plan.add": ("加入行动", "Add"),
+    "plan.aim": ("在地图上瞄准", "Aim on the map"),
+    "plan.aim_hint": (
+        "范围技能按范围放：到地图上转动范围、选好瞄准的地方，不用选人",
+        "Area skills are aimed, not targeted: turn the area on the map and pick where it lands",
+    ),
+    "map.aim_bar": (
+        "瞄准「{skill}」：移动鼠标转动范围，R / F 抬高、放低瞄准点（现在离地 {m} 米），在地图上点一下确定；Esc 取消",
+        "Aiming “{skill}”: move the mouse to turn the area, R / F raise and lower the aim point (now {m} m above ground), click the map to confirm; Esc cancels",
+    ),
+    "map.aim_hits": ("范围里会受影响的人（标红）：{who}", "Affected in the area (red): {who}"),
+    "map.aim_nobody": ("范围里没有你感知得到的人", "Nobody you can perceive is in the area"),
+    "map.aim_out_of_range": ("够不着：超出射程", "Out of range"),
     "plan.range": ("（{min}～{max}）", "({min}–{max})"),
     "plan.text_placeholder": (
         "补充说明（可以不写）：对白、怎么做、按钮没有的动作……写了会交给 KP 和上面的行动一起看",
@@ -3113,6 +3128,10 @@ T: dict[str, tuple[str, str]] = {
     "codes.use.dead": ("{entity} 已经死亡，不能用技能", "{entity} is dead and can't use skills"),
     "codes.use.cooling_down": ("{entry} 还在冷却", "{entry} is still cooling down"),
     "codes.use.needs_target": ("{entry} 要选一个对象", "{entry} needs a target"),
+    "codes.use.not_area": (
+        "{entry} 不是范围技能，不能对着地图上的一点用，要选一个对象",
+        "{entry} is not an area skill: pick a target instead of a spot on the map",
+    ),
     "codes.use.wrong_side": (
         "{entry} 只能对{affects}用",
         "{entry} can only be used on {affects}",
@@ -3539,7 +3558,10 @@ T: dict[str, tuple[str, str]] = {
         "扇形（锥形）范围，从施法者朝一个方向张开",
         "A cone opening from the user toward a direction",
     ),
-    "doc.shape.capsule": ("线形范围（光束、射线），有宽度", "A line with a width (beam)"),
+    "doc.shape.capsule": (
+        "长条范围（光束、射线）：从自己朝瞄准的方向，长度是总长，宽度是直径，两头是平的",
+        "A strip (beam) from you toward where you aim: length is the full length, width the diameter, flat ends",
+    ),
     "doc.shape.box": ("长方体范围", "A box"),
     "doc.placement": (
         "这个技能放下的是设置物（陷阱、结界）：放在地图上，有人进入范围就触发",

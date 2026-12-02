@@ -172,6 +172,7 @@ from smartkeeper.contracts.sheet import (
     Status,
 )
 from smartkeeper.contracts.spatial import (
+    AimPreview,
     AllianceItem,
     AllianceView,
     Body,
@@ -222,6 +223,7 @@ __all__ = [
     "Activity",
     "AdHocCheck",
     "Adjudication",
+    "AimPreview",
     "AllianceItem",
     "AllianceView",
     "AreaEffect",

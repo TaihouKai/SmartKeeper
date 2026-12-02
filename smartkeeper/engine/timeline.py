@@ -389,10 +389,12 @@ def build_activities(
         start, move, fly, path, fracs = moved[k]
         assert it.id is not None
         targets = tuple(t.id for t in it.targets if t.kind == "entity" and t.id)
+        aim = next((t.point for t in it.targets if t.kind == "point" and t.point), None)
         steps.setdefault(it.actor, []).append(
             Step(
                 item=it.id,
                 targets=targets,
+                aim=aim,
                 start=start if it.destination is not None else None,
                 to=it.destination,
                 path=path if it.destination is not None else (),

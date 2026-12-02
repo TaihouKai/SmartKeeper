@@ -31,6 +31,7 @@ from smartkeeper.contracts import (
     Activity,
     AdHocCheck,
     Adjudication,
+    AimPreview,
     AllianceItem,
     AllianceView,
     Audience,
@@ -105,6 +106,7 @@ from smartkeeper.contracts import (
     Scene,
     ScriptStep,
     SeenEntry,
+    Shape,
     SheetSubmission,
     SheetView,
     SkillConfig,
@@ -140,6 +142,7 @@ from smartkeeper.engine import (
     vehicles,
 )
 from smartkeeper.engine import entries as entry_refs
+from smartkeeper.engine.aim import outline
 from smartkeeper.engine.applier import StepApplier, status_op
 from smartkeeper.engine.contacts import SIGHT, SearchChance, Span, perceived_spans, search_chances
 from smartkeeper.engine.contacts import tracks as round_tracks
@@ -1583,6 +1586,9 @@ class Engine:
                     raise ValidationFailed("compose.reaction_only", entry=a.entry)
                 if cfg.target == "single" and a.target is None:
                     raise ValidationFailed("use.needs_target", entity=a.actor, entry=a.entry)
+                if a.target is not None and a.target.kind == "point" and cfg.shape is None:
+                    # 对着地图上的一点用：只有范围技能可以（范围朝这一点展开）
+                    raise ValidationFailed("use.not_area", entity=a.actor, entry=a.entry)
                 targets = (a.target,) if a.target is not None and cfg.target == "single" else ()
                 moving_first = any(
                     it.actor == a.actor and it.destination is not None for it in items
@@ -1669,7 +1675,14 @@ class Engine:
                 target = st.targets[0] if st.targets else None
                 try:
                     self.use_entry(
-                        game_id, eid, st.entry, target, st.params, "玩家的行动", item=st.item
+                        game_id,
+                        eid,
+                        st.entry,
+                        target,
+                        st.params,
+                        "玩家的行动",
+                        item=st.item,
+                        aim=st.aim,
                     )
                 except (ValidationFailed, NotFound, IllegalState) as e:
                     refused.append(
@@ -3274,12 +3287,14 @@ class Engine:
         reason: str,
         item: str | None = None,
         instant: bool = False,
+        aim: Point | None = None,
     ) -> Event:
         """KP 规划时声明“谁对谁用了哪个技能”：引擎现在就把数值算好（掷骰、冻结施法者的值），
         记一条 entry_used 事件。裁定时 KP 在 uses 里写它生效了没有，发布时才改世界状态。
 
         item：这是哪个行动条目的使用（行动里用了技能，引擎在结算时自动用的）。
-        instant：当场生效的使用（见 instant_use），在收集行动的时候用，不在结算里。"""
+        instant：当场生效的使用（见 instant_use），在收集行动的时候用，不在结算里。
+        aim：范围技能瞄准的那一点（玩家在地图上瞄的），范围朝它展开；这时可以没有对象。"""
         params = params or {}
         with self._lock:
             if instant:
@@ -3320,7 +3335,7 @@ class Engine:
                 target = None
             elif passive:
                 pass
-            elif target is None:
+            elif target is None and (cfg.shape is None or aim is None):
                 raise ValidationFailed("use.needs_target", entity=source, entry=parsed.name)
             fields = dict(parsed.fields)
             prms = self._params_of(pack, gname, row)
@@ -3386,13 +3401,15 @@ class Engine:
                     update={"script": self._passive_boost(gdef, fields, boost, minutes)}
                 )
             extra_vars = {"boost": boost, "turning_on": 1.0 if turning_on else 0.0}
-            heard = self._reach_checks(game_id, state, pack, source, target, cfg, roll, parsed.name)
+            heard = self._reach_checks(
+                game_id, state, pack, source, target, cfg, roll, parsed.name, aim
+            )
             space = self._space_for(self._map(game_id), state, pack)
             sight = (
                 space if instant else self._after_own_toggles(game_id, r.no, source, state, space)
             )
             # 范围技能（设置了 shape）：形状里的每个人各算一次（各自应对）；消耗、冷却、对自己的那几步只算在第一个上
-            victims = self._victims(space, source, target, cfg) if cfg.shape else [target]
+            victims = self._victims(space, source, target, cfg, aim) if cfg.shape else [target]
             pacts = self.alliances(game_id)
 
             def ally_of(v: str | None) -> bool:
@@ -3559,22 +3576,37 @@ class Engine:
             return first
 
     def _victims(
-        self, space: Space, source: str, target: str | None, cfg: SkillConfig
+        self,
+        space: Space,
+        source: str,
+        target: str | None,
+        cfg: SkillConfig,
+        aim: Point | None = None,
     ) -> list[str | None]:
-        """范围技能打到的人：形状里除了使用者自己的每个实体，瞄准的对象排第一个。一个都没有时是 [None]。
+        """范围技能打到的人：形状里除了使用者自己的每个实体，选了的对象排第一个。一个都没有时是 [None]。
 
-        球形以瞄准的对象为中心（没有对象时以自己为中心）；其他形状从使用者朝瞄准的对象展开，身后的人不算。"""
+        瞄准的地方是 aim（玩家在地图上瞄的那一点），没有时是选的对象所在的地方。球形以它为中心
+        （都没有时以自己为中心）；其他形状从使用者朝它展开，身后的人不算。"""
         shape = cfg.shape
         me = space.bodies.get(source)
         if shape is None or me is None:
             return [target]
-        aim = space.bodies.get(target) if target is not None and target != source else None
-        if aim is None and shape.kind != "sphere":
+        body = space.bodies.get(target) if target is not None and target != source else None
+        toward = aim if aim is not None else (body.pos if body is not None else None)
+        if toward is None and shape.kind != "sphere":
             raise ValidationFailed("use.needs_target", entity=source)
-        toward = aim.pos if aim is not None else me.pos
+        _, found = self._in_shape(space, source, me.pos, toward or me.pos, shape)
+        found.sort(key=lambda e: (e != target, e))
+        return list[str | None](found) or [None]
+
+    def _in_shape(
+        self, space: Space, source: str, origin: Point, toward: Point, shape: Shape
+    ) -> tuple[SweepShape, list[str]]:
+        """范围从 origin 朝 toward 展开（球以 toward 为中心）落到地图上的样子，和里面除了使用者以外的实体。
+        不是球的形状打不到使用者身后的人。"""
         sweep = self._sweep_shape(
             shape.kind,
-            me.pos,
+            origin,
             toward,
             shape.length,
             shape.width,
@@ -3583,18 +3615,70 @@ class Engine:
             shape.angle,
         )
         hit = self._spatial.sweep(space.map, space.changes, list(space.bodies.values()), sweep)
-        found = [e for e in hit.entities if e != source]
+        found = [e for e in hit.entities if e != source and e in space.bodies]
         if shape.kind != "sphere":
-            # 从使用者朝对象展开的形状：打不到使用者身后的人
-            dx, dy, dz = toward.x - me.pos.x, toward.y - me.pos.y, toward.z - me.pos.z
+            dx, dy, dz = toward.x - origin.x, toward.y - origin.y, toward.z - origin.z
 
             def ahead(eid: str) -> bool:
                 b = space.bodies[eid].pos
-                return (b.x - me.pos.x) * dx + (b.y - me.pos.y) * dy + (b.z - me.pos.z) * dz >= 0
+                return (b.x - origin.x) * dx + (b.y - origin.y) * dy + (b.z - origin.z) * dz >= 0
 
-            found = [e for e in found if e in space.bodies and ahead(e)]
-        found.sort(key=lambda e: (e != target, e))
-        return list[str | None](found) or [None]
+            found = [e for e in found if ahead(e)]
+        return sweep, found
+
+    def aim_preview(
+        self,
+        game_id: str,
+        player_id: str,
+        entity_id: str,
+        entry: str,
+        aim: Point,
+        start: Point | None = None,
+    ) -> AimPreview:
+        """玩家在地图上瞄自己角色的范围技能：范围的轮廓、范围里会受影响的人（技能设置的 affects 筛过的，
+        只列这个玩家此刻感知得到的，包括自己的角色）、射程够不够。start 是计划里这个角色出手前的最后一个停靠点
+        （没有是现在的位置）。和结算时的算法是同一个（_in_shape）。"""
+        with self._lock:
+            space = self._player_space(game_id, player_id)
+            mine = space.controls.get(player_id, [])
+            if entity_id not in mine:
+                raise NotFound("handle.not_found")
+            # 位置和感知按这个玩家的时间点（space）；技能设置、敌我按现在的（结算时用的就是现在的角色卡）
+            state, pack = self._state(game_id), space.pack
+            ent = self._entity(state, entity_id)
+            template = str(ent.get("template", ""))
+            peers = peers_of(state, entity_id)
+            sheet = _obj(self._rules.full_sheet(pack, template, ent.get("sheet"), peers))
+            found = entry_refs.find(sheet, entry)
+            if found is None:
+                raise NotFound("roll.unknown_entry", entity=entity_id, entry=entry)
+            row = found[1]
+            cfg = self._cfg(row)
+            if cfg.shape is None:
+                raise ValidationFailed("use.not_area", entity=entity_id, entry=entry)
+            me = space.bodies.get(entity_id)
+            origin = start or (me.pos if me is not None else None)
+            if origin is None:
+                raise ValidationFailed("use.no_position", entity=entity_id, entry=entry)
+            sweep, hit = self._in_shape(space, entity_id, origin, aim, cfg.shape)
+            if cfg.affects != "all" and cfg.aura is None:
+                pacts = self.alliances(game_id)
+                hit = [
+                    v
+                    for v in hit
+                    if _affects(cfg.affects, entity_id, v, self._allied(state, pacts, entity_id, v))
+                ]
+            known = set(mine) | {o for e in mine for o in space.perceived_by(e)}
+            reach = (
+                self._value_on(pack, cfg.range, template, sheet, row, peers)
+                if cfg.range.strip()
+                else None
+            )
+            return AimPreview(
+                outline=tuple(outline(sweep)),
+                hits=tuple(v for v in hit if v in known),
+                in_range=reach is None or self._spatial.distance(origin, aim) <= reach + 1e-6,
+            )
 
     def _param_options(
         self,
@@ -3747,13 +3831,19 @@ class Engine:
         cfg: SkillConfig,
         roll: Callable[[str], DiceResult],
         entry: str,
+        aim: Point | None = None,
     ) -> list[str]:
-        """射程、对象要在感知里：不满足就不能用。返回会察觉到动静的玩家（不含使用者自己的玩家）。"""
+        """射程、对象要在感知里：不满足就不能用。返回会察觉到动静的玩家（不含使用者自己的玩家）。
+        范围技能瞄的是一点（aim）、没有对象时，射程量到那一点。"""
         need_space = (
-            target is not None
-            and target != source
-            and (cfg.range.strip() or cfg.visible or cfg.seen_within.strip())
-        ) or cfg.noise.strip()
+            (
+                target is not None
+                and target != source
+                and (cfg.range.strip() or cfg.visible or cfg.seen_within.strip())
+            )
+            or cfg.noise.strip()
+            or (aim is not None and target is None and cfg.range.strip())
+        )
         if not need_space:
             return []
         space = self._space_for(self._map(game_id), state, pack)
@@ -3797,6 +3887,19 @@ class Engine:
                         entry=entry,
                         minutes=round(within, 1),
                     )
+        if aim is not None and target is None and cfg.range.strip():
+            reach = roll(cfg.range).total
+            if me is None:
+                raise ValidationFailed("use.no_position", entity=source, entry=entry)
+            dist = self._spatial.distance(me.pos, aim)
+            if dist > reach:
+                raise ValidationFailed(
+                    "use.out_of_range",
+                    entity=source,
+                    entry=entry,
+                    distance=round(dist, 1),
+                    range=round(reach, 1),
+                )
         if not cfg.noise.strip() or me is None:
             return []
         return self._heard(space, source, roll(cfg.noise).total)
@@ -5961,6 +6064,7 @@ class Engine:
                         )
                         or 0.0,
                         params=params,
+                        shape=cfg.shape.kind if cfg.shape is not None else None,
                     )
                 )
         return out

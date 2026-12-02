@@ -40,3 +40,13 @@ describe("lastStop", () => {
     expect(toCompose(plan[0]!).to).toEqual({ point: { x: 1, y: 0, z: 0 } });
   });
 });
+
+describe("area skills", () => {
+  it("send the aimed spot as a point target and read as used at that spot", () => {
+    const aim = { to: { point: { x: 10, y: 20, z: 30 } }, label: "P", z: 30 };
+    const p = { key: "k", actor: "a", entry: "beam", aim, companions: [], params: {} };
+    expect(toCompose(p).target).toEqual({ point: { x: 10, y: 20, z: 30 } });
+    const t = (k: string, v?: Record<string, string>) => `${k}:${v?.target ?? ""}`;
+    expect(describePlanned(p, [{ ref: "a", name: "A" }], [], t)).toBe("plan.use_on:P");
+  });
+});

@@ -84,6 +84,8 @@ class Step(Frozen):
     # 这一步用的技能：动作做完的那一刻由引擎执行（结算时），参数是玩家选的
     entry: str | None = None
     params: dict[str, float] = {}
+    # 范围技能瞄准的那一点（玩家在地图上瞄的）：范围从使用者朝这一点展开（球以它为中心）；没有时朝第一个对象
+    aim: Point | None = None
 
 
 class Activity(Frozen):

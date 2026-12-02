@@ -755,6 +755,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/aim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aim
+         * @description 范围技能在地图上瞄的样子：范围的轮廓、范围里会受影响的人、射程够不够（和结算时同一个算法）。
+         */
+        post: operations["aim_api_aim_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/alliances": {
         parameters: {
             query?: never;
@@ -1970,6 +1990,27 @@ export interface components {
         AdminMe: {
             /** Enabled */
             enabled: boolean;
+        };
+        /**
+         * AimIn
+         * @description 在地图上瞄一个范围技能：actor 用 entry，朝 point（米）；start 是计划里他出手前的最后一个停靠点（没有是现在的位置）。
+         */
+        AimIn: {
+            /** Actor */
+            actor: string;
+            /** Entry */
+            entry: string;
+            point: components["schemas"]["Point"];
+            start?: components["schemas"]["SpotIn"] | null;
+        };
+        /** AimOut */
+        AimOut: {
+            /** Hits */
+            hits: string[];
+            /** In Range */
+            in_range: boolean;
+            /** Outline */
+            outline: components["schemas"]["LonLatPoint"][];
         };
         /** AlightIn */
         AlightIn: {
@@ -5018,6 +5059,8 @@ export interface components {
              * @default []
              */
             params: components["schemas"]["SkillParam"][];
+            /** Shape */
+            shape?: ("capsule" | "box" | "sphere" | "cone") | null;
             /**
              * Target
              * @default single
@@ -6909,6 +6952,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OkOut"];
+                };
+            };
+        };
+    };
+    aim_api_aim_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AimIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AimOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

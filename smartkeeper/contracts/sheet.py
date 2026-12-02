@@ -357,6 +357,8 @@ class SkillView(Frozen):
     toggle_on: bool | None = None
     cast_minutes: float = 0.0
     params: tuple[SkillParam, ...] = ()
+    # 范围技能的形状（设置了 shape 的）：在地图上按范围瞄准，不用选人；不是范围技能是 None
+    shape: Literal["capsule", "box", "sphere", "cone"] | None = None
 
 
 class SheetView(Frozen):

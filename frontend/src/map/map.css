@@ -205,3 +205,38 @@
   cursor: grab;
   touch-action: none;
 }
+
+/* 瞄范围技能：范围（正在瞄的实线、计划里的虚线）、地面上的影子、瞄准点；范围里会受影响的人标红 */
+.sk-map-overlay polygon {
+  stroke-linejoin: round;
+}
+.sk-aim-area {
+  fill: rgba(214, 48, 49, 0.16);
+  stroke: #d63031;
+  stroke-width: 2;
+}
+.sk-aim-area.sk-aim-planned {
+  fill: rgba(214, 48, 49, 0.08);
+  stroke-dasharray: 6 5;
+}
+.sk-aim-shadow {
+  fill: rgba(0, 0, 0, 0.07);
+  stroke: rgba(214, 48, 49, 0.45);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.sk-aim-pole {
+  stroke: #d63031;
+  stroke-width: 2;
+  stroke-dasharray: 4 4;
+}
+.sk-aim-point {
+  fill: #fff;
+  stroke: #d63031;
+  stroke-width: 3;
+}
+.sk-marker.sk-marker-hit {
+  outline: 3px solid #d63031;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 5px rgba(214, 48, 49, 0.25);
+}

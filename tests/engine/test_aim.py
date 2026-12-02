@@ -1,0 +1,181 @@
+"""范围技能按范围放：瞄地图上的一点（不用选人），范围从使用者朝那一点展开；长条两头是平的、长度是总长；
+瞄准时的预览（轮廓、范围里会受影响的人）和结算时是同一个算法。"""
+
+from __future__ import annotations
+
+from typing import Any, cast
+
+import pytest
+
+from smartkeeper.contracts import (
+    ComposedAction,
+    GroupPreset,
+    JsonValue,
+    PatchOp,
+    Point,
+    RulePack,
+    ShapeDef,
+    TargetRef,
+    ValidationFailed,
+)
+from smartkeeper.rules import RulesService
+from tests.engine.harness import Table, setup_table
+from tests.engine.test_uses import begin
+from tests.fixtures import load_pack
+
+
+def beam_pack(affects: str = "") -> RulePack:
+    """beam：从自己朝瞄的方向、长 100 米、宽 20 米的长条；zap：单体。"""
+    pack = load_pack("single")
+    tpl = pack.templates[0]
+    g = tpl.groups[0]
+    extra = f'\naffects = "{affects}"' if affects else ""
+    presets = (
+        GroupPreset(
+            name="beam",
+            fields={"level": 1},
+            config=f"shape = capsule(length=100, width=20){extra}",
+            script="target.damage(1)",
+        ),
+        GroupPreset(name="zap", fields={"level": 1}, script="target.damage(1)"),
+    )
+    g2 = g.model_copy(
+        update={
+            "presets": (*g.presets, *presets),
+            "shapes": ShapeDef(allowed=("sphere", "capsule")),
+        }
+    )
+    tpl2 = tpl.model_copy(update={"groups": (g2, *tpl.groups[1:])})
+    return pack.model_copy(update={"templates": (tpl2, *pack.templates[1:])})
+
+
+Y = -40.0
+EYES: JsonValue = [{"tag": "eyes", "modifier": {"target": "sight_radius", "formula": "200"}}]
+
+
+def table(affects: str = "", eyes: bool = False) -> tuple[Table, str, str]:
+    pack = beam_pack(affects)
+    assert RulesService().validate_pack(pack) == []
+    t = setup_table("single", 2, pack=pack)
+    a, b = (t.entities(p)[0] for p in t.players)
+    # 都在楼的南边空地上：a 在 (0, Y)；b 在它正东 50 米；npc_1 在它正南 50 米
+    t.engine.admin_patch(
+        t.game_id,
+        [
+            PatchOp(op="replace", path=f"/entities/{a}/pos", value={"x": 0, "y": Y, "z": 0}),
+            PatchOp(op="replace", path=f"/entities/{b}/pos", value={"x": 50, "y": Y, "z": 0}),
+            PatchOp(op="replace", path="/entities/npc_1/pos", value={"x": 0, "y": Y - 50, "z": 0}),
+            # 测试规则包里的人默认谁也看不见谁：要预览标出人，先让两个玩家的角色看得见
+            *(
+                PatchOp(op="add", path=f"/entities/{x}/sheet/statuses", value=EYES)
+                for x in ((a, b) if eyes else ())
+            ),
+        ],
+    )
+    t.engine.refresh_handles(t.game_id)
+    return t, a, b
+
+
+def hit_by(t: Table, first: Any) -> set[str]:
+    others = [
+        cast(dict[str, Any], x)["target"]
+        for x in t.engine.planned_uses(t.game_id)
+        if cast(dict[str, Any], x)["area_of"] == first.seq
+    ]
+    return {x for x in [first.payload["target"], *others] if x}
+
+
+def test_aiming_at_a_point_turns_the_strip_that_way() -> None:
+    t, a, b = table()
+    begin(t)
+    e, g = t.engine, t.game_id
+    east = e.use_entry(g, a, "beam", None, {}, "x", aim=Point(x=100, y=Y, z=0))
+    assert hit_by(t, east) == {b}
+    south = e.use_entry(g, a, "beam", None, {}, "x", aim=Point(x=0, y=Y - 100, z=0))
+    assert hit_by(t, south) == {"npc_1"}
+    # 单体技能不瞄点：还是要选人
+    with pytest.raises(ValidationFailed) as ex:
+        e.use_entry(g, a, "zap", None, {}, "x", aim=Point(x=100, y=Y, z=0))
+    assert ex.value.code == "use.needs_target"
+
+
+def test_the_strip_has_flat_ends_and_its_length_is_the_whole_length() -> None:
+    """长 100 米、宽 20 米：正前方 105 米的人不在里面（以前两头是半圆，会多出 10 米）。"""
+    t, a, b = table()
+    t.engine.admin_patch(
+        t.game_id,
+        [PatchOp(op="replace", path=f"/entities/{b}/pos", value={"x": 105, "y": Y, "z": 0})],
+    )
+    begin(t)
+    u = t.engine.use_entry(t.game_id, a, "beam", None, {}, "x", aim=Point(x=10, y=Y, z=0))
+    assert hit_by(t, u) == set()
+
+
+def test_a_planned_area_skill_keeps_the_point_and_uses_it_when_resolved() -> None:
+    t, a, b = table()
+    e, g = t.engine, t.game_id
+    p0 = t.players[0]
+    east = TargetRef(kind="point", point=Point(x=100, y=Y, z=0))
+    with pytest.raises(ValidationFailed) as ex:
+        e.compose_intent(g, p0, [ComposedAction(actor=a, entry="zap", target=east)])
+    assert ex.value.code == "use.not_area"
+    intent = e.compose_intent(g, p0, [ComposedAction(actor=a, entry="beam", target=east)])
+    e.declare_action(p0, "beam", intent)
+    from tests.engine.test_timeline import wait
+
+    wait(t, t.players[1], 10)
+    e.close_round(g)
+    step = e.activities(g)[a].steps[0]
+    assert step.aim == Point(x=100, y=Y, z=0) and step.targets == ()
+    e.begin_plan(g)
+    assert e.auto_uses(g) == []
+    used = [cast(dict[str, Any], x) for x in e.planned_uses(g)]
+    assert {x["target"] for x in used} == {b}
+
+
+def test_the_preview_draws_the_strip_and_marks_who_is_in_it() -> None:
+    t, a, b = table(affects="enemies", eyes=True)
+    e, g = t.engine, t.game_id
+    p0 = t.players[0]
+    out = e.aim_preview(g, p0, a, "beam", Point(x=100, y=Y, z=0))
+    assert len(out.outline) == 4
+    assert {round(q.x) for q in out.outline} == {0, 100}  # 两头是平的：正好 0 到 100 米
+    assert {round(q.y) for q in out.outline} == {Y - 10, Y + 10}
+    # 看得见 b（在长条里）和 npc_1（在南边，不在里面）；只标 b
+    assert set(out.hits) == {b}
+    # 看不见的人不标：b 进了楼（a 在楼外看不见他），范围照样罩住他（长条不受墙挡），但不告诉 p0
+    e.admin_patch(
+        g,
+        [
+            PatchOp(op="replace", path=f"/entities/{b}/pos", value={"x": 50, "y": 10, "z": 0}),
+            PatchOp(op="replace", path=f"/entities/{b}/inside", value="bldg_low"),
+        ],
+    )
+    through = e.aim_preview(g, p0, a, "beam", Point(x=50, y=10, z=0))
+    assert through.hits == ()
+    space = e._space(g)  # pyright: ignore[reportPrivateUsage]
+    shape = e._cfg(  # pyright: ignore[reportPrivateUsage]
+        {"config": "shape = capsule(length=100, width=20)"}
+    ).shape
+    assert shape is not None
+    _, inside = e._in_shape(space, a, space.bodies[a].pos, Point(x=50, y=10, z=0), shape)  # pyright: ignore[reportPrivateUsage]
+    assert b in inside
+    # 从计划里的停靠点出手：范围从那里展开
+    moved = e.aim_preview(g, p0, a, "beam", Point(x=100, y=Y, z=0), start=Point(x=-20, y=Y, z=0))
+    assert {round(q.x) for q in moved.outline} == {-20, 80}
+    with pytest.raises(ValidationFailed):
+        e.aim_preview(g, p0, a, "zap", Point(x=100, y=Y, z=0))
+
+
+def test_the_preview_leaves_out_your_own_side_when_it_only_hits_enemies() -> None:
+    t, a, b = table(affects="enemies", eyes=True)
+    e, g = t.engine, t.game_id
+    p0, p1 = t.players
+    assert b in e.aim_preview(g, p0, a, "beam", Point(x=100, y=Y, z=0)).hits
+    # 结盟以后 b 是友军：只打敌人的范围不标他
+    to_b, to_a = e.names(g, p0).known_as(b), e.names(g, p1).known_as(a)
+    assert to_b is not None and to_a is not None
+    e.propose_alliance(g, p0, to_b.ref)
+    e.propose_alliance(g, p1, to_a.ref)
+    after = e.aim_preview(g, p0, a, "beam", Point(x=100, y=Y, z=0))
+    assert b not in after.hits

@@ -46,6 +46,8 @@ export type Planned = {
   companions: string[];
   entry?: string;
   target?: { ref: string; label: string };
+  /** 范围技能瞄准的地方（在地图上瞄的，不选人） */
+  aim?: Spot;
   params: Record<string, number>;
   /** 原地待着、什么也不做的秒数 */
   waitSeconds?: number;
@@ -60,11 +62,17 @@ type Ctx = {
   /** 正在设置对象和参数的技能（行动栏或角色卡上点了“使用”） */
   configuring: Skill | null;
   setConfiguring: (s: Skill | null) => void;
+  /** 正在地图上瞄的范围技能（参数已经选好） */
+  aiming: Aiming | null;
+  setAiming: (a: Aiming | null) => void;
   add: (p: Omit<Planned, "key">) => void;
   update: (key: string, p: Partial<Planned>) => void;
   remove: (key: string) => void;
   clear: () => void;
 };
+
+/** 正在地图上瞄的范围技能和选好的参数。 */
+export type Aiming = { skill: Skill; params: Record<string, number> };
 
 const PlanContext = createContext<Ctx | null>(null);
 
@@ -73,6 +81,7 @@ export function usePlanState(own: OwnChar[], skills: Skill[]): Ctx {
   const [plan, setPlan] = useState<Planned[]>([]);
   const [chosen, setActor] = useState("");
   const [configuring, setConfiguring] = useState<Skill | null>(null);
+  const [aiming, setAiming] = useState<Aiming | null>(null);
   const actor = own.some((o) => o.ref === chosen) ? chosen : (own[0]?.ref ?? "");
   const add = useCallback((p: Omit<Planned, "key">) => setPlan((xs) => [...xs, { ...p, key: `${Date.now()}-${Math.random()}` }]), []);
   const update = useCallback((key: string, p: Partial<Planned>) => setPlan((xs) => xs.map((x) => (x.key === key ? { ...x, ...p } : x))), []);
@@ -88,8 +97,8 @@ export function usePlanState(own: OwnChar[], skills: Skill[]): Ctx {
     [plan, own],
   );
   return useMemo(
-    () => ({ own, skills, plan: live, actor, setActor, configuring, setConfiguring, add, update, remove, clear }),
-    [own, skills, live, actor, configuring, add, update, remove, clear],
+    () => ({ own, skills, plan: live, actor, setActor, configuring, setConfiguring, aiming, setAiming, add, update, remove, clear }),
+    [own, skills, live, actor, configuring, aiming, add, update, remove, clear],
   );
 }
 
@@ -128,7 +137,7 @@ export function toCompose(p: Planned): Schemas["ComposeItemIn"] {
     to: p.to?.to ?? null,
     companions: p.companions,
     entry: p.entry ?? null,
-    target: p.target ? { ref: p.target.ref } : null,
+    target: p.target ? { ref: p.target.ref } : p.aim?.to.point ? { point: p.aim.to.point } : null,
     params: p.params,
     wait_seconds: Math.round(p.waitSeconds ?? 0),
   };
@@ -149,7 +158,8 @@ export function describePlanned(p: Planned, own: OwnChar[], skills: Skill[], t: 
         return `${def?.label || k} ${named ? named.label : String(v)}`;
       })
       .join(t("intel.list_sep"));
-    const base = p.target ? t("plan.use_on", { who: name(p.actor), skill: p.entry, target: p.target.label }) : t("plan.use", { who: name(p.actor), skill: p.entry });
+    const on = p.target?.label ?? p.aim?.label;
+    const base = on ? t("plan.use_on", { who: name(p.actor), skill: p.entry, target: on }) : t("plan.use", { who: name(p.actor), skill: p.entry });
     parts.push(chosen ? t("plan.with_params", { action: base, params: chosen }) : base);
   }
   if (p.waitSeconds) parts.push(t("plan.wait", { who: name(p.actor), time: formatDuration(t, p.waitSeconds) }));

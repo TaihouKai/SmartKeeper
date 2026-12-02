@@ -7,7 +7,7 @@ import { applyChanges, circle, heightCode, sphereSlices } from "./layers";
 import { buildingUnder, footprints, ghostHeight } from "./drag";
 import { nearestRoad, roadSegments } from "./snap";
 import { stackLabels } from "./declutter";
-import type { DisplayMap, FeatureKind, GhostView, MapChangeView, MarkerView, Pick, PlaceView, RouteView, SightArea, SphereView } from "./types";
+import type { AimPoint, AreaView, DisplayMap, FeatureKind, GhostView, MapChangeView, MarkerView, Pick, PlaceView, RouteView, SightArea, SphereView } from "./types";
 import "./map.css";
 
 export interface MapViewProps {
@@ -36,6 +36,12 @@ export interface MapViewProps {
   /** 松手以后的目标名牌（外面确认的），名牌下面放 ghostMenu（例如“路径点 / 终点”按钮） */
   ghost?: GhostView | null;
   ghostMenu?: ReactNode;
+  /** 瞄范围技能：开着时鼠标在地图上移动，瞄准点跟着走（离地 z0 米起），R / F 抬高、放低（每次 1 米，按住连续）；
+   * 点一下地图确定（done=true），Esc 取消（null）。瞄准点变了隔一小段时间告诉外面一次（外面问服务器范围和谁在里面） */
+  aim?: { z0: number } | null;
+  onAim?: (p: AimPoint | null, done: boolean) => void;
+  /** 范围技能的范围：正在瞄的和计划里的 */
+  areas?: AreaView[];
   /** 叠在地图上的东西（例如操作面板） */
   children?: ReactNode;
 }
@@ -87,6 +93,18 @@ function roadNear(m: maplibregl.Map, roads: ReturnType<typeof roadSegments>, pt:
   return nearestRoad(roads, (ll) => m.project(ll), pt, SNAP_PX, box);
 }
 
+/** 屏幕上 cursor 这一点下面、离地 z 米的那一点的地面位置：先当它在地面上，再按抬高的偏移反推几次。 */
+function underCursor(m: maplibregl.Map, cursor: { x: number; y: number }, z: number): maplibregl.LngLat {
+  let ll = m.unproject([cursor.x, cursor.y]);
+  if (z > 0.5) {
+    for (let k = 0; k < 4; k++) {
+      const [dx, dy] = liftOffset(m, ll.lng, ll.lat, z);
+      ll = m.unproject([cursor.x - dx, cursor.y - dy]);
+    }
+  }
+  return ll;
+}
+
 /** 屏幕上的一点：地面上 (lon, lat) 往上 z 米。 */
 function screenAt(m: maplibregl.Map, lon: number, lat: number, z: number): { x: number; y: number } {
   const p = m.project([lon, lat]);
@@ -95,7 +113,7 @@ function screenAt(m: maplibregl.Map, lon: number, lat: number, z: number): { x: 
   return { x: p.x + dx, y: p.y + dy };
 }
 
-export function MapView({ map, markers, changes, onPick, selected, height = "60vh", pin = null, places = [], focus = null, routes = [], spheres = [], sightAreas = [], snap = false, onGhost, ghost = null, ghostMenu, children }: MapViewProps) {
+export function MapView({ map, markers, changes, onPick, selected, height = "60vh", pin = null, places = [], focus = null, routes = [], spheres = [], sightAreas = [], snap = false, onGhost, ghost = null, ghostMenu, aim = null, onAim, areas = [], children }: MapViewProps) {
   const { t } = useI18n();
   const container = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -136,6 +154,13 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
   const ghostRef = useRef(ghost);
   ghostRef.current = ghost;
   const drawRef = useRef<() => void>(() => undefined);
+  // 瞄范围技能：开着没有、此刻瞄准的那一点、范围
+  const aimOnRef = useRef(false);
+  const aimAtRef = useRef<AimPoint | null>(null);
+  const onAimRef = useRef(onAim);
+  onAimRef.current = onAim;
+  const areasRef = useRef(areas);
+  areasRef.current = areas;
 
   // 浏览器开不了 WebGL（显卡驱动、远程桌面、一些手机浏览器）：地图的位置显示一句提示，页面其余部分照常能用
   const [failed, setFailed] = useState(false);
@@ -282,6 +307,12 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     m.on("click", (ev) => {
       // 只认点在地图画布上的：点名牌、目标名牌下面的按钮，或者按在名牌上拖到地图上松开（浏览器在两者的共同上层补一个 click），都不算点地图
       if (ev.originalEvent.target !== m.getCanvas()) return;
+      if (aimOnRef.current) {
+        // 瞄范围技能时点地图是确定瞄准的地方
+        const g = aimAtRef.current;
+        if (g) onAimRef.current?.(g, true);
+        return;
+      }
       pickRef.current?.(resolve(ev.point, ev.lngLat));
     });
     // 鼠标停着的时候：点下去会落在哪里（虚化的图钉；会选中建筑时是建筑高亮），选中的东西有名字就在旁边写出来
@@ -301,13 +332,13 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       ghost.remove();
       tip.remove();
       hover(null);
-      m.getCanvas().style.cursor = "";
+      m.getCanvas().style.cursor = aimOnRef.current ? "crosshair" : "";
     };
     let frame = 0;
     m.on("mousemove", (ev) => {
       cancelAnimationFrame(frame);
       // 鼠标在人物名牌、地点名字上（点了是选那个人、那个地点）或者正在拖动地图：不显示
-      if (ev.originalEvent.target !== m.getCanvas() || m.isMoving() || !readyRef.current || dragGhostRef.current) return hideGhost();
+      if (ev.originalEvent.target !== m.getCanvas() || m.isMoving() || !readyRef.current || dragGhostRef.current || aimOnRef.current) return hideGhost();
       const { point, lngLat } = ev;
       frame = requestAnimationFrame(() => {
         const r = resolve(point, lngLat);
@@ -380,17 +411,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     const tag = document.createElement("div");
     tag.className = "sk-marker sk-marker-own sk-marker-ghost";
     const mk = new maplibregl.Marker({ element: tag, anchor: "bottom" }).setLngLat([mv.lon, mv.lat]);
-    // 光标下、离地 z 米的那一点（的地面位置）：先当它在地面上，再按抬高的偏移反推几次
-    const at = (z: number) => {
-      let ll = m.unproject([cursor.x, cursor.y]);
-      if (z > 0.5) {
-        for (let k = 0; k < 4; k++) {
-          const [dx, dy] = liftOffset(m, ll.lng, ll.lat, z);
-          ll = m.unproject([cursor.x - dx, cursor.y - dy]);
-        }
-      }
-      return ll;
-    };
+    const at = (z: number) => underCursor(m, cursor, z);
     const place = (): GhostView => {
       let z = ghostHeight(wanted, null, drag.ceiling);
       let ll = at(z);
@@ -494,6 +515,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       const el = document.createElement("button");
       el.type = "button";
       el.className = mv.vehicle ? "sk-marker sk-marker-vehicle" : mv.own ? "sk-marker sk-marker-own" : mv.sensed ? "sk-marker sk-marker-sensed" : mv.dead ? "sk-marker sk-marker-dead" : "sk-marker";
+      if (mv.hit) el.classList.add("sk-marker-hit");
       el.textContent = mv.label;
       el.title = mv.label;
       let dragged = false;
@@ -585,6 +607,20 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
       const line = (pts: { x: number; y: number }[], cls: string) => {
         if (pts.length >= 2) parts.push(`<polyline class="${cls}" points="${pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}"/>`);
       };
+      const shape = (pts: { x: number; y: number }[], cls: string) => {
+        if (pts.length >= 3) parts.push(`<polygon class="${cls}" points="${pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}"/>`);
+      };
+      // 范围技能的范围：在空中的先在地面上画影子，再按高度画
+      for (const a of areasRef.current) {
+        if (a.coords.some((c) => c[2] > 0.5)) shape(a.coords.map(([lon, lat]) => screenAt(m, lon, lat, 0)), "sk-aim-shadow");
+        shape(a.coords.map(([lon, lat, z]) => screenAt(m, lon, lat, z)), a.ghost ? "sk-aim-area" : "sk-aim-area sk-aim-planned");
+      }
+      const aimAt = aimAtRef.current;
+      if (aimAt) {
+        if (aimAt.z > 0.5) line([screenAt(m, aimAt.lon, aimAt.lat, 0), screenAt(m, aimAt.lon, aimAt.lat, aimAt.z)], "sk-aim-pole");
+        const p = screenAt(m, aimAt.lon, aimAt.lat, aimAt.z);
+        parts.push(`<circle class="sk-aim-point" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="6"/>`);
+      }
       for (const r of routesRef.current) {
         if (r.coords.length < 2) continue;
         if (r.coords.some((c) => c[2] > 0.5)) line(r.coords.map(([lon, lat]) => screenAt(m, lon, lat, 0)), "sk-route-shadow");
@@ -610,7 +646,68 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
   }, [map]);
   useEffect(() => {
     drawRef.current();
-  }, [routes, ghost]);
+  }, [routes, ghost, areas]);
+
+  // 瞄范围技能：鼠标在地图上移动，瞄准点跟着走（在它的高度上）；R / F 抬高、放低；点地图确定（见上面的 click）、Esc 取消
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m || !aim) return;
+    const canvas = m.getCanvas();
+    let wanted = aim.z0;
+    let cursor: { x: number; y: number } | null = null;
+    let last = 0;
+    let timer = 0;
+    aimOnRef.current = true;
+    canvas.style.cursor = "crosshair";
+    const tell = () => {
+      window.clearTimeout(timer);
+      const now = Date.now();
+      if (now - last >= GHOST_EVERY) {
+        last = now;
+        if (aimAtRef.current) onAimRef.current?.(aimAtRef.current, false);
+      } else {
+        timer = window.setTimeout(() => {
+          last = Date.now();
+          if (aimAtRef.current) onAimRef.current?.(aimAtRef.current, false);
+        }, GHOST_EVERY - (now - last));
+      }
+    };
+    const update = () => {
+      if (!cursor) return;
+      const z = Math.max(0, wanted);
+      const ll = underCursor(m, cursor, z);
+      aimAtRef.current = { lon: ll.lng, lat: ll.lat, z };
+      drawRef.current();
+      tell();
+    };
+    const onMove = (e: PointerEvent) => {
+      const r = canvas.getBoundingClientRect();
+      cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
+      update();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if (k === "r" || k === "f") {
+        e.preventDefault();
+        wanted = Math.max(0, (aimAtRef.current?.z ?? wanted) + (k === "r" ? 1 : -1));
+        update();
+      } else if (k === "escape") {
+        e.preventDefault();
+        onAimRef.current?.(null, true);
+      }
+    };
+    canvas.addEventListener("pointermove", onMove);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      canvas.removeEventListener("pointermove", onMove);
+      window.removeEventListener("keydown", onKey);
+      window.clearTimeout(timer);
+      canvas.style.cursor = "";
+      aimOnRef.current = false;
+      aimAtRef.current = null;
+      drawRef.current();
+    };
+  }, [aim, map]);
 
   // 感知范围
   useEffect(() => {

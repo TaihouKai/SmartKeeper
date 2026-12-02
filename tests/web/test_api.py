@@ -148,3 +148,20 @@ def test_errors_to_players_name_entities_the_way_the_player_knows_them(site: Sit
     assert r.status_code == 404, r.text
     assert "ent_" not in r.text and "npc_" not in r.text
     assert me["name"] in r.text
+
+
+def test_aiming_answers_in_the_players_own_names(site: Site) -> None:
+    """在地图上瞄范围技能的接口：没有这个技能是 404，报错里不带实体编号（单体技能报 use.not_area 见引擎的测试）。"""
+    game_id, (p1, _p2) = setup_game(site)
+    start(site, game_id)
+    me = p1.get("/api/scene").json()["entities"][0]
+    r = p1.post(
+        "/api/aim",
+        json={"actor": me["ref"], "entry": "no such skill", "point": {"x": 10, "y": 10, "z": 0}},
+    )
+    assert r.status_code == 404, r.text
+    assert "ent_" not in r.text and me["name"] in r.text
+    r = p1.post(
+        "/api/aim", json={"actor": "nobody", "entry": "x", "point": {"x": 0, "y": 0, "z": 0}}
+    )
+    assert r.status_code == 404
