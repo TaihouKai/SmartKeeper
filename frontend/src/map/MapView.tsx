@@ -156,6 +156,8 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
   const overlayRef = useRef<SVGSVGElement | null>(null);
   const routesRef = useRef(routes);
   routesRef.current = routes;
+  // 停靠点的标记只在停靠点本身变了时重建：拖动中路线一直在换（预览），标记不跟着闪
+  const stopsKey = JSON.stringify(routes.map((r) => [r.stops, r.labels ?? null, r.planned ?? false, r.drag ?? null]));
   const dragGhostRef = useRef<GhostView | null>(null);
   const ghostRef = useRef(ghost);
   ghostRef.current = ghost;
@@ -823,7 +825,7 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     return () => {
       m.off("move", lift);
     };
-  }, [routes, map, t]);
+  }, [stopsKey, map, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 松手以后的目标名牌（外面确认的）：名牌挂在它的高度，下面是外面给的按钮
   const ghostMenuEl = useMemo(() => document.createElement("div"), []);

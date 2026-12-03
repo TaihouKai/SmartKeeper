@@ -517,7 +517,10 @@ export function PlayPage() {
   const [dragging, setDragging] = useState<GhostView | null>(null);
   const [dropped, setDropped] = useState<GhostView | null>(null);
   type Leg = { coords: [number, number, number][]; seconds: number; fly: boolean } | { error: unknown };
+  // 最近一次问到的路线：拖动中一动就发新的问题，回答到之前一直画着上一条（不清掉，不闪）；
+  // 问题按顺序编号，晚到的旧回答不会盖掉新的。key 是问的那个位置（松手后的菜单只认正好是这一点的回答）
   const [ghostRoute, setGhostRoute] = useState<{ key: string; legs: Leg[] } | null>(null);
+  const ghostSeq = useRef({ sent: 0, shown: 0 });
   const ghostNow = dragging ?? dropped;
   const STOP = "stop:";
   // 正在挪的那一站（计划里的条目）和它的角色；不是挪站时是 null
@@ -553,14 +556,19 @@ export function PlayPage() {
   };
   const ghostKey = ghostNow ? `${planState.roads ? "r" : "f"}|${ghostNow.ref}|${ghostNow.lon.toFixed(7)}|${ghostNow.lat.toFixed(7)}|${ghostNow.z}` : "";
   useEffect(() => {
-    if (!ghostNow) return;
-    let alive = true;
+    if (!ghostNow) {
+      // 不拖了：丢掉画着的和还没回来的
+      ghostSeq.current.shown = ghostSeq.current.sent;
+      setGhostRoute(null);
+      return;
+    }
+    const n = ++ghostSeq.current.sent;
+    const key = ghostKey;
     void fetchLegs(ghostNow).then((legs) => {
-      if (alive) setGhostRoute({ key: ghostKey, legs });
+      if (n <= ghostSeq.current.shown) return; // 更新的回答已经画了，或者已经不拖了
+      ghostSeq.current.shown = n;
+      setGhostRoute({ key, legs });
     });
-    return () => {
-      alive = false;
-    };
   }, [ghostKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // 拖完一站：先问一遍经过它的几段，都走得通才换过去；走不通就留在原处，说明原因
   const moveStop = (g: GhostView) =>
@@ -587,6 +595,9 @@ export function PlayPage() {
       setDragging(g);
     }
   };
+  // 拖动中鼠标每动一下 dragging 都是新的：路线只看“在不在拖”，不跟着每一下重算（不然停靠点的标记一直重建、闪）
+  const isDragging = dragging !== null;
+  const hasGhost = ghostNow !== null;
   const routes = useMemo<RouteView[]>(
     () => [
       ...(scene.data?.entities ?? [])
@@ -598,7 +609,7 @@ export function PlayPage() {
       ...planState.plan
         .filter((p) => plannedRoutes[legKey(p)])
         // 正在挪的那一站：进出它的两段换成正在拖的预览
-        .filter((p) => !moving || !dragging || (p.key !== moving.key && p.key !== nextStop(moving)?.key))
+        .filter((p) => !moving || !isDragging || (p.key !== moving.key && p.key !== nextStop(moving)?.key))
         .map((p) => {
           const n = planState.plan.filter((q) => q.actor === p.actor && q.to).findIndex((q) => q.key === p.key) + 1;
           const who = own.find((o) => o.ref === p.actor);
@@ -609,9 +620,9 @@ export function PlayPage() {
             drag: collecting && who ? { ref: `${STOP}${p.key}`, label: who.name, ceiling: who.fly ?? 0 } : undefined,
           };
         }),
-      ...(ghostRoute && ghostRoute.key === ghostKey ? ghostRoute.legs.flatMap((x) => ("coords" in x ? [{ coords: x.coords, stops: [], planned: true, ghost: true }] : [])) : []),
+      ...(ghostRoute && hasGhost ? ghostRoute.legs.flatMap((x) => ("coords" in x ? [{ coords: x.coords, stops: [], planned: true, ghost: true }] : [])) : []),
     ],
-    [scene.data, planState.plan, plannedRoutes, ghostRoute, ghostKey, moving, dragging, own, collecting], // eslint-disable-line react-hooks/exhaustive-deps
+    [scene.data, planState.plan, plannedRoutes, ghostRoute, hasGhost, moving, isDragging, own, collecting], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // 瞄范围技能：范围从这个角色出手的地方（计划里他最后一个停靠点，没有是现在的位置）朝瞄准的那一点展开。
   // 瞄准点一变就问服务器范围的样子和谁在里面（只认最后一次问的）；点地图确定后加进行动列表
