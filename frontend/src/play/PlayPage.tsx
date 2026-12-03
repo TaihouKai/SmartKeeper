@@ -938,6 +938,8 @@ export function PlayPage() {
                   </div>
                 )}
               </MapView>
+            ) : map.error || scene.error ? (
+              <ErrorBox error={map.error ?? scene.error} />
             ) : (
               <p className="sk-hint">{t("common.loading")}</p>
             )}
