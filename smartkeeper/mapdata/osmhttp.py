@@ -1,6 +1,7 @@
-"""联网的两个公共服务：Overpass（下载 OSM 数据，依次试几个镜像）、Nominatim（查地名）。
+"""联网的公共服务：Overpass（下载 OSM 数据，依次试几个镜像）、Nominatim 和 Photon（查地名）。
 
-两个都是 OpenStreetMap 社区的免费服务，全世界通用。请求头只带程序名，不带任何个人信息。
+都是基于 OpenStreetMap 的免费服务，全世界通用。查地名用两个：Nominatim 认得翻译过的名字（“冬宫”“圣彼得堡”），
+但对不带空格的中日文常常查歪（“新宿駅”会给出合肥市）；Photon 对当地文字的名字查得准。请求头只带程序名，不带任何个人信息。
 Nominatim 的使用规定：每秒最多一次请求、结果要缓存（缓存在 places.py 里做）。"""
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from smartkeeper.mapdata.overpass import OVERPASS_URLS
 
 USER_AGENT = "SmartKeeper-map-importer/0.2"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org"
+PHOTON_URL = "https://photon.komoot.io/api/"
 
 
 class OsmSource(Protocol):
@@ -26,9 +28,11 @@ class OsmSource(Protocol):
 
     def nominatim(self, endpoint: str, params: Mapping[str, str]) -> Any: ...
 
+    def photon(self, params: Mapping[str, str]) -> Any: ...
+
 
 class HttpOsm:
-    def __init__(self, overpass_urls: Sequence[str] = OVERPASS_URLS, tries: int = 3) -> None:
+    def __init__(self, overpass_urls: Sequence[str] = OVERPASS_URLS, tries: int = 6) -> None:
         self._urls = tuple(overpass_urls)
         self._tries = tries
         self._lock = threading.Lock()
@@ -43,7 +47,7 @@ class HttpOsm:
                         url,
                         data={"data": query},
                         headers={"User-Agent": USER_AGENT},
-                        timeout=400,
+                        timeout=200,
                     )
                     resp.raise_for_status()
                     data = cast(dict[str, Any], resp.json())
@@ -55,7 +59,8 @@ class HttpOsm:
                 except (httpx.HTTPError, ValueError) as err:
                     print(f"overpass {url} failed: {err}", file=sys.stderr)
                     last = err
-            time.sleep(10 * (attempt + 1))
+            # 公共镜像偶尔一起忙不过来（502、504）：等一会儿再轮一遍，前后等大约五分钟
+            time.sleep(20 * (attempt + 1))
         assert last is not None
         raise last
 
@@ -73,5 +78,12 @@ class HttpOsm:
                 )
             finally:
                 self._last = time.monotonic()
+        resp.raise_for_status()
+        return resp.json()
+
+    def photon(self, params: Mapping[str, str]) -> Any:
+        resp = httpx.get(
+            PHOTON_URL, params=dict(params), headers={"User-Agent": USER_AGENT}, timeout=30
+        )
         resp.raise_for_status()
         return resp.json()

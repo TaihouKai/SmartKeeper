@@ -107,23 +107,59 @@ class PlaceBook:
             found = [self._load(pid) for pid in ids]
             if all(f is not None for f in found):
                 return [f[0] for f in found if f is not None]
-        raw = self._source.nominatim(
-            "search",
-            {
-                "q": query,
-                "limit": "8",
-                "polygon_geojson": "1",
-                "polygon_threshold": "0.00005",  # 边界简化到约 5 米，行政区的边界不会太大
-                "accept-language": lang,
-            },
-        )
-        out: list[PlaceCandidate] = []
-        for r in cast(list[dict[str, Any]], raw if isinstance(raw, list) else []):
+        raws: list[dict[str, Any]] = []
+        errors: list[Exception] = []
+        try:
+            got = self._source.nominatim(
+                "search",
+                {
+                    "q": query,
+                    "limit": "8",
+                    "polygon_geojson": "1",
+                    "polygon_threshold": "0.00005",  # 边界简化到约 5 米，行政区的边界不会太大
+                    "accept-language": lang,
+                },
+            )
+            raws += cast(list[dict[str, Any]], got if isinstance(got, list) else [])
+        except Exception as err:
+            errors.append(err)
+        # Photon 查到、Nominatim 没查到的：按 OSM 的 id 向 Nominatim 补边界和（本地语言的）全名
+        try:
+            extra = self._photon(query, {_pid(r) for r in raws})
+        except Exception as err:
+            errors.append(err)
+            extra = []
+        if extra:
+            looked = self._source.nominatim(
+                "lookup",
+                {"osm_ids": ",".join(extra), "polygon_geojson": "1", "accept-language": lang},
+            )
+            raws += cast(list[dict[str, Any]], looked if isinstance(looked, list) else [])
+        if len(errors) == 2:
+            raise errors[0]
+        out: list[tuple[int, PlaceCandidate]] = []
+        for r in raws:
             c = self._keep(r)
-            if c is not None and all(o.id != c.id for o in out):
-                out.append(c)
+            if c is not None and all(o.id != c.id for _, o in out):
+                out.append((_rank(query, str(r.get("name") or "")), c))
+        ranked = [c for _, c in sorted(out, key=lambda x: x[0])]
         cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps([c.id for c in out]), encoding="utf-8")
+        cache.write_text(json.dumps([c.id for c in ranked]), encoding="utf-8")
+        return ranked
+
+    def _photon(self, query: str, have: set[str]) -> list[str]:
+        """Photon 查到的地点里 Nominatim 没给的那些（OSM 的 id）。"""
+        got = self._source.photon({"q": query, "limit": "8"})
+        body = cast(dict[str, Any], got) if isinstance(got, dict) else {}
+        feats = cast(list[dict[str, Any]], body.get("features") or [])
+        out: list[str] = []
+        for f in feats:
+            props = cast(dict[str, Any], f.get("properties") or {})
+            kind, oid = str(props.get("osm_type", "")), props.get("osm_id")
+            if kind in ("N", "W", "R") and oid is not None:
+                pid = f"{kind}{int(oid)}"
+                if pid not in have and pid not in out:
+                    out.append(pid)
         return out
 
     def _load(self, pid: str) -> tuple[PlaceCandidate, BaseGeometry | None] | None:
@@ -184,3 +220,17 @@ def circle(lon: float, lat: float, radius_m: float) -> Polygon:
         for k in range(n)
     ]
     return geom_to_lonlat(lon, lat, Polygon(ring))
+
+
+def _pid(raw: Mapping[str, Any]) -> str:
+    return f"{_TYPES.get(str(raw.get('osm_type')), '?')}{raw.get('osm_id')}"
+
+
+def _rank(query: str, name: str) -> int:
+    """名字和查的话对得上的排前面：一样 0，互相包含 1，别的 2。"""
+    q, n = query.casefold(), name.casefold()
+    if n == q:
+        return 0
+    if n and (q in n or n in q):
+        return 1
+    return 2

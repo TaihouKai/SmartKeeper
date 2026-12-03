@@ -78,6 +78,7 @@ PLACES: dict[str, dict[str, Any]] = {
         "lon": "139.7075",
         "lat": "35.665",
         "display_name": "A Ward",
+        "name": "A Ward",
         "category": "boundary",
         "type": "administrative",
         "geojson": _box(A),
@@ -88,6 +89,7 @@ PLACES: dict[str, dict[str, Any]] = {
         "lon": "139.7225",
         "lat": "35.665",
         "display_name": "B Ward",
+        "name": "B Ward",
         "category": "boundary",
         "type": "administrative",
         "geojson": _box(B),
@@ -98,6 +100,7 @@ PLACES: dict[str, dict[str, Any]] = {
         "lon": "139.7225",
         "lat": "35.675",
         "display_name": "C Ward",
+        "name": "C Ward",
         "category": "boundary",
         "type": "administrative",
         "geojson": _box(C),
@@ -108,12 +111,21 @@ PLACES: dict[str, dict[str, Any]] = {
         "lon": str(STATION[0]),
         "lat": str(STATION[1]),
         "display_name": "Station",
+        "name": "Station",
         "category": "railway",
         "type": "station",
         "geojson": {"type": "Point", "coordinates": list(STATION)},
     },
 }
-SEARCH = {"a": ["R1", "N970"], "b": ["R2"], "c": ["R3"], "everything": ["R1", "R2", "R3"]}
+SEARCH = {
+    "a": ["R1", "N970"],
+    "b": ["R2"],
+    "c": ["R3"],
+    "everything": ["R1", "R2", "R3"],
+    "b ward": ["R1", "R2"],  # Nominatim 把不相干的排在前面
+}
+# Photon 查得到的（Nominatim 查不到的车站）
+PHOTON = {"station": [("N", 970)], "a": [("R", 1), ("N", 970)]}
 _BBOX = re.compile(r"\((-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)\)")
 
 
@@ -129,6 +141,7 @@ class FakeOsm:
         self.elements = world()
         self.overpass_calls: list[tuple[float, float, float, float]] = []
         self.nominatim_calls: list[tuple[str, dict[str, str]]] = []
+        self.photon_calls: list[str] = []
         self.fail = False
 
     def overpass(self, query: str) -> dict[str, Any]:
@@ -151,3 +164,12 @@ class FakeOsm:
             return [PLACES[k] for k in SEARCH.get(params["q"].lower(), [])]
         assert endpoint == "lookup"
         return [PLACES[k] for k in params["osm_ids"].split(",") if k in PLACES]
+
+    def photon(self, params: Mapping[str, str]) -> Any:
+        self.photon_calls.append(params["q"])
+        return {
+            "features": [
+                {"properties": {"osm_type": t, "osm_id": i, "name": "x"}}
+                for t, i in PHOTON.get(params["q"].lower(), [])
+            ]
+        }

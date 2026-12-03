@@ -62,10 +62,13 @@ class OsmMapMaker:
 
     def plan(self, pieces: Sequence[RegionPiece]) -> MapPlan:
         region = self._places.region(pieces)
+        size = area_km2(region)
+        if size > self._max:  # 超过上限的不数小块（整个城市、国家的小块数也数不过来）
+            return MapPlan(area_km2=round(size, 3), tiles=0, cached=0, max_km2=self._max)
         tiles = tiles_for(region)
         dates = [d for d in (self._tiles.cached_at(t) for t in tiles) if d is not None]
         return MapPlan(
-            area_km2=round(area_km2(region), 3),
+            area_km2=round(size, 3),
             tiles=len(tiles),
             cached=len(dates),
             oldest=min(dates).date().isoformat() if dates else None,

@@ -48,6 +48,21 @@ def test_search_finds_areas_and_points_and_caches_the_answer(tmp_path: Path) -> 
     assert len(osm.nominatim_calls) == 1
 
 
+def test_search_merges_both_geocoders_and_ranks_matching_names_first(tmp_path: Path) -> None:
+    mk, osm, _ = make(tmp_path)
+    # Nominatim 查不到，Photon 查到：按 id 向 Nominatim 补全名和边界
+    (st,) = mk.search("Station", "ja")
+    assert st.id == "N970" and st.name == "Station"
+    assert osm.nominatim_calls[-1] == (
+        "lookup",
+        {"osm_ids": "N970", "polygon_geojson": "1", "accept-language": "ja"},
+    )
+    # 两边都查到的不重复
+    assert [c.id for c in mk.search("A", "en")] == ["R1", "N970"]
+    # 名字对得上的排前面
+    assert [c.id for c in mk.search("B Ward", "en")] == ["R2", "R1"]
+
+
 def test_a_place_not_in_the_cache_is_looked_up_by_id(tmp_path: Path) -> None:
     mk, osm, _ = make(tmp_path)
     plan = mk.plan([C])
