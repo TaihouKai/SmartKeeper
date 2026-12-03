@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from shapely.geometry import box
 
-from smartkeeper.contracts import IllegalState, RegionPiece, ValidationFailed
+from smartkeeper.contracts import IllegalState, MapData, Problem, RegionPiece, ValidationFailed
 from smartkeeper.mapdata import FileMapStore, OsmMapMaker, convert, dump_map
 from smartkeeper.mapdata.tiles import merge, tile_bbox, tiles_for
 from tests.fixtures.osm import FakeOsm
@@ -165,6 +165,23 @@ def test_a_failed_download_is_reported_on_the_job(tmp_path: Path) -> None:
     assert job.error is not None and job.error.code == "mapgen.failed"
     assert "overpass is down" in str(job.error.params["error"])
     assert store.list_ids() == []
+
+
+class RejectingStore(FileMapStore):
+    def save(self, map_id: str, text: str) -> MapData:
+        bad = Problem(code="map.invalid_polygon", path="features[3]", params={"id": "bldg_9"})
+        raise ValidationFailed("map.invalid", [bad])
+
+
+def test_a_map_that_fails_validation_says_which_shape(tmp_path: Path) -> None:
+    mk = OsmMapMaker(RejectingStore(tmp_path / "maps"), tmp_path / "cache", FakeOsm())
+    mk.search("A", "en")
+    mk.start("a", "a", [A])
+    job = mk.wait()
+    assert job is not None and job.state == "failed" and job.error is not None
+    assert job.error.code == "mapgen.failed"
+    assert "map.invalid_polygon" in str(job.error.params["error"])
+    assert "bldg_9" in str(job.error.params["error"])
 
 
 def test_the_map_does_not_depend_on_how_the_data_was_split() -> None:

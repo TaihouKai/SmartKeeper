@@ -267,6 +267,17 @@ def test_multipolygon_buildings_keep_their_courtyards_and_split_outer_rings() ->
     parse_map(dump_map(m))  # 写出去再读回来仍然合法
 
 
+def test_shapes_stay_valid_after_rounding_to_centimetres() -> None:
+    """一栋楼中间有一道 8 毫米宽的缝：浮点下合法，取整到厘米后缝的两条边重合。转换结果写出去要能读回来。"""
+    bbox = (35.659, 139.699, 35.662, 139.703)
+    o = convert({"elements": []}, map_id="t", name="T", bbox=bbox).origin
+    ring = [(0, 0), (10, 0), (10, 4.996), (2, 4.996), (2, 5.004), (10, 5.004), (10, 10), (0, 10)]
+    pts = [to_lonlat(o.lon, o.lat, x, y) for x, y in [*ring, ring[0]]]
+    m = convert({"elements": [way(70, {"building": "yes"}, pts)]}, map_id="t", name="T", bbox=bbox)
+    assert [f.id for f in m.features if f.kind == "building"] == ["bldg_70"]
+    parse_map(dump_map(m))
+
+
 def test_building_parts_go_into_their_building() -> None:
     lon, lat, d = 139.7000, 35.6600, 0.0004
     data = {

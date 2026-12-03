@@ -134,7 +134,14 @@ class OsmMapMaker:
                     counts[f.kind] = counts.get(f.kind, 0) + 1
                 self._set(state="done", counts=counts)
             except SmartKeeperError as err:
-                self._set(state="failed", error=Problem(code=err.code, params=err.params))
+                if (
+                    err.problems
+                ):  # 转换出来的地图通不过校验（程序的毛病）：把具体问题带上，不然查不了
+                    print(f"map generation failed: {err}", file=sys.stderr)
+                    error = Problem(code="mapgen.failed", params={"error": str(err)[:300]})
+                else:
+                    error = Problem(code=err.code, params=err.params)
+                self._set(state="failed", error=error)
             except Exception as err:  # 下载失败、数据坏了：记下来给管理员看，不让线程悄悄死掉
                 print(f"map generation failed: {err!r}", file=sys.stderr)
                 self._set(

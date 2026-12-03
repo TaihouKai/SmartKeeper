@@ -115,16 +115,23 @@ def _kind(tags: Mapping[str, str]) -> FeatureKind | None:
 type XY = tuple[float, float]
 
 
-def _polygons(geom: BaseGeometry) -> list[Polygon]:
-    """合法的多边形块（面积不到 1 平方米的不要）。"""
+def _polygons(geom: BaseGeometry, depth: int = 0) -> list[Polygon]:
+    """合法的多边形块（面积不到 1 平方米的不要）。坐标已经取整到厘米（就是写进地图文件的样子）：
+    合法的形状取整后可能自相交（几乎贴在一起的两条边），取整后再修一次，读文件时才不会被拒。"""
     if not geom.is_valid:
         geom = make_valid(geom)
     out: list[Polygon] = []
     for g in getattr(geom, "geoms", [geom]):
         if isinstance(g, Polygon) and g.area >= 1.0:
-            out.append(g)
+            rings = _ring_tuple(g)
+            snapped = Polygon(rings[0], rings[1:])
+            if snapped.is_valid:
+                if snapped.area >= 1.0:
+                    out.append(snapped)
+            elif depth < 2:
+                out += _polygons(make_valid(snapped), depth + 1)
         elif hasattr(g, "geoms"):
-            out += _polygons(g)
+            out += _polygons(g, depth)
     return out
 
 
@@ -327,15 +334,12 @@ def convert(
             continue
         if len(pts) < 4 or pts[0] != pts[-1]:
             continue
-        poly = Polygon(pts)
-        if not poly.is_valid:
-            fixed = make_valid(poly)
-            if not isinstance(fixed, Polygon):
-                continue
-            poly = fixed
-        if poly.area < 1.0:
+        # 画错的（自相交成好几块）取最大的一块
+        pieces = _polygons(Polygon(pts))
+        if not pieces:
             continue
-        ring = tuple((round(x, 2), round(y, 2)) for x, y in poly.exterior.coords)
+        poly = max(pieces, key=lambda x: x.area)
+        ring = _ring_tuple(poly)[0]
         if kind == "building":
             buildings.append((fid, tags, poly))
         else:
