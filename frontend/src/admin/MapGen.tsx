@@ -11,6 +11,7 @@ type Job = Schemas["MapJob"];
 type Piece = { place: Candidate; radius: number | null };
 
 const DEFAULT_RADIUS = 500;
+const MIN_BOUNDARY_KM2 = 0.25;
 
 /** 输入地名生成地图：查地名 → 加进范围（可以好几块）→ 看估算 → 生成，轮询进度。 */
 export function MapGen({ onDone }: { onDone: (mapId: string) => void }) {
@@ -64,7 +65,8 @@ export function MapGen({ onDone }: { onDone: (mapId: string) => void }) {
   const search = () => void act.run(async () => setFound(await call(api.GET("/api/admin/mapgen/places", { params: { query: { q: query, lang } } }))));
   const add = (c: Candidate) => {
     if (pieces.some((p) => p.place.id === c.id)) return;
-    setPieces([...pieces, { place: c, radius: c.area_km2 > 0 ? null : DEFAULT_RADIUS }]);
+    // 边界小的（一栋楼、一个广场）默认取周围一圈，大的（区、公园）按边界
+    setPieces([...pieces, { place: c, radius: c.area_km2 >= MIN_BOUNDARY_KM2 ? null : DEFAULT_RADIUS }]);
     if (!name) setName(c.name.split(",")[0] ?? "");
   };
   const update = (i: number, radius: number | null) => setPieces(pieces.map((p, k) => (k === i ? { ...p, radius } : p)));
@@ -88,8 +90,11 @@ export function MapGen({ onDone }: { onDone: (mapId: string) => void }) {
         <ul className="sk-list">
           {found.map((c) => (
             <li key={c.id}>
-              <button className="sk-link" onClick={() => add(c)}>{t("mapgen.add")}</button> {c.name}
-              <span className="sk-hint"> · {c.type || "-"} · {c.area_km2 > 0 ? t("mapgen.area", { km2: fmt(c.area_km2) }) : t("mapgen.point")}</span>
+              {/* 整行点一下就加进范围 */}
+              <button className="sk-link" title={t("mapgen.add")} disabled={pieces.some((p) => p.place.id === c.id)} onClick={() => add(c)}>
+                ＋ {c.name}
+                <span className="sk-hint"> · {c.type || "-"} · {c.area_km2 > 0 ? t("mapgen.area", { km2: fmt(c.area_km2) }) : t("mapgen.point")}</span>
+              </button>
             </li>
           ))}
         </ul>
@@ -97,24 +102,24 @@ export function MapGen({ onDone }: { onDone: (mapId: string) => void }) {
       {pieces.length > 0 && (
         <>
           <h5>{t("mapgen.pieces")}</h5>
-          <ul className="sk-list">
+          <div>
             {pieces.map((p, i) => (
-              <li key={p.place.id} className="sk-row">
-                <span>{p.place.name}</span>
-                <select value={p.radius === null ? "boundary" : "radius"} onChange={(e) => update(i, e.target.value === "boundary" ? null : DEFAULT_RADIUS)}>
+              <div key={p.place.id} className="sk-row">
+                <span className="sk-grow">{p.place.name}</span>
+                <select style={{ flex: "0 1 auto" }} value={p.radius === null ? "boundary" : "radius"} onChange={(e) => update(i, e.target.value === "boundary" ? null : DEFAULT_RADIUS)}>
                   {p.place.area_km2 > 0 && <option value="boundary">{t("mapgen.by_boundary", { km2: fmt(p.place.area_km2) })}</option>}
                   <option value="radius">{t("mapgen.by_radius")}</option>
                 </select>
                 {p.radius !== null && (
                   <label>
                     {t("mapgen.radius")}
-                    <input type="number" min={50} max={10000} step={50} value={p.radius} onChange={(e) => update(i, Number(e.target.value) || DEFAULT_RADIUS)} />
+                    <input style={{ width: "7em" }} type="number" min={50} max={10000} step={50} value={p.radius} onChange={(e) => update(i, Number(e.target.value) || DEFAULT_RADIUS)} />
                   </label>
                 )}
                 <button className="sk-link" onClick={() => setPieces(pieces.filter((_, k) => k !== i))}>{t("mapgen.remove")}</button>
-              </li>
+              </div>
             ))}
-          </ul>
+          </div>
           {plan && (
             <p className={tooBig ? "sk-error" : "sk-hint"}>
               {t("mapgen.plan", { km2: fmt(plan.area_km2), max: fmt(plan.max_km2), tiles: plan.tiles, cached: plan.cached })}

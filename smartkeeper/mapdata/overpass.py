@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+# 公共镜像，按顺序试（出错快的在前，出错时常常卡住不回的放后面）
 OVERPASS_URLS = (
     "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
 )
 
 
