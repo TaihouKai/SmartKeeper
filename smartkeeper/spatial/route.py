@@ -1,9 +1,12 @@
-"""地面上的路线：道路网上的 A* 最短路。
+"""地面上的路线：沿路走是道路网上的 A* 最短路；不沿路走是绕开楼的最短路（walk.free_route）。
 
 - 路网取自地图里的道路（kind=road 的折线）。折线的顶点按 0.5 米对齐合并，相邻顶点之间连边；
   路口在原始数据里是共用的顶点，对齐以后自然连上。
 - 被地图边缘切断、或者只差几米没连上的断头路：断头（只连着一条边的顶点）接到 BRIDGE 米以内最近的别的路上。
+- 和别的路都不连着的一小片路（车站里的通道、广场上的步道）：从离别的路最近、直线过去不穿楼的地方接上，
+  整张路网尽量连成一片。
 - 起点、终点各自接到最近的一段路上（接在垂足处；从起点直线走到垂足要不穿楼，穿楼就换下一段近的路），中间沿路网走。两点之间直线不穿过建筑时直接走直线。
+- 沿路走不通（没有路、路网连不上）时不沿路走，绕开楼；绝不穿楼走直线（除非被楼围死，怎么都走不出去）。
 - 不考虑单行道、红绿灯和人行道宽度：只是“沿着路走”，让路线和耗时像样。
 """
 
@@ -21,10 +24,12 @@ from shapely.geometry import LineString
 from shapely.geometry import Point as P2
 
 from smartkeeper.contracts import MapData, Point
-from smartkeeper.spatial.geometry import index
+from smartkeeper.spatial.walk import clear_path, free_route
 
 SNAP = 0.5  # 顶点对齐的格子（米）
 BRIDGE = 8.0  # 断头路最多跨多远接到别的路上（米）
+JOIN_SEARCH = 25.0  # 孤立的一片路找别的路接上时先看多远以内（米），找不到不穿楼的就加倍
+JOIN_MAX = 800.0  # 最多看多远
 ATTACH_SEARCH = 50.0  # 起点、终点找路接上时先看多远以内（米），找不到不穿楼的就加倍
 
 XY = tuple[float, float]
@@ -110,7 +115,70 @@ def _build(m: MapData) -> _Graph:
         a, b = g.segs[i]
         g.link(n, a, d + _d(q, g.nodes[a]), (q,))
         g.link(n, b, d + _d(q, g.nodes[b]), (q,))
+    _join(m, g)
     return g
+
+
+def _components(g: _Graph) -> list[int]:
+    comp = [-1] * len(g.nodes)
+    k = 0
+    for s in range(len(g.nodes)):
+        if comp[s] >= 0:
+            continue
+        comp[s] = k
+        stack = [s]
+        while stack:
+            u = stack.pop()
+            for v, _, _ in g.adj[u]:
+                if comp[v] < 0:
+                    comp[v] = k
+                    stack.append(v)
+        k += 1
+    return comp
+
+
+def _join(m: MapData, g: _Graph) -> None:
+    """孤立的几片路接到别的路上：从小到大，每片找离它最近、直线过去不穿楼的一段别的路（接在垂足处）。
+    已经接上的算一片（并查集），所以不会几片小的互相接成一个圈而仍然和大路网断开。"""
+    assert g.tree is not None
+    comp = _components(g)
+    parent = list(range(max(comp) + 1))
+
+    def find(c: int) -> int:
+        while parent[c] != c:
+            parent[c] = parent[parent[c]]
+            c = parent[c]
+        return c
+
+    members: dict[int, list[int]] = {}
+    for n, c in enumerate(comp):
+        members.setdefault(c, []).append(n)
+    groups = sorted(members.items(), key=lambda kv: (len(kv[1]), kv[0]))
+    for c, nodes in groups[:-1]:  # 最大的一片不用接
+        r = JOIN_SEARCH
+        while r <= JOIN_MAX:
+            found: list[tuple[float, int, int, XY]] = []
+            for n in nodes:
+                p = g.nodes[n]
+                for i in g.tree.query(P2(p).buffer(r)):
+                    i = int(i)
+                    a, b = g.segs[i]
+                    if find(comp[a]) == find(c):
+                        continue
+                    q = _foot(p, g.nodes[a], g.nodes[b])
+                    if _d(p, q) <= r:
+                        found.append((_d(p, q), n, i, q))
+            hit = next(
+                ((d, n, i, q) for d, n, i, q in sorted(found) if clear_path(m, g.nodes[n], q)), None
+            )
+            if hit is not None:
+                d, n, i, q = hit
+                a, b = g.segs[i]
+                g.link(n, a, d + _d(q, g.nodes[a]), (q,))
+                g.link(n, b, d + _d(q, g.nodes[b]), (q,))
+                parent[find(c)] = find(comp[a])
+                break
+            r *= 2
 
 
 _CACHE: dict[tuple[str, int, tuple[float, float, float, float]], _Graph] = {}
@@ -129,29 +197,10 @@ def graph(m: MapData) -> _Graph:
         return g
 
 
-def clear_path(m: MapData, a: XY, b: XY) -> bool:
-    """平面上 a 到 b 的直线不穿过建筑（a、b 所在的那栋不算：从楼里走出来、走进楼里）。"""
-    if _d(a, b) <= 1e-9:
-        return True
-    seg = LineString([a, b])
-    pa, pb = P2(a), P2(b)
-    for f in index(m).candidates(seg):
-        if f.kind != "building" or f.h <= f.min_h:
-            continue
-        if f.geom.covers(pa) or f.geom.covers(pb):
-            continue
-        if seg.crosses(f.geom) or seg.within(f.geom):
-            return False
-    return True
-
-
 def _attach(m: MapData, g: _Graph, p: XY) -> tuple[int, XY] | None:
     """p 接到哪段路上、接在哪（垂足）：从 p 直线走到垂足不穿楼的路里最近的一段。
-    由近到远找（搜索半径逐次加倍到整张图）；哪段都得穿楼（例如被楼围死的天井）时取最近的一段。"""
+    由近到远找（搜索半径逐次加倍到整张图）；哪段都得穿楼时是 None（不沿路走，绕开楼）。"""
     if g.tree is None:
-        return None
-    nearest = g.tree.nearest(P2(p))
-    if nearest is None:
         return None
     x0, y0, x1, y1 = m.bounds
     span = math.hypot(x1 - x0, y1 - y0) + _d(p, ((x0 + x1) / 2, (y0 + y1) / 2))
@@ -172,21 +221,29 @@ def _attach(m: MapData, g: _Graph, p: XY) -> tuple[int, XY] | None:
             if clear_path(m, p, q):
                 return i, q
         if r >= span:
-            break
+            return None
         r *= 2
-    a, b = g.segs[int(nearest)]
-    return int(nearest), _foot(p, g.nodes[a], g.nodes[b])
 
 
-def route(m: MapData, a: Point, b: Point) -> list[XY]:
-    """拐点（不含 a、b）。直线不穿楼、没有路网、路网连不上时是空的（走直线）。"""
+def route(m: MapData, a: Point, b: Point, roads: bool = True) -> list[XY]:
+    """拐点（不含 a、b）。roads：沿路走；不沿路走、或者沿路走不通时绕开楼走（walk.free_route）。
+    直线不穿楼时是空的（走直线）。"""
     pa, pb = (a.x, a.y), (b.x, b.y)
     if clear_path(m, pa, pb):
         return []
+    if roads:
+        via = _by_road(m, pa, pb)
+        if via is not None:
+            return via
+    return free_route(m, pa, pb)
+
+
+def _by_road(m: MapData, pa: XY, pb: XY) -> list[XY] | None:
+    """沿路网走的拐点；没有路网、连不上是 None。"""
     g = graph(m)
     sa, sb = _attach(m, g, pa), _attach(m, g, pb)
     if sa is None or sb is None:
-        return []
+        return None
     (ia, fa), (ib, fb) = sa, sb
     # 临时的起点 S、终点 T，接在各自那段路的两端（经过垂足）
     S, T = len(g.nodes), len(g.nodes) + 1
@@ -225,7 +282,7 @@ def route(m: MapData, a: Point, b: Point) -> list[XY]:
                 prev[nb] = (n, mid)
                 heapq.heappush(heap, (c + _d(pos(nb), pb), c, nb))
     if T not in prev:
-        return []
+        return None
     # 从 T 倒着找回 S，再按顺序排：每条边先经过它的中间点，再到它的终点
     pts: list[XY] = []
     chain: list[tuple[int, tuple[XY, ...]]] = []

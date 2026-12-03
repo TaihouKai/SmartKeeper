@@ -63,6 +63,21 @@ def test_a_flyer_walks_between_two_grounded_points() -> None:
     assert any(abs(p.y + 10) < 1e-6 for p in pts)  # 经过路上
 
 
+def test_off_road_walking_takes_the_short_way_round() -> None:
+    """不沿路走：贴着 tower 绕过去（不下到 Main Street），比沿路走快；计划里的移动按条目的 roads 算。"""
+    t, p0, ent = flyer(0)
+    place(t, ent, -20, 10)
+    to = Location(pos=Point(x=30, y=10, z=0))
+    by_road, road_secs, _ = t.engine.preview_route(t.game_id, p0, ent, to)
+    free, free_secs, _ = t.engine.preview_route(t.game_id, p0, ent, to, roads=False)
+    assert any(abs(p.y + 10) < 1e-6 for p in by_road)
+    assert all(-5 < p.y < 25 for p in free) and len(free) > 2  # 贴着楼角绕，不去路上
+    assert free_secs < road_secs
+    item = ActionItem(actor=ent, verb="go", destination=to, roads=False)
+    planned = t.engine.plan_intent(t.game_id, Intent(items=(item,))).items[0]
+    assert planned.move_seconds == free_secs
+
+
 def test_a_building_in_the_way_is_flown_around_by_the_shorter_side() -> None:
     """15 米高从 tower 西边飞到它东边：绕过 tower 的北边（离墙 1.5 米）比翻过 30 米的楼顶近，一路保持 15 米。"""
     t, p0, ent = flyer(100)

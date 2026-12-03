@@ -26,6 +26,8 @@ class ActionItem(Frozen):
     # 这一段移动的终点（下一个停靠点）。路线由引擎按“飞还是走”的规则找（timeline.plan_route）；
     # 要经过几个地方就写几条，同一个角色的条目按顺序衔接，每到一处都可以接着做别的事
     destination: Location | None = None
+    # 走路时沿路走（道路网）；False 是不沿路、绕开楼走最短的。飞行不管这个
+    roads: bool = True
     detail: str = ""
     act_seconds: int = Field(default=0, ge=0)  # 动作本身的耗时，解析时由 KP 估算，不含移动
     entry: str | None = None  # 用了哪个技能（条目名或 ID）：耗时至少是它的施放时间
@@ -57,6 +59,7 @@ class ComposedAction(Frozen):
 
     actor: str
     destination: Location | None = None
+    roads: bool = True  # 走路时沿路走（见 ActionItem.roads）
     companions: tuple[str, ...] = ()
     entry: str | None = None
     target: TargetRef | None = None

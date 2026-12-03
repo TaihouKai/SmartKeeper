@@ -18,7 +18,7 @@ from smartkeeper.contracts import (
 )
 from smartkeeper.spatial import flight, kinetic, roofwalk
 from smartkeeper.spatial import geometry as g
-from smartkeeper.spatial import route as roads
+from smartkeeper.spatial import route as ground
 
 
 class ShapelySpatial:
@@ -79,8 +79,10 @@ class ShapelySpatial:
     ) -> bool:
         return g.feature_within(m, changes, feature_id, center, radius)
 
-    def route(self, m: MapData, a: Point, b: Point) -> list[tuple[float, float]]:
-        return roads.route(m, a, b)
+    def route(
+        self, m: MapData, a: Point, b: Point, roads: bool = True
+    ) -> list[tuple[float, float]]:
+        return ground.route(m, a, b, roads)
 
     def flight_path(
         self, m: MapData, changes: Sequence[MapChange], a: Point, b: Point, ceiling: float

@@ -489,9 +489,12 @@ class Spatial(Protocol):
         """某个地物是否在球内（用于判断玩家是否看见了地图变化）。"""
         ...
 
-    def route(self, m: MapData, a: Point, b: Point) -> list[tuple[float, float]]:
-        """在地面上从 a 走到 b 的路线：中间的拐点（平面坐标，不含 a、b）。直线不穿过建筑时是空的（走直线）；
-        否则先走到最近的路上，沿道路网走最短路，再走到 b。路网连不上时也是空的。"""
+    def route(
+        self, m: MapData, a: Point, b: Point, roads: bool = True
+    ) -> list[tuple[float, float]]:
+        """在地面上从 a 走到 b 的路线：中间的拐点（平面坐标，不含 a、b）。直线不穿过建筑时是空的（走直线）。
+        roads（沿路走）：先走到最近的路上，沿道路网走最短路，再走到 b；路网连不上时同不沿路走。
+        不沿路走：绕开楼的最短路。不穿楼（除非被楼围死，怎么都走不出去，那时是空的）。"""
         ...
 
     def flight_path(

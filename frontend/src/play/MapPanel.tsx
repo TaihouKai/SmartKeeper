@@ -14,10 +14,26 @@ export function isShown(shown: Shown, ref: string, ch: Channel): boolean {
   return ch === "placements" ? v !== false : Boolean(v);
 }
 
-const HELP = ["person", "drag", "pin", "snap", "landmark", "place", "route", "sight", "sphere", "placement"] as const;
+const HELP = ["person", "drag", "pin", "snap", "roads", "landmark", "place", "route", "sight", "sphere", "placement"] as const;
 
-/** 叠在地图左下角的操作面板：每个自己的角色三个开关（视觉、气息的感知范围，自己放的设置物的范围），一个“吸附到路”开关，一个“?”按钮看操作说明。 */
-export function MapPanel({ entities, shown, onToggle, snap, onSnap }: { entities: PanelEntity[]; shown: Shown; onToggle: (ref: string, ch: Channel) => void; snap: boolean; onSnap: () => void }) {
+/** 叠在地图左下角的操作面板：每个自己的角色三个开关（视觉、气息的感知范围，自己放的设置物的范围），“吸附到路”“沿路走”两个开关，一个“?”按钮看操作说明。 */
+export function MapPanel({
+  entities,
+  shown,
+  onToggle,
+  snap,
+  onSnap,
+  roads,
+  onRoads,
+}: {
+  entities: PanelEntity[];
+  shown: Shown;
+  onToggle: (ref: string, ch: Channel) => void;
+  snap: boolean;
+  onSnap: () => void;
+  roads: boolean;
+  onRoads: () => void;
+}) {
   const { t } = useI18n();
   const [help, setHelp] = useState(false);
   const [open, setOpen] = useState(true);
@@ -69,6 +85,15 @@ export function MapPanel({ entities, shown, onToggle, snap, onSnap }: { entities
           <span>{t("map.panel.snap")}</span>
           <span className="sk-toggle sk-toggle-snap">
             <input type="checkbox" role="switch" checked={snap} onChange={onSnap} />
+            <span className="sk-toggle-track" />
+          </span>
+        </label>
+      )}
+      {open && (
+        <label className="pl-mp-roads" title={t("map.panel.roads_hint")}>
+          <span>{t("map.panel.roads")}</span>
+          <span className="sk-toggle sk-toggle-snap">
+            <input type="checkbox" role="switch" checked={roads} onChange={onRoads} />
             <span className="sk-toggle-track" />
           </span>
         </label>

@@ -1921,7 +1921,7 @@ export interface paths {
         };
         /**
          * Travel
-         * @description 我的每个实体走（或飞）到地图上这一点要多久。
+         * @description 我的每个实体走（或飞）到地图上这一点要多久。roads：走路时沿路走。
          */
         get: operations["travel_api_travel_get"];
         put?: never;
@@ -2382,6 +2382,11 @@ export interface components {
             params: {
                 [key: string]: number;
             };
+            /**
+             * Roads
+             * @default true
+             */
+            roads: boolean;
             target?: components["schemas"]["TargetIn"] | null;
             to?: components["schemas"]["SpotIn"] | null;
             /**
@@ -4588,6 +4593,11 @@ export interface components {
         RouteIn: {
             /** Actor */
             actor: string;
+            /**
+             * Roads
+             * @default true
+             */
+            roads: boolean;
             start?: components["schemas"]["SpotIn"] | null;
             to: components["schemas"]["SpotIn"];
         };
@@ -9278,6 +9288,7 @@ export interface operations {
             query: {
                 lon: number;
                 lat: number;
+                roads?: boolean;
             };
             header?: never;
             path?: never;

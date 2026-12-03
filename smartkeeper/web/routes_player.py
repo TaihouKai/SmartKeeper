@@ -160,6 +160,7 @@ class ComposeItemIn(BaseModel):
 
     actor: str
     to: SpotIn | None = None
+    roads: bool = True  # 走路时沿路走；False 是不沿路、绕开楼走最短的
     companions: list[str] = []
     entry: str | None = None
     target: TargetIn | None = None
@@ -186,6 +187,7 @@ class RouteIn(BaseModel):
     actor: str
     to: SpotIn
     start: SpotIn | None = None
+    roads: bool = True  # 走路时沿路走
 
 
 class RouteOut(BaseModel):
@@ -686,6 +688,7 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
             ComposedAction(
                 actor=book.entity(a.actor),
                 destination=spot(a.to) if a.to is not None else None,
+                roads=a.roads,
                 companions=tuple(book.entity(c) for c in a.companions),
                 entry=a.entry or None,
                 target=target(a.target) if a.target is not None else None,
@@ -795,7 +798,7 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
         to = spot_location(g, p.id, body.to)
         start = spot_location(g, p.id, body.start) if body.start is not None else None
         eid = ent(p, body.actor)
-        pts, secs, fly = e.preview_route(g, p.id, eid, to, start)
+        pts, secs, fly = e.preview_route(g, p.id, eid, to, start, body.roads)
         m = e.map_data(g)
         return RouteOut(
             points=[lonlat(m, q) for q in pts],
@@ -841,14 +844,16 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
 
     @r.get("/travel")
     def travel(
-        p: Annotated[Player, Depends(require_player)], lon: float, lat: float
+        p: Annotated[Player, Depends(require_player)], lon: float, lat: float, roads: bool = True
     ) -> list[TravelOut]:
-        """我的每个实体走（或飞）到地图上这一点要多久。"""
+        """我的每个实体走（或飞）到地图上这一点要多久。roads：走路时沿路走。"""
         m = e.map_data(p.game_id)
         x, y = to_meters(m.origin.lon, m.origin.lat, lon, lat)
         out: list[TravelOut] = []
         book = e.names(p.game_id, p.id)
-        for eid, (secs, fly) in e.travel_times(p.game_id, p.id, Point(x=x, y=y, z=0)).items():
+        for eid, (secs, fly) in e.travel_times(
+            p.game_id, p.id, Point(x=x, y=y, z=0), roads
+        ).items():
             out.append(
                 TravelOut(
                     ref=book.ref(eid),

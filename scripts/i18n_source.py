@@ -1425,6 +1425,12 @@ T: dict[str, tuple[str, str]] = {
         "开着时，点在路附近就算点在路上最近的地方，不会点歪",
         "When on, a tap near a road lands on the nearest spot of that road",
     ),
+    "map.panel.roads": ("沿路走", "Follow roads"),
+    "map.panel.roads_hint": (
+        "开着时走路沿着路走；关掉就不管路，绕开楼走最短的（从楼底下穿过的通道照样能走）。飞行不受影响",
+        "When on, walking follows the roads; when off, walkers take the shortest way around buildings "
+        "(passages through buildings still count). Flying is not affected",
+    ),
     "map.panel.help": ("地图怎么用", "How to use the map"),
     "map.panel.sight": ("视觉", "Sight"),
     "map.panel.presence": ("气息", "Presence"),
@@ -1452,6 +1458,11 @@ T: dict[str, tuple[str, str]] = {
     "map.help.snap_do": (
         "点下去会落在这里；建筑会先高亮",
         "Where a tap will land; a building lights up instead",
+    ),
+    "map.help.roads": ("沿路走", "Follow roads"),
+    "map.help.roads_do": (
+        "开着沿路走；关掉绕开楼走最短的，计划里的路线和耗时跟着变",
+        "On: walk along roads. Off: shortest way around buildings; planned routes and times update",
     ),
     "map.help.landmark": ("棕色圆点", "Brown dots"),
     "map.help.landmark_do": (

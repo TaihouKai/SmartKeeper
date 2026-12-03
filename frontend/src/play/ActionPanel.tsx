@@ -157,7 +157,7 @@ export function ActionPanel({
   onChanged: () => void;
 }) {
   const { t } = useI18n();
-  const { own, skills, plan, actor, setActor, configuring, setConfiguring, setAiming, add, update, remove, clear } = useActionPlan();
+  const { own, skills, plan, actor, setActor, configuring, setConfiguring, setAiming, add, update, remove, clear, roads } = useActionPlan();
   const [echo, setEcho] = useState<Schemas["ActionEcho"] | null>(null);
   const [note, setNote] = useState("");
   const send = useAction();
@@ -171,7 +171,7 @@ export function ActionPanel({
 
   const doSend = () =>
     void send.run(async () => {
-      const out = await call(api.POST("/api/action/compose", { body: { actions: plan.map(toCompose), text: text.trim(), summary } }));
+      const out = await call(api.POST("/api/action/compose", { body: { actions: plan.map((p) => toCompose(p, roads)), text: text.trim(), summary } }));
       if (out.instant) {
         clear();
         onChanged();
@@ -189,7 +189,7 @@ export function ActionPanel({
   // 开关：按一下就当场切换（没人看见时）；有人看见时放进本回合的行动，等结算
   const doFlip = (s: Skill) =>
     void flip.run(async () => {
-      const out = await call(api.POST("/api/action/compose", { body: { actions: [{ actor: s.entity_id, entry: s.name, params: {}, companions: [], wait_seconds: 0 }], text: "", summary: "" } }));
+      const out = await call(api.POST("/api/action/compose", { body: { actions: [{ actor: s.entity_id, entry: s.name, params: {}, companions: [], wait_seconds: 0, roads }], text: "", summary: "" } }));
       if (out.instant) {
         setNote("");
         onChanged();

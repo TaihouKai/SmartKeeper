@@ -494,14 +494,14 @@ export function PlayPage() {
   const collecting = status.data?.game_status === "running" && (status.data.me === "act" || status.data.me === "change" || status.data.me === "submitted");
   // 路线：正在走的（服务器给的剩余路线）和行动列表里还没提交的移动（问服务器会怎么走）
   // 计划里的每一段从这个角色的上一个停靠点出发：上一个停靠点变了（删了、插了一条）就重新问
-  const legKey = (p: Planned) => `${p.key}|${JSON.stringify(lastStop(planState.plan, p.actor, p.key)?.to ?? null)}|${JSON.stringify(p.to?.to ?? null)}`;
+  const legKey = (p: Planned) => `${planState.roads ? "r" : "f"}|${p.key}|${JSON.stringify(lastStop(planState.plan, p.actor, p.key)?.to ?? null)}|${JSON.stringify(p.to?.to ?? null)}`;
   const [plannedRoutes, setPlannedRoutes] = useState<Record<string, { coords: [number, number, number][]; stops: [number, number, number][] }>>({});
   useEffect(() => {
     let alive = true;
     for (const p of planState.plan) {
       const key = legKey(p);
       if (!p.to || plannedRoutes[key]) continue;
-      const body = { actor: p.actor, to: p.to.to, start: lastStop(planState.plan, p.actor, p.key)?.to ?? null };
+      const body = { actor: p.actor, to: p.to.to, start: lastStop(planState.plan, p.actor, p.key)?.to ?? null, roads: planState.roads };
       void call(api.POST("/api/route", { body }))
         .then((r) => {
           if (alive) setPlannedRoutes((x) => ({ ...x, [key]: { coords: r.points.map((q) => [q.lon, q.lat, q.z] as [number, number, number]), stops: r.stops.map((q) => [q.lon, q.lat, q.z] as [number, number, number]) } }));
@@ -511,7 +511,7 @@ export function PlayPage() {
     return () => {
       alive = false;
     };
-  }, [planState.plan]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [planState.plan, planState.roads]); // eslint-disable-line react-hooks/exhaustive-deps
   // 拖名牌（加一站）或拖计划里的停靠点（挪一站）：拖动中、松手后的目标。问服务器经过它的几段怎么走（只认最后一次问的）：
   // 加一站是“这个角色最后一站 -> 这里”；挪一站是“上一站 -> 这里”和“这里 -> 下一站”
   const [dragging, setDragging] = useState<GhostView | null>(null);
@@ -539,7 +539,7 @@ export function PlayPage() {
     if (!to) return [];
     return Promise.all(
       legsThrough(g, to).map((body) =>
-        call(api.POST("/api/route", { body }))
+        call(api.POST("/api/route", { body: { ...body, roads: planState.roads } }))
           .then((r): Leg => ({ coords: r.points.map((q) => [q.lon, q.lat, q.z] as [number, number, number]), seconds: r.seconds, fly: r.fly }))
           .catch((error: unknown): Leg => ({ error })),
       ),
@@ -551,7 +551,7 @@ export function PlayPage() {
     const { x, y } = toMeters(o, g.lon, g.lat);
     return { point: { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, z: g.z } };
   };
-  const ghostKey = ghostNow ? `${ghostNow.ref}|${ghostNow.lon.toFixed(7)}|${ghostNow.lat.toFixed(7)}|${ghostNow.z}` : "";
+  const ghostKey = ghostNow ? `${planState.roads ? "r" : "f"}|${ghostNow.ref}|${ghostNow.lon.toFixed(7)}|${ghostNow.lat.toFixed(7)}|${ghostNow.z}` : "";
   useEffect(() => {
     if (!ghostNow) return;
     let alive = true;
@@ -807,7 +807,7 @@ export function PlayPage() {
   // 在一个位置插图钉、开卡片：是哪里、走过去要多久
   const openAt = async (lon: number, lat: number, feature: Picked["feature"], title?: string, z?: number, fly = false) => {
     const m = await call(api.GET("/api/map/project", { params: { query: { lon, lat } } }));
-    const list = await call(api.GET("/api/travel", { params: { query: { lon, lat } } }));
+    const list = await call(api.GET("/api/travel", { params: { query: { lon, lat, roads: planState.roads } } }));
     setPicked({ lon, lat, x: m.x, y: m.y, feature, list, title, z });
     if (fly) setFocus({ lon, lat, key: Date.now() });
   };
@@ -916,7 +916,7 @@ export function PlayPage() {
           <div className="pl-map">
             {map.data && scene.data ? (
               <MapView map={map.data} markers={markers} changes={scene.data.map_changes} onPick={onPick} height="100%" pin={picked ? { lon: picked.lon, lat: picked.lat } : null} places={placeViews} focus={focus} routes={routes} spheres={spheres} sightAreas={sightAreas} snap={snap} onGhost={onGhost} ghost={dropped} ghostMenu={ghostMenu} aim={aimMode} onAim={onAim} areas={areas} hits={aimHits}>
-                <MapPanel entities={panelEntities} shown={shown} onToggle={toggleSphere} snap={snap} onSnap={toggleSnap} />
+                <MapPanel entities={panelEntities} shown={shown} onToggle={toggleSphere} snap={snap} onSnap={toggleSnap} roads={planState.roads} onRoads={() => planState.setRoads(!planState.roads)} />
                 {aiming && (
                   <div className="pl-aim-bar" role="status" onClick={(e) => e.stopPropagation()}>
                     <div>{t("map.aim_bar", { skill: aiming.skill.name, m: String(Math.round(aimAt?.z ?? aimZ0)) })}</div>

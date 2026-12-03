@@ -439,7 +439,7 @@ tr.inactive { opacity: 0.5; }
 .sk-toggle input:disabled { cursor: not-allowed; }
 .sk-toggle input:focus-visible + .sk-toggle-track { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sk-toggle-snap input:checked + .sk-toggle-track { background: var(--accent); border-color: var(--accent); }
-.pl-mp-snap { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 0; color: var(--fg); font-size: 13px; padding-top: 4px; border-top: 1px solid var(--line); cursor: pointer; }
+.pl-mp-snap, .pl-mp-roads { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 0; color: var(--fg); font-size: 13px; padding-top: 4px; border-top: 1px solid var(--line); cursor: pointer; }
 .pl-mp-help-list { margin: 6px 0 0; padding-top: 6px; border-top: 1px solid var(--line); display: grid; gap: 4px; }
 .pl-mp-help-list div { display: grid; grid-template-columns: 6.5em 1fr; gap: 6px; }
 .pl-mp-help-list dt { font-weight: 600; }

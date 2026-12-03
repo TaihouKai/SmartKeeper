@@ -119,10 +119,11 @@ def _walk_points(
     start: Location,
     to: Location,
     limits: tuple[float, float] = (WALK_SLOPE, STEP_HEIGHT),
+    roads: bool = True,
 ) -> list[Point]:
     """走路的中间拐点（不含两头）。同一栋楼的楼顶上走：贴着顶面走过去（不走太陡的面、不迈太高的坎，limits）；
     走不过去、或者一头在楼里：先在原地上下到那一层，再走过去（从楼里走）。
-    别的情况：先在原地下到地面（下楼），沿地面路线走到目的地正下方，再上去（上楼）。"""
+    别的情况：先在原地下到地面（下楼），沿地面路线（roads：沿路走，否则绕开楼走最短的）走到目的地正下方，再上去（上楼）。"""
     a, b = start.pos, to.pos
     flat = math.hypot(b.x - a.x, b.y - a.y) > 1e-9
     here, there = _building_of(space, start), _building_of(space, to)
@@ -147,7 +148,7 @@ def _walk_points(
     if a.z > 1e-9:
         pts.append(Point(x=a.x, y=a.y, z=0.0))
     ga, gb = Point(x=a.x, y=a.y, z=0.0), Point(x=b.x, y=b.y, z=0.0)
-    pts += [Point(x=x, y=y, z=0.0) for x, y in space.spatial.route(space.map, ga, gb)]
+    pts += [Point(x=x, y=y, z=0.0) for x, y in space.spatial.route(space.map, ga, gb, roads)]
     if b.z > 1e-9:
         pts.append(gb)
     return pts
@@ -195,9 +196,11 @@ def _fly_points(
     return out
 
 
-def plan_route(space: Space, entity_id: str, start: Location, to: Location) -> Route:
+def plan_route(
+    space: Space, entity_id: str, start: Location, to: Location, roads: bool = True
+) -> Route:
     """从 start 到 to 的一段路线。会飞、而且有一头在空中（脚下没东西）就飞（见 _fly_points）；
-    两头都踩在实处（地面、楼里、楼顶）就走路（见 _walk_points），会飞的也一样。"""
+    两头都踩在实处（地面、楼里、楼顶）就走路（见 _walk_points，roads：沿路走），会飞的也一样。"""
     ceiling = fly_ceiling(space, entity_id)
     ride = mobility(space, entity_id)  # 在开交通工具：按那辆的速度
     walk_speed = ride[0] if ride is not None else space.derived(entity_id, "move_speed")
@@ -206,7 +209,8 @@ def plan_route(space: Space, entity_id: str, start: Location, to: Location) -> R
         legs = _fly_points(space, start, to, ceiling)
         fly_speed = ride[1] if ride is not None else space.derived(entity_id, "fly_speed")
     else:
-        legs = [(p, _WALK) for p in _walk_points(space, start, to, walk_limits(space, entity_id))]
+        limits = walk_limits(space, entity_id)
+        legs = [(p, _WALK) for p in _walk_points(space, start, to, limits, roads)]
         legs.append((to.pos, _WALK))
         fly_speed = walk_speed
     # 去掉和前一个点重合的点
@@ -238,9 +242,11 @@ def plan_route(space: Space, entity_id: str, start: Location, to: Location) -> R
     return Route(path, fracs, math.ceil(total - 1e-9), fly)
 
 
-def travel_seconds(space: Space, entity_id: str, start: Location, to: Location) -> tuple[int, bool]:
-    """从 start 到 to 要几秒，以及是不是飞过去的。"""
-    r = plan_route(space, entity_id, start, to)
+def travel_seconds(
+    space: Space, entity_id: str, start: Location, to: Location, roads: bool = True
+) -> tuple[int, bool]:
+    """从 start 到 to 要几秒，以及是不是飞过去的。roads：走路时沿路走。"""
+    r = plan_route(space, entity_id, start, to, roads)
     return r.seconds, r.fly
 
 
@@ -317,7 +323,7 @@ def _moves(space: Space, items: Sequence[ActionItem]) -> list[_Move]:
         start = here[it.actor]
         move, fly, path, fracs = 0, False, tuple[Point, ...](), tuple[float, ...]()
         if it.destination is not None and start is not None:
-            r = plan_route(space, it.actor, start, it.destination)
+            r = plan_route(space, it.actor, start, it.destination, it.roads)
             move, fly, path, fracs = r.seconds, r.fly, r.path, r.fracs
         if it.destination is not None:
             here[it.actor] = it.destination

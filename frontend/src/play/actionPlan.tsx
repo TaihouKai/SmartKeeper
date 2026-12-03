@@ -69,7 +69,20 @@ type Ctx = {
   update: (key: string, p: Partial<Planned>) => void;
   remove: (key: string) => void;
   clear: () => void;
+  /** 走路时沿路走（地图左下角的开关；不沿路是绕开楼走最短的）。计划里所有的移动都按它算 */
+  roads: boolean;
+  setRoads: (on: boolean) => void;
 };
+
+const ROADS_KEY = "sk.roads";
+
+function savedRoads(): boolean {
+  try {
+    return window.localStorage.getItem(ROADS_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
 
 /** 正在地图上瞄的范围技能和选好的参数。 */
 export type Aiming = { skill: Skill; params: Record<string, number> };
@@ -82,6 +95,15 @@ export function usePlanState(own: OwnChar[], skills: Skill[]): Ctx {
   const [chosen, setActor] = useState("");
   const [configuring, setConfiguring] = useState<Skill | null>(null);
   const [aiming, setAiming] = useState<Aiming | null>(null);
+  const [roads, setRoadsState] = useState(savedRoads);
+  const setRoads = useCallback((on: boolean) => {
+    setRoadsState(on);
+    try {
+      window.localStorage.setItem(ROADS_KEY, on ? "1" : "0");
+    } catch {
+      // 存不了（隐私模式）就只在这一页里记着
+    }
+  }, []);
   const actor = own.some((o) => o.ref === chosen) ? chosen : (own[0]?.ref ?? "");
   const add = useCallback((p: Omit<Planned, "key">) => setPlan((xs) => [...xs, { ...p, key: `${Date.now()}-${Math.random()}` }]), []);
   const update = useCallback((key: string, p: Partial<Planned>) => setPlan((xs) => xs.map((x) => (x.key === key ? { ...x, ...p } : x))), []);
@@ -97,8 +119,8 @@ export function usePlanState(own: OwnChar[], skills: Skill[]): Ctx {
     [plan, own],
   );
   return useMemo(
-    () => ({ own, skills, plan: live, actor, setActor, configuring, setConfiguring, aiming, setAiming, add, update, remove, clear }),
-    [own, skills, live, actor, configuring, aiming, add, update, remove, clear],
+    () => ({ own, skills, plan: live, actor, setActor, configuring, setConfiguring, aiming, setAiming, add, update, remove, clear, roads, setRoads }),
+    [own, skills, live, actor, configuring, aiming, add, update, remove, clear, roads, setRoads],
   );
 }
 
@@ -131,10 +153,11 @@ export function lastStop(plan: Planned[], actor: string, key?: string): Spot | n
 }
 
 /** 发给服务器的写法。 */
-export function toCompose(p: Planned): Schemas["ComposeItemIn"] {
+export function toCompose(p: Planned, roads: boolean): Schemas["ComposeItemIn"] {
   return {
     actor: p.actor,
     to: p.to?.to ?? null,
+    roads,
     companions: p.companions,
     entry: p.entry ?? null,
     target: p.target ? { ref: p.target.ref } : p.aim?.to.point ? { point: p.aim.to.point } : null,

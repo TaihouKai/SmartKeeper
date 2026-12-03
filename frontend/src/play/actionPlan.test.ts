@@ -18,7 +18,7 @@ describe("companionsFor", () => {
 describe("waiting", () => {
   it("sends the minutes as seconds and reads as a wait", () => {
     const p = { key: "k", actor: "a", companions: [], params: {}, waitSeconds: 2 };
-    expect(toCompose(p).wait_seconds).toBe(2);
+    expect(toCompose(p, true).wait_seconds).toBe(2);
     const t = (k: string, v?: Record<string, string>) => `${k}:${v?.who ?? ""}:${v?.time ?? v?.s ?? ""}`;
     expect(describePlanned(p, [{ ref: "a", name: "A" }], [], t)).toBe("plan.wait:A:time.s::2");
   });
@@ -37,7 +37,8 @@ describe("lastStop", () => {
     expect(lastStop(plan, "a", "4")?.label).toBe("S1");
     expect(lastStop(plan, "a")?.label).toBe("S4");
     expect(lastStop(plan, "b")?.label).toBe("S2");
-    expect(toCompose(plan[0]!).to).toEqual({ point: { x: 1, y: 0, z: 0 } });
+    expect(toCompose(plan[0]!, true).to).toEqual({ point: { x: 1, y: 0, z: 0 } });
+    expect(toCompose(plan[0]!, false).roads).toBe(false); // 地图上的“沿路走”开关
   });
 });
 
@@ -45,7 +46,7 @@ describe("area skills", () => {
   it("send the aimed spot as a point target and read as used at that spot", () => {
     const aim = { to: { point: { x: 10, y: 20, z: 30 } }, label: "P", z: 30 };
     const p = { key: "k", actor: "a", entry: "beam", aim, companions: [], params: {} };
-    expect(toCompose(p).target).toEqual({ point: { x: 10, y: 20, z: 30 } });
+    expect(toCompose(p, true).target).toEqual({ point: { x: 10, y: 20, z: 30 } });
     const t = (k: string, v?: Record<string, string>) => `${k}:${v?.target ?? ""}`;
     expect(describePlanned(p, [{ ref: "a", name: "A" }], [], t)).toBe("plan.use_on:P");
   });

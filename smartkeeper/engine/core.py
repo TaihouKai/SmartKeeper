@@ -1569,6 +1569,7 @@ class Engine:
                             actor=who,
                             verb="",
                             destination=a.destination,
+                            roads=a.roads,
                             group=group,
                         )
                     )
@@ -2393,10 +2394,10 @@ class Engine:
         return out
 
     def travel_times(
-        self, game_id: str, player_id: str, to: Point
+        self, game_id: str, player_id: str, to: Point, roads: bool = True
     ) -> dict[str, tuple[int | None, bool]]:
         """该玩家每个实体从现在的位置到 to（地面高度）要几秒、是不是飞过去。走不了的是 None。
-        坐在别人车上的按驾驶者算（跟着他走）。"""
+        roads：走路时沿路走。坐在别人车上的按驾驶者算（跟着他走）。"""
         space = self._space(game_id)
         rides = vehicles.table(space.state, "rides")
         out: dict[str, tuple[int | None, bool]] = {}
@@ -2408,7 +2409,7 @@ class Engine:
                 continue
             try:
                 out[who] = travel_seconds(
-                    space, eid, Location(pos=body.pos, inside=body.inside), Location(pos=to)
+                    space, eid, Location(pos=body.pos, inside=body.inside), Location(pos=to), roads
                 )
             except ValidationFailed:
                 out[who] = (None, False)
@@ -2446,9 +2447,10 @@ class Engine:
         entity_id: str,
         to: Location,
         start: Location | None = None,
+        roads: bool = True,
     ) -> tuple[list[Point], int, bool]:
         """还没提交的一段移动会怎么走：从 start（不给是现在的位置；计划里的上一个停靠点）到 to 的折线、
-        耗时、飞不飞。走不了的抛 ValidationFailed。"""
+        耗时、飞不飞。roads：走路时沿路走。走不了的抛 ValidationFailed。"""
         if entity_id not in self.controlled(game_id, player_id):
             raise ValidationFailed("compose.not_yours", entity=entity_id)
         space = self._space(game_id)
@@ -2456,7 +2458,7 @@ class Engine:
         if body is None:
             return [], 0, False
         start = start or Location(pos=body.pos, inside=body.inside)
-        r = plan_route(space, entity_id, start, to)
+        r = plan_route(space, entity_id, start, to, roads)
         return [start.pos, *r.path, to.pos], r.seconds, r.fly
 
     def fly_ceiling(self, game_id: str, entity_id: str) -> float:
