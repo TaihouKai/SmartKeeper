@@ -6,6 +6,7 @@ from collections.abc import Sequence
 
 from smartkeeper.contracts import (
     Body,
+    BuildingDamage,
     LosResult,
     MapChange,
     MapData,
@@ -16,7 +17,7 @@ from smartkeeper.contracts import (
     Track,
     ViewSlab,
 )
-from smartkeeper.spatial import flight, kinetic, roofwalk
+from smartkeeper.spatial import damage, flight, kinetic, roofwalk
 from smartkeeper.spatial import geometry as g
 from smartkeeper.spatial import route as ground
 
@@ -36,6 +37,11 @@ class ShapelySpatial:
         self, m: MapData, changes: Sequence[MapChange], bodies: Sequence[Body], shape: SweepShape
     ) -> QueryResult:
         return g.sweep(m, changes, bodies, shape)
+
+    def damage(
+        self, m: MapData, changes: Sequence[MapChange], shape: SweepShape
+    ) -> tuple[BuildingDamage, ...]:
+        return damage.damage(m, changes, shape)
 
     def line_of_sight(
         self, m: MapData, changes: Sequence[MapChange], a: Point, b: Point

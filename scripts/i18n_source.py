@@ -554,6 +554,13 @@ T: dict[str, tuple[str, str]] = {
         "this entry grants flight: while active (always, or while its toggle is on) the flight ceiling is at least fly_altitude",
     ),
     "docs.v.enable_fly.1": ("不让人飞（默认）", "no flight (default)"),
+    "docs.v.destroys_buildings.0": (
+        "范围能毁楼（要有 shape）：范围里每栋楼从被打到的最低处往上，被扫掉的体积占这一截的比例够规则书的 destroy_share"
+        "（默认一半）就从那里往上毁掉",
+        "the area can destroy buildings (needs a shape): each building is destroyed from the lowest point hit upward "
+        "when the area took at least the rulebook's destroy_share (default half) of that part",
+    ),
+    "docs.v.destroys_buildings.1": ("不毁楼（默认）", "does not destroy buildings (default)"),
     "docs.v.fly_altitude.0": (
         "飞行高度上限（米，相对地面）；不写就按规则书给的默认（按这一条的等级）",
         "flight ceiling in metres above ground; if omitted, the rulebook default for this entry's rank",
@@ -933,6 +940,7 @@ T: dict[str, tuple[str, str]] = {
     ),
     "ex.c.sight": ("对象要看得见", "The target must be visible"),
     "ex.c.enable_fly": ("让你能飞", "Lets you fly"),
+    "ex.c.destroys_buildings": ("能毁掉范围里的楼", "Can destroy buildings in the area"),
     "ex.c.fly_altitude": ("最高飞到 {x} 米", "Fly up to {x} m"),
     "ex.c.guard": (
         "守护：圈里友军受到的攻击落到你身上",
@@ -1333,6 +1341,7 @@ T: dict[str, tuple[str, str]] = {
     "map.aim_hits": ("范围里会受影响的人（标红）：{who}", "Affected in the area (red): {who}"),
     "map.aim_nobody": ("范围里没有你感知得到的人", "Nobody you can perceive is in the area"),
     "map.aim_out_of_range": ("够不着：超出射程", "Out of range"),
+    "map.aim_wrecks": ("会毁掉 {n} 栋楼（标红）", "Will destroy {n} building(s) (red)"),
     "plan.range": ("（{min}～{max}）", "({min}–{max})"),
     "plan.text_placeholder": (
         "补充说明（可以不写）：对白、怎么做、按钮没有的动作……写了会交给 KP 和上面的行动一起看",
@@ -2412,6 +2421,11 @@ T: dict[str, tuple[str, str]] = {
         "让人能飞：这一条生效时（常驻的一直生效，开关开着时生效）飞行高度上限至少是 fly_altitude；几个来源取最高",
         "Grants flight: while the entry is active (always, or while its toggle is on) the flight ceiling is at least fly_altitude; the highest source counts",
     ),
+    "config.c.destroys_buildings": (
+        "范围能毁楼：用了以后，范围里每栋楼从被打到的最低处往上，被扫掉的体积够规则书定的比例就从那里往上毁掉",
+        "The area can destroy buildings: after use, each building in it is destroyed from the lowest point hit upward "
+        "if the area took at least the rulebook's share of that part",
+    ),
     "config.c.fly_altitude": (
         "飞行高度上限（米，相对地面的绝对高度）；和 enable_fly 一起用，不写就按规则书给的默认",
         "Flight ceiling in metres above ground (absolute); used with enable_fly; if omitted, the rulebook default",
@@ -2507,6 +2521,16 @@ T: dict[str, tuple[str, str]] = {
     "rules.fly_into_floors": (
         "飞行时可以直接进出楼的任意一层",
         "Flyers can enter or leave any floor of a building directly",
+    ),
+    "rules.destroy_share": (
+        "范围技能毁楼的比例",
+        "Share of a building an area must take to destroy it",
+    ),
+    "rules.destroy_share_hint": (
+        "能毁楼的范围技能（设置里 destroys_buildings = True）打到一栋楼：从被打到的最低处往上那一截，被扫掉的体积"
+        "占到这个比例就从那里往上毁掉。0.5 是一半。",
+        "When an area skill that can destroy buildings (destroys_buildings = True) hits a building: if it takes at least "
+        "this share of the part from the lowest point hit upward, that part is destroyed. 0.5 is half.",
     ),
     "rules.fly_into_floors_hint": (
         "开着时会飞的角色贴着楼外、在那一层的高度直接进出；关着时要先落地、从地面走进楼再上楼。",
@@ -2806,6 +2830,10 @@ T: dict[str, tuple[str, str]] = {
     "ex.c.toggle": ("开关：{x} 时开着", "Switch: on while {x}"),
     "ex.c.reaction_only": ("只能在被攻击时用来应对", "Only as a response when attacked"),
     "codes.config.guard_needs_aura": ("guard 要和 aura（光环）一起用", "guard needs an aura"),
+    "codes.config.destroys_needs_shape": (
+        "destroys_buildings 要和 shape（范围）一起用",
+        "destroys_buildings needs a shape",
+    ),
     "config.c.save": (
         "命中后对象做的豁免检定（检定名，对 difficulty）；脚本里 saved 是结果",
         "a save the target makes after a hit (a check name, against difficulty); saved in the script",

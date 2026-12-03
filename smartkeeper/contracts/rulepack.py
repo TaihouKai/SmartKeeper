@@ -373,6 +373,9 @@ class RulePack(Frozen):
     fly_default: str = "0"
     # 飞行时可以直接进出楼的任意一层（贴着楼外同一高度进出，不用先落地再走进去）；关着时只能从地面进出
     fly_into_floors: bool = False
+    # 能毁楼的范围技能（设置里 destroys_buildings = True）打到一栋楼：从被打到的最低处往上那一截，
+    # 被范围扫掉的体积占到这个比例（0～1）就从那里往上毁掉
+    destroy_share: float = Field(default=0.5, gt=0, le=1)
 
     @model_validator(mode="before")
     @classmethod

@@ -303,6 +303,7 @@
       "bad_line": "Not a setting: {text}. Write name = value",
       "bad_value": "Bad value for {name}; expected {expected}",
       "call_keywords": "Arguments of {name}(…) must be name=value",
+      "destroys_needs_shape": "destroys_buildings needs a shape",
       "duplicate": "{name} is set twice",
       "guard_needs_aura": "guard needs an aura",
       "list_of_text": "{name} must be a list of names, e.g. [\"dodge\", \"block\"]",
@@ -612,6 +613,7 @@
       "cast_time": "cast time in minutes; under 1 is instant",
       "check": "the user's check (a check name); best(\"a\", \"b\") rolls several and keeps the best; None / True always hits",
       "cooldown": "cooldown in minutes",
+      "destroys_buildings": "The area can destroy buildings: after use, each building in it is destroyed from the lowest point hit upward if the area took at least the rulebook's share of that part",
       "difficulty": "the user's difficulty (a formula; distance is available)",
       "enable_fly": "Grants flight: while the entry is active (always, or while its toggle is on) the flight ceiling is at least fly_altitude; the highest source counts",
       "fixed_param": "Fix a parameter: whenever this entry (or use) is used, the parameter has this value and isn't chosen. The value can be a formula. Closing a toggle use doesn't count parameters. Only this entry's parameters, not columns",
@@ -848,6 +850,10 @@
         "0": "minutes before it can be used again",
         "1": "no cooldown (default)"
       },
+      "destroys_buildings": {
+        "0": "the area can destroy buildings (needs a shape): each building is destroyed from the lowest point hit upward when the area took at least the rulebook's destroy_share (default half) of that part",
+        "1": "does not destroy buildings (default)"
+      },
       "difficulty": {
         "0": "your side's difficulty; may use distance (metres)",
         "1": "no difficulty (default)"
@@ -977,6 +983,7 @@
       "check": "To hit: roll {x}",
       "check_best": "To hit: roll {x}, keep the best",
       "cooldown": "Cooldown {x} min",
+      "destroys_buildings": "Can destroy buildings in the area",
       "difficulty": "Difficulty {x}",
       "enable_fly": "Lets you fly",
       "fixed": "{name} is always {x}",
@@ -1428,6 +1435,7 @@
     "aim_hits": "Affected in the area (red): {who}",
     "aim_nobody": "Nobody you can perceive is in the area",
     "aim_out_of_range": "Out of range",
+    "aim_wrecks": "Will destroy {n} building(s) (red)",
     "aria": "Map",
     "building_size": "about {m} m tall, about {n} floors",
     "drag_hint": "Drag to where you want to go; while holding the mouse, R raises and F lowers (1 m per press); release, then pick “Waypoint” or “Destination”. Esc cancels",
@@ -1788,6 +1796,8 @@
     },
     "derived": "Derived values",
     "derived_hint": "Numbers computed by formula from other fields; players can't enter them. The three below are required by the engine: keep their names, but write their formulas.",
+    "destroy_share": "Share of a building an area must take to destroy it",
+    "destroy_share_hint": "When an area skill that can destroy buildings (destroys_buildings = True) hits a building: if it takes at least this share of the part from the lowest point hit upward, that part is destroyed. 0.5 is half.",
     "draft_chip": "Draft ({time})",
     "draft_discard": "Discard draft",
     "draft_saved": "Draft saved {time}",

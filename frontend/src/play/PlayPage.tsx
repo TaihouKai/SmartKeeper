@@ -631,7 +631,7 @@ export function PlayPage() {
   const aimZ0 = aimFrom?.z ?? own.find((o) => o.ref === aiming?.skill.entity_id)?.pos?.z ?? 0;
   const aimMode = useMemo(() => (aiming ? { z0: aimZ0 } : null), [aiming]); // eslint-disable-line react-hooks/exhaustive-deps
   const [aimAt, setAimAt] = useState<AimPoint | null>(null);
-  type AimShot = { rings: [number, number, number][][]; hits: string[]; inRange: boolean } | { error: unknown };
+  type AimShot = { rings: [number, number, number][][]; hits: string[]; inRange: boolean; buildings: string[] } | { error: unknown };
   // 最近一次问到的范围：鼠标一动就发新的问题，回答到之前一直显示上一个（不清掉，不闪）；
   // 问题按顺序编号，晚到的旧回答不会盖掉新的
   const [aimShot, setAimShot] = useState<AimShot | null>(null);
@@ -639,7 +639,7 @@ export function PlayPage() {
   const aimSpot = (g: AimPoint): Schemas["SpotIn"] | null => ghostSpot({ ref: "", lon: g.lon, lat: g.lat, z: g.z, roof: null, place: "", label: "" });
   const askAim = (actor: string, entry: string, point: Schemas["Point"], start: Schemas["SpotIn"] | null): Promise<AimShot> =>
     call(api.POST("/api/aim", { body: { actor, entry, point, start } }))
-      .then((r): AimShot => ({ rings: r.rings.map((ring) => ring.map((q) => [q.lon, q.lat, q.z] as [number, number, number])), hits: r.hits, inRange: r.in_range }))
+      .then((r): AimShot => ({ rings: r.rings.map((ring) => ring.map((q) => [q.lon, q.lat, q.z] as [number, number, number])), hits: r.hits, inRange: r.in_range, buildings: r.buildings ?? [] }))
       .catch((error: unknown): AimShot => ({ error }));
   const aimKey = aiming && aimAt ? `${aiming.skill.entity_id}|${aiming.skill.name}|${JSON.stringify(aimFrom?.to ?? null)}|${aimAt.lon.toFixed(7)}|${aimAt.lat.toFixed(7)}|${aimAt.z}` : "";
   useEffect(() => {
@@ -700,6 +700,8 @@ export function PlayPage() {
   // 范围会影响到的人：内容没变就是同一个数组（名牌不用重画）
   const hitKey = shotNow && "hits" in shotNow ? shotNow.hits.join("|") : "";
   const aimHits = useMemo(() => (hitKey ? hitKey.split("|") : []), [hitKey]);
+  const doomKey = shotNow && "buildings" in shotNow ? shotNow.buildings.join("|") : "";
+  const aimDoomed = useMemo(() => (doomKey ? doomKey.split("|") : []), [doomKey]);
   // 地图上显示哪些角色的哪种感知范围（操作面板上的开关）
   const [shown, setShown] = useState<Shown>({});
   const toggleSphere = (ref: string, ch: Channel) => setShown((x) => ({ ...x, [ref]: { ...x[ref], [ch]: !isShown(x, ref, ch) } }));
@@ -926,7 +928,7 @@ export function PlayPage() {
         <section className="pl-left">
           <div className="pl-map">
             {map.data && scene.data ? (
-              <MapView map={map.data} markers={markers} changes={scene.data.map_changes} onPick={onPick} height="100%" pin={picked ? { lon: picked.lon, lat: picked.lat } : null} places={placeViews} focus={focus} routes={routes} spheres={spheres} sightAreas={sightAreas} snap={snap} onGhost={onGhost} ghost={dropped} ghostMenu={ghostMenu} aim={aimMode} onAim={onAim} areas={areas} hits={aimHits}>
+              <MapView map={map.data} markers={markers} changes={scene.data.map_changes} onPick={onPick} height="100%" pin={picked ? { lon: picked.lon, lat: picked.lat } : null} places={placeViews} focus={focus} routes={routes} spheres={spheres} sightAreas={sightAreas} snap={snap} onGhost={onGhost} ghost={dropped} ghostMenu={ghostMenu} aim={aimMode} onAim={onAim} areas={areas} hits={aimHits} doomed={aimDoomed}>
                 <MapPanel entities={panelEntities} shown={shown} onToggle={toggleSphere} snap={snap} onSnap={toggleSnap} roads={planState.roads} onRoads={() => planState.setRoads(!planState.roads)} />
                 {aiming && (
                   <div className="pl-aim-bar" role="status" onClick={(e) => e.stopPropagation()}>
@@ -941,6 +943,7 @@ export function PlayPage() {
                             ? t("map.aim_hits", { who: markers.filter((mv) => aimHits.includes(mv.ref)).map((mv) => mv.label).join(t("intel.list_sep")) })
                             : t("map.aim_nobody")}
                         </div>
+                        {shotNow.buildings.length > 0 && <div className="sk-warn">{t("map.aim_wrecks", { n: String(shotNow.buildings.length) })}</div>}
                       </>
                     ) : null}
                     <button type="button" className="sk-link" onClick={stopAiming}>

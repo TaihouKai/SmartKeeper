@@ -317,6 +317,8 @@ def check_config(
             off("placement", "sheet.placement_not_allowed")
         if cfg.guard and cfg.aura is None:
             off("guard", "config.guard_needs_aura")
+        if cfg.destroys_buildings and cfg.shape is None:
+            off("destroys_buildings", "config.destroys_needs_shape")
         for key, name in [*(("check", x) for x in cfg.check), ("save", cfg.save)]:
             if name and pack.check(name) is None:
                 problems.append(

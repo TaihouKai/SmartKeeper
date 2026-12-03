@@ -676,6 +676,11 @@ export function TextSection({ pack, onChange }: { pack: Pack; onChange: (p: Pack
         <input type="checkbox" checked={pack.fly_into_floors ?? false} onChange={(e) => onChange({ ...pack, fly_into_floors: e.target.checked })} /> {t("rules.fly_into_floors")}
       </label>
       <p className="sk-hint">{t("rules.fly_into_floors_hint")}</p>
+      <label className="sk-inline" title={t("rules.destroy_share_hint")}>
+        {t("rules.destroy_share")}{" "}
+        <input type="number" min={0.05} max={1} step={0.05} style={{ width: "6em" }} value={pack.destroy_share ?? 0.5} onChange={(e) => onChange({ ...pack, destroy_share: Math.min(1, Math.max(0.05, Number(e.target.value) || 0.5)) })} />
+      </label>
+      <p className="sk-hint">{t("rules.destroy_share_hint")}</p>
     </>
   );
 }

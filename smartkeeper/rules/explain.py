@@ -256,7 +256,7 @@ class Explainer:
             return self.w("c.fixed", name=self.column_label(k), x=shown or self.formula(v))
         if k == "toggle":
             return self.w("c.toggle", x=self.formula(v)) if v else None
-        if k in ("visible", "sight", "guard", "reaction_only", "enable_fly"):
+        if k in ("visible", "sight", "guard", "reaction_only", "enable_fly", "destroys_buildings"):
             return self.w(f"c.{k}") if v not in ("", "0", "False") else None
         if k == "check":
             if s.items:

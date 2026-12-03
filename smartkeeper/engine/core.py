@@ -188,6 +188,8 @@ from smartkeeper.engine.untokened import Looks, untokened
 MAX_TEXT = 4000
 # 离地多高算在空中（米）：楼外、比这高的位置要会飞才能停
 AIR_TOL = 0.5
+# 毁楼时被打到的最低处在这个高度以下（米）就算整栋毁掉（贴着地面）
+WRECK_FLOOR = 0.5
 
 
 def _now() -> str:
@@ -3415,7 +3417,15 @@ class Engine:
                 space if instant else self._after_own_toggles(game_id, r.no, source, state, space)
             )
             # 范围技能（设置了 shape）：形状里的每个人各算一次（各自应对）；消耗、冷却、对自己的那几步只算在第一个上
-            victims = self._victims(space, source, target, cfg, aim) if cfg.shape else [target]
+            area, victims = (
+                self._victims(space, source, target, cfg, aim) if cfg.shape else (None, [target])
+            )
+            # 能毁楼的范围技能：范围里够比例的楼（用了才毁，见 _use_ops）
+            wrecked = (
+                self._wrecked(space, area, pack.destroy_share)
+                if cfg.destroys_buildings and area is not None
+                else []
+            )
             pacts = self.alliances(game_id)
 
             def ally_of(v: str | None) -> bool:
@@ -3538,6 +3548,7 @@ class Engine:
                         "param_checks": {} if extra else param_checks,
                         "param_cooldowns": {} if extra else param_cds,
                         "spends": {} if extra else spends,
+                        "buildings": [] if extra else wrecked,
                         "actions": actions,
                         "cooldown": 0 if extra else cooldown,
                         "heard_by": [] if extra else cast(JsonValue, heard),
@@ -3588,22 +3599,63 @@ class Engine:
         target: str | None,
         cfg: SkillConfig,
         aim: Point | None = None,
-    ) -> list[str | None]:
-        """范围技能打到的人：形状里除了使用者自己的每个实体，选了的对象排第一个。一个都没有时是 [None]。
+    ) -> tuple[SweepShape | None, list[str | None]]:
+        """范围技能落到地图上的形状，和打到的人：形状里除了使用者自己的每个实体，选了的对象排第一个。
+        一个都没有时是 [None]。
 
         瞄准的地方是 aim（玩家在地图上瞄的那一点），没有时是选的对象所在的地方。球形以它为中心
         （都没有时以自己为中心）；其他形状从使用者朝它展开，身后的人不算。"""
         shape = cfg.shape
         me = space.bodies.get(source)
         if shape is None or me is None:
-            return [target]
+            return None, [target]
         body = space.bodies.get(target) if target is not None and target != source else None
         toward = aim if aim is not None else (body.pos if body is not None else None)
         if toward is None and shape.kind != "sphere":
             raise ValidationFailed("use.needs_target", entity=source)
-        _, found = self._in_shape(space, source, me.pos, toward or me.pos, shape)
+        sweep, found = self._in_shape(space, source, me.pos, toward or me.pos, shape)
         found.sort(key=lambda e: (e != target, e))
-        return list[str | None](found) or [None]
+        return sweep, list[str | None](found) or [None]
+
+    def _wrecked(self, space: Space, area: SweepShape, share: float) -> list[JsonValue]:
+        """范围毁掉的楼：从被打到的最低处往上那一截被扫掉的体积够 share 的，从那里往上毁掉（贴着地面是整栋）。"""
+        out: list[JsonValue] = []
+        for d in self._spatial.damage(space.map, space.changes, area):
+            if d.share + 1e-9 >= share:
+                above: JsonValue = d.z_from if d.z_from > WRECK_FLOOR else None
+                out.append({"feature": d.feature, "above_z": above, "share": d.share})
+        return out
+
+    def _wreck(self, cur: State, raw: JsonValue, ops: list[PatchOp]) -> State:
+        """把毁掉的楼记进世界状态的 map_changes：同一栋楼已经毁过的，取毁得多的（整栋，或者更低的高度）。
+        谁知道由感知决定（_map_knowledge_ops）。"""
+        wrecks = [_obj(x) for x in _list(raw)]
+        if not wrecks:
+            return cur
+        changes = [_obj(x) for x in _list(cur.get("map_changes"))]
+        for w in wrecks:
+            fid = str(w.get("feature"))
+            above = w.get("above_z")
+            old = next((c for c in changes if c.get("feature") == fid), None)
+            if old is None:
+                changes.append(
+                    {
+                        "feature": fid,
+                        "status": "destroyed",
+                        "above_z": above,
+                        "known_by": [],
+                        "public": False,
+                    }
+                )
+                continue
+            was = old.get("above_z")
+            if was is None:
+                continue
+            if above is None or float(cast(float, above)) < float(cast(float, was)):
+                old["above_z"] = above
+        op = PatchOp(op="replace", path="/map_changes", value=cast(JsonValue, changes))
+        ops.append(op)
+        return self._world.apply(cur, [op])
 
     def _in_shape(
         self, space: Space, source: str, origin: Point, toward: Point, shape: Shape
@@ -3680,10 +3732,14 @@ class Engine:
                 if cfg.range.strip()
                 else None
             )
+            doomed = (
+                self._wrecked(space, sweep, pack.destroy_share) if cfg.destroys_buildings else []
+            )
             return AimPreview(
                 rings=rings(sweep),
                 hits=tuple(v for v in hit if v in known),
                 in_range=reach is None or self._spatial.distance(origin, aim) <= reach + 1e-6,
+                buildings=tuple(str(_obj(x).get("feature")) for x in doomed),
             )
 
     def _param_options(
@@ -4474,6 +4530,8 @@ class Engine:
                 hit = answer.get("hit")
             cur = spend_and_cool(cur, source, p.get("spends"), entry, p.get("cooldown"))
             cur = ap.cool_tags(cur, source, p.get("param_cooldowns"))
+            # 毁掉的楼：用了就算（打没打中人都一样，范围扫过去了）
+            cur = self._wreck(cur, p.get("buildings"), ops)
             group, owner = str(p.get("group") or ""), str(p.get("owner_entry") or entry)
             # 参数选了就执行的句子（例如扣同伴身上的资源）：打没打中都算
             cur = apply_actions(cur, p.get("param_costs"), source, entry, path, group, owner)

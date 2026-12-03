@@ -46,6 +46,8 @@ export interface MapViewProps {
   areas?: AreaView[];
   /** 正在瞄的范围会影响到的人（标记的 ref）：名牌标红。只改名牌的样式，不重建名牌 */
   hits?: string[];
+  /** 瞄着能毁楼的范围技能时会毁掉的楼（地物 id），标红 */
+  doomed?: string[];
   /** 叠在地图上的东西（例如操作面板） */
   children?: ReactNode;
 }
@@ -64,6 +66,7 @@ const COLORS = {
   road: "#ffffff",
   building: "#c9c2b6",
   buildingDestroyed: "#b3473a",
+  buildingDoomed: "#ff4d3d",
   landmark: "#7a5c2e",
   sight: "#12a39a",
   presence: "#9b4dca",
@@ -117,7 +120,7 @@ function screenAt(m: maplibregl.Map, lon: number, lat: number, z: number): { x: 
   return { x: p.x + dx, y: p.y + dy };
 }
 
-export function MapView({ map, markers, changes, onPick, selected, height = "60vh", pin = null, places = [], focus = null, routes = [], spheres = [], sightAreas = [], snap = false, onGhost, ghost = null, ghostMenu, aim = null, onAim, areas = [], hits = [], children }: MapViewProps) {
+export function MapView({ map, markers, changes, onPick, selected, height = "60vh", pin = null, places = [], focus = null, routes = [], spheres = [], sightAreas = [], snap = false, onGhost, ghost = null, ghostMenu, aim = null, onAim, areas = [], hits = [], doomed = [], children }: MapViewProps) {
   const { t } = useI18n();
   const container = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -255,6 +258,8 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
             "#e0a800",
             ["boolean", ["feature-state", "hover"], false],
             "#e3d3a6",
+            ["boolean", ["feature-state", "doomed"], false],
+            COLORS.buildingDoomed,
             ["get", "destroyed"],
             COLORS.buildingDestroyed,
             COLORS.building,
@@ -391,6 +396,18 @@ export function MapView({ map, markers, changes, onPick, selected, height = "60v
     };
     whenReady(apply);
   }, [data]);
+
+  // 瞄着能毁楼的范围技能：会毁掉的楼标红（只改样式，不重建图层）
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m || !doomed.length) return;
+    const set = (v: boolean) => {
+      if (!m.getSource("features")) return;
+      for (const id of doomed) m.setFeatureState({ source: "features", id }, { doomed: v });
+    };
+    whenReady(() => set(true));
+    return () => set(false);
+  }, [doomed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 选中的地物高亮
   useEffect(() => {

@@ -303,6 +303,7 @@
       "bad_line": "这一行不是设置：{text}。写成 名字 = 值",
       "bad_value": "{name} 的值不对，应该是 {expected}",
       "call_keywords": "{name}(…) 的参数要写成 参数=值",
+      "destroys_needs_shape": "destroys_buildings 要和 shape（范围）一起用",
       "duplicate": "{name} 写了两次",
       "guard_needs_aura": "guard 要和 aura（光环）一起用",
       "list_of_text": "{name} 要写成文字列表，例如 [\"dodge\", \"block\"]",
@@ -612,6 +613,7 @@
       "cast_time": "施放时间（分钟），不到 1 算瞬发",
       "check": "使用者做的检定（检定名）；几个时写 best(\"a\", \"b\")，都掷、取等级高的；None / True 是不掷骰、必中",
       "cooldown": "冷却（分钟）",
+      "destroys_buildings": "范围能毁楼：用了以后，范围里每栋楼从被打到的最低处往上，被扫掉的体积够规则书定的比例就从那里往上毁掉",
       "difficulty": "使用者这一方的难度（公式，可以用 distance）",
       "enable_fly": "让人能飞：这一条生效时（常驻的一直生效，开关开着时生效）飞行高度上限至少是 fly_altitude；几个来源取最高",
       "fixed_param": "写定一个参数：这个技能（或用法）用的时候这个参数就是这个值，不用再选。值可以是公式。开关类用法关上时不算参数。只能写这个条目的参数（规则包给的或自己加的），不能写列",
@@ -848,6 +850,10 @@
         "0": "用过以后多少分钟内不能再用",
         "1": "没有冷却（默认）"
       },
+      "destroys_buildings": {
+        "0": "范围能毁楼（要有 shape）：范围里每栋楼从被打到的最低处往上，被扫掉的体积占这一截的比例够规则书的 destroy_share（默认一半）就从那里往上毁掉",
+        "1": "不毁楼（默认）"
+      },
       "difficulty": {
         "0": "你这一方的难度，可以用 distance（距离，米）",
         "1": "没有难度（默认）"
@@ -977,6 +983,7 @@
       "check": "命中：掷{x}检定",
       "check_best": "命中：{x}都掷，取高的",
       "cooldown": "冷却 {x} 分钟",
+      "destroys_buildings": "能毁掉范围里的楼",
       "difficulty": "难度 {x}",
       "enable_fly": "让你能飞",
       "fixed": "{name}固定为 {x}",
@@ -1428,6 +1435,7 @@
     "aim_hits": "范围里会受影响的人（标红）：{who}",
     "aim_nobody": "范围里没有你感知得到的人",
     "aim_out_of_range": "够不着：超出射程",
+    "aim_wrecks": "会毁掉 {n} 栋楼（标红）",
     "aria": "地图",
     "building_size": "高约 {m} 米，约 {n} 层",
     "drag_hint": "按住拖到要去的地方，按着鼠标时 R 升高、F 降低（每次 1 米），松手后选“路径点”或“终点”；Esc 取消",
@@ -1788,6 +1796,8 @@
     },
     "derived": "推导值",
     "derived_hint": "由公式从别的字段算出来的数，玩家不能直接填。下面三项是引擎必需的：名字不能改、不能删，但公式要你来写。公式怎么写见页面底部的“公式速查”。",
+    "destroy_share": "范围技能毁楼的比例",
+    "destroy_share_hint": "能毁楼的范围技能（设置里 destroys_buildings = True）打到一栋楼：从被打到的最低处往上那一截，被扫掉的体积占到这个比例就从那里往上毁掉。0.5 是一半。",
     "draft_chip": "草稿（{time}）",
     "draft_discard": "丢弃草稿",
     "draft_saved": "草稿已保存 {time}",

@@ -30,6 +30,7 @@ from smartkeeper.contracts.sheet import (
 )
 from smartkeeper.contracts.spatial import (
     Body,
+    BuildingDamage,
     DocEntry,
     Handle,
     IntelValue,
@@ -446,6 +447,12 @@ class Spatial(Protocol):
     def sweep(
         self, m: MapData, changes: Sequence[MapChange], bodies: Sequence[Body], shape: SweepShape
     ) -> QueryResult: ...
+
+    def damage(
+        self, m: MapData, changes: Sequence[MapChange], shape: SweepShape
+    ) -> tuple[BuildingDamage, ...]:
+        """范围打到的每栋楼被占去了多少（体积比例）、从多高开始被打到。按楼排好。"""
+        ...
 
     def line_of_sight(
         self, m: MapData, changes: Sequence[MapChange], a: Point, b: Point

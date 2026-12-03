@@ -228,6 +228,9 @@ class SkillConfig(Frozen):
     # 没写 fly_altitude 就按规则包的 fly_default 在这一条上算
     enable_fly: bool = False
     fly_altitude: str = ""
+    # 范围技能能毁掉楼：用了（裁定里列了）以后，范围里每栋楼从被打到的最低处往上，被扫掉的体积占这一截的比例
+    # 达到规则包的 destroy_share 就从那里往上毁掉（整栋都在范围里就是整栋）。默认不能
+    destroys_buildings: bool = False
 
     @property
     def reactable(self) -> bool:

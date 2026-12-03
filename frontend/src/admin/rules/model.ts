@@ -44,6 +44,7 @@ export function blankPack(t: T): Pack {
     lore: [],
     fly_default: "0",
     fly_into_floors: false,
+    destroy_share: 0.5,
   };
 }
 

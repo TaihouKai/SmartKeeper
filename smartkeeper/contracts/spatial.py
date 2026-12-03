@@ -162,17 +162,27 @@ class SweepShape(Frozen):
 class AimPreview(Frozen):
     """玩家在地图上瞄范围技能时看到的：范围的样子（几圈三维的线，每圈首尾不重复，只用来画；
     例如长条是两头的圆，界面取它们的凸包当外形）、范围里会受影响的人（实体 id，只有这个玩家此刻感知得到的，
-    包括自己的角色），以及够不够得着（射程）。"""
+    包括自己的角色），够不够得着（射程），以及会毁掉的楼（技能能毁楼时）。"""
 
     rings: tuple[tuple[Point, ...], ...] = ()
     hits: tuple[str, ...] = ()
     in_range: bool = True
+    buildings: tuple[str, ...] = ()
 
 
 class BuildingHit(Frozen):
     feature: str
     z_from: float
     z_to: float
+
+
+class BuildingDamage(Frozen):
+    """范围打到的一栋楼：从多高开始被打到（z_from，米），和从那里往上那一截（还没毁掉的部分）被范围占去的体积比例
+    （share，0～1）。"""
+
+    feature: str
+    share: float
+    z_from: float
 
 
 class QueryResult(Frozen):

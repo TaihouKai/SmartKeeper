@@ -257,6 +257,10 @@ _CONFIG_VALUES: dict[str, tuple[tuple[str, str], ...]] = {
         ("公式", "docs.v.fly_altitude.0"),
         ("None", "docs.v.fly_altitude.1"),
     ),
+    "destroys_buildings": (
+        ("True", "docs.v.destroys_buildings.0"),
+        ("False", "docs.v.destroys_buildings.1"),
+    ),
 }
 _CONFIG_EXAMPLES: dict[str, str] = {
     "target": 'target = "single"',
@@ -283,6 +287,7 @@ _CONFIG_EXAMPLES: dict[str, str] = {
     "reaction_only": "reaction_only = True",
     "enable_fly": "enable_fly = True",
     "fly_altitude": "fly_altitude = 200",
+    "destroys_buildings": "destroys_buildings = True",
 }
 
 # 检定代码每一项能填什么。和 checkconfig.KEYS 一一对应

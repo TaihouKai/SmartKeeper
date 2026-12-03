@@ -2073,6 +2073,11 @@ export interface components {
         };
         /** AimOut */
         AimOut: {
+            /**
+             * Buildings
+             * @default []
+             */
+            buildings: string[];
             /** Hits */
             hits: string[];
             /** In Range */
@@ -4621,6 +4626,11 @@ export interface components {
              * @default []
              */
             checks: components["schemas"]["CheckDef"][];
+            /**
+             * Destroy Share
+             * @default 0.5
+             */
+            destroy_share: number;
             /**
              * Fly Default
              * @default 0

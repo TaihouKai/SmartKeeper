@@ -211,6 +211,7 @@ class AimOut(BaseModel):
     rings: list[list[LonLatPoint]]  # 范围的样子：几圈三维的线（每圈首尾不重复），界面取凸包当外形
     hits: list[str]  # 范围里会受影响的人（我感知得到的，包括自己的角色）：我对他们的引用
     in_range: bool  # 射程够得着
+    buildings: list[str] = []  # 会毁掉的楼（技能能毁楼时）：地物 id
 
 
 class ViewSlabOut(BaseModel):
@@ -820,6 +821,7 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
             rings=[[lonlat(m, q) for q in ring] for ring in out.rings],
             hits=[book.ref(x) for x in out.hits],
             in_range=out.in_range,
+            buildings=list(out.buildings),
         )
 
     @r.get("/viewshed")

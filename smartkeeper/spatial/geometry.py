@@ -365,7 +365,7 @@ def _sweep_capsule(
     return _hits(ents, hits)
 
 
-def _box_polygon(s: SweepShape) -> tuple[Polygon, float, float]:
+def box_polygon(s: SweepShape) -> tuple[Polygon, float, float]:
     o, t = _need_pt(s.origin, "origin"), _need_pt(s.toward, "toward")
     length, width, height = (
         _need(s.length, "length"),
@@ -387,7 +387,7 @@ def _box_polygon(s: SweepShape) -> tuple[Polygon, float, float]:
 def _sweep_box(
     m: MapData, eff: dict[str, float | None], bodies: Sequence[Body], s: SweepShape
 ) -> QueryResult:
-    poly, zlo, zhi = _box_polygon(s)
+    poly, zlo, zhi = box_polygon(s)
     ents = sorted(
         x.id
         for x in bodies

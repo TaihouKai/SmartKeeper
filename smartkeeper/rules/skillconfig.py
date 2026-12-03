@@ -44,6 +44,7 @@ KEYS: dict[str, Kind] = {
     "reaction_only": "bool",
     "enable_fly": "bool",
     "fly_altitude": "formula",
+    "destroys_buildings": "bool",
 }
 AFFECTS = ("all", "allies", "other_allies", "enemies")
 # 范围形状 -> 要写的参数（米、度）
