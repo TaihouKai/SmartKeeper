@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, call, type Schemas } from "../api/client";
 import { useI18n } from "../i18n";
 import { MapView, type DisplayMap } from "../map";
 import { ErrorBox, MarkdownView, Section } from "../ui/components";
 import { useAction, usePoll } from "../ui/hooks";
+import { MapGen } from "./MapGen";
 import { ProfileSelect } from "./ProfilesPanel";
 import { SavesCard, SeatLinks, fits, saveLabel, useSaves } from "./SavesPanel";
 
@@ -29,6 +30,16 @@ export function MaterialsPanel() {
       await call(api.PUT("/api/admin/materials/maps/{map_id}", { params: { path: { map_id: id } }, body: { text: await file.text() } }));
       void mats.refresh();
     });
+  const openMap = (m: string) => void act.run(async () => setPreview((await call(api.GET("/api/admin/materials/maps/{map_id}", { params: { path: { map_id: m } } }))) as unknown as DisplayMap));
+  // 生成好了：刷新地图列表、打开预览
+  const showMap = useCallback(
+    (m: string) => {
+      void mats.refresh();
+      openMap(m);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   return (
     <Section title={t("admin.panel.materials")}>
       <ErrorBox error={act.error} />
@@ -57,11 +68,12 @@ export function MaterialsPanel() {
       <div className="sk-card">
         <h3>{t("materials.maps")}</h3>
         {(mats.data?.maps ?? []).map((m) => (
-          <button key={m} className="sk-link" onClick={() => void act.run(async () => setPreview((await call(api.GET("/api/admin/materials/maps/{map_id}", { params: { path: { map_id: m } } }))) as unknown as DisplayMap))}>
+          <button key={m} className="sk-link" onClick={() => openMap(m)}>
             {m}
           </button>
         ))}
         <MapUpload onUpload={uploadMap} />
+        <MapGen onDone={showMap} />
         {preview && <MapView map={preview} markers={[]} changes={[]} height="40vh" />}
       </div>
     </Section>

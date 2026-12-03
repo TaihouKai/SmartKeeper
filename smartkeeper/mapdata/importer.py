@@ -1,10 +1,11 @@
-"""离线导入工具：OpenStreetMap（Overpass JSON）→ 地图文件。
+"""导入：OpenStreetMap（Overpass JSON）→ 地图文件。命令行用法：
 
     uv run python -m smartkeeper.mapdata --bbox 35.655,139.695,35.665,139.705 --id demo --name Demo
     uv run python -m smartkeeper.mapdata --overpass-file export.json --id demo --name Demo
     uv run python -m smartkeeper.mapdata --enrich maps/demo.geojson   # 给已有的地图补上类型和设施
 
-运行时只读导出的地图文件，不联网；联网只发生在这个工具里（从 Overpass 下载导出数据）。
+管理台的“输入地名生成地图”（maker.py）用的也是这里的转换。数据按 0.01° 的小块下载并缓存（tiles.py，
+命令行和服务器共用同一个缓存目录）。对局运行时只读地图文件，不联网。
 
 建筑取 OSM 的普通闭合线和多边形关系（multipolygon：带天井、中庭的楼，几块分开的楼）；楼的部件
 （building:part，OSM 的“简单三维建筑”约定，全世界通用）按所在的楼归进去：有部件的楼，实体就是这些部件
@@ -21,14 +22,14 @@ from pathlib import Path
 from typing import Any, cast
 
 from shapely import STRtree
-from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import polygonize, unary_union
 from shapely.prepared import prep
 from shapely.validation import make_valid
 
 from smartkeeper.contracts import BuildingPart, FeatureKind, MapData, MapFeature, MapOrigin
-from smartkeeper.mapdata.areas import fetch_boundaries, fetch_tiled
+from smartkeeper.mapdata.areas import fetch_boundaries
 from smartkeeper.mapdata.fileformat import dump_map, parse_map
 from smartkeeper.mapdata.heights import (
     DEFAULT_HEIGHTS,
@@ -38,9 +39,11 @@ from smartkeeper.mapdata.heights import (
     parse_length,
     parse_levels,
 )
-from smartkeeper.mapdata.overpass import OVERPASS_URLS, PLACES, overpass_query
+from smartkeeper.mapdata.osmhttp import HttpOsm, OsmSource
+from smartkeeper.mapdata.overpass import OVERPASS_URLS, PLACES
 from smartkeeper.mapdata.projection import to_lonlat, to_meters
 from smartkeeper.mapdata.roofs import MAX_ROOF_SHARE, roof_rise, roof_shape, roof_triangles
+from smartkeeper.mapdata.tiles import TileCache, merge, tiles_for
 
 ROAD_TYPES = {
     "motorway",
@@ -95,30 +98,6 @@ def feature_type(tags: Mapping[str, str]) -> str:
 def _place_area(tags: Mapping[str, str]) -> bool:
     """不是楼的一片地方，但是有名字的设施（医院、学校的院子、神社的境内）：当一个地标。"""
     return "name" in tags and tags.get("amenity", "") in PLACES.split("|")
-
-
-def fetch_overpass(
-    s: float, w: float, n: float, e: float, urls: Sequence[str] = OVERPASS_URLS
-) -> dict[str, Any]:
-    """依次尝试几个 Overpass 镜像。"""
-    import httpx
-
-    last: Exception | None = None
-    for url in urls:
-        try:
-            resp = httpx.post(
-                url,
-                data={"data": overpass_query(s, w, n, e)},
-                headers={"User-Agent": "SmartKeeper-map-importer/0.1"},
-                timeout=360,
-            )
-            resp.raise_for_status()
-            return cast(dict[str, Any], resp.json())
-        except (httpx.HTTPError, ValueError) as err:
-            print(f"overpass {url} failed: {err}", file=sys.stderr)
-            last = err
-    assert last is not None
-    raise last
 
 
 def _kind(tags: Mapping[str, str]) -> FeatureKind | None:
@@ -517,6 +496,20 @@ def _bbox_of(m: MapData) -> tuple[float, float, float, float]:
     return (s, w, n, e)
 
 
+def fetch_region(
+    region: BaseGeometry, cache_dir: Path, source: OsmSource, refresh: bool = False
+) -> dict[str, Any]:
+    """范围（经纬度）里的 OSM 数据：按小块取，有缓存用缓存（tiles.py）。"""
+    cache = TileCache(cache_dir / "tiles", source)
+    tiles = tiles_for(region)
+    chunks: list[list[dict[str, Any]]] = []
+    for k, t in enumerate(tiles):
+        elements, hit = cache.get(t, refresh)
+        chunks.append(elements)
+        print(f"tile {k + 1}/{len(tiles)} {t}: {'cache' if hit else 'download'}", file=sys.stderr)
+    return merge(chunks)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -531,10 +524,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     ap.add_argument("--out", help="输出路径，默认 maps/<id>.geojson")
     ap.add_argument("--defaults", help="建筑默认高度的 JSON 配置 {building 类型: 米}")
-    ap.add_argument("--save-raw", help="把下载到的 Overpass JSON 另存一份")
+    ap.add_argument("--save-raw", help="把用到的 Overpass 数据（合并后）另存一份")
     ap.add_argument(
         "--overpass-url", action="append", help="Overpass 服务地址，可重复；默认依次试几个公共镜像"
     )
+    ap.add_argument("--cache-dir", default="data/cache", help="OSM 数据的缓存目录（和服务器共用）")
+    ap.add_argument("--refresh", action="store_true", help="不用缓存，全部重新下载")
     ap.add_argument("--areas", help="按行政区导入：区名，逗号分隔（例如 港区,渋谷区,新宿区）")
     ap.add_argument(
         "--within", help="行政区所在的上级区域名（和 --areas 一起用，例如 東京都、Île-de-France）"
@@ -542,17 +537,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument(
         "--admin-level", type=int, default=7, help="这些行政区在 OSM 里的 admin_level（各国不同）"
     )
-    ap.add_argument("--tile", type=float, default=0.02, help="分块下载的块大小（度）")
     args = ap.parse_args(argv)
+    source = HttpOsm(args.overpass_url or OVERPASS_URLS)
+    cache_dir = Path(args.cache_dir)
+
+    def download(region: BaseGeometry) -> dict[str, Any]:
+        data = fetch_region(region, cache_dir, source, args.refresh)
+        if args.save_raw:
+            Path(args.save_raw).write_text(json.dumps(data), encoding="utf-8")
+        return data
+
     if args.enrich:
         src = Path(args.enrich)
         old = parse_map(src.read_text(encoding="utf-8"))
         if args.overpass_file:
             raw = json.loads(Path(args.overpass_file).read_text(encoding="utf-8"))
         else:
-            raw = fetch_overpass(*_bbox_of(old), urls=args.overpass_url or OVERPASS_URLS)
-            if args.save_raw:
-                Path(args.save_raw).write_text(json.dumps(raw), encoding="utf-8")
+            s0, w0, n0, e0 = _bbox_of(old)
+            raw = download(box(w0, s0, e0, n0))
         new = enrich(old, raw)
         dest = Path(args.out or src)
         dest.write_text(dump_map(new), encoding="utf-8")
@@ -562,38 +564,34 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if not args.id or not args.name:
         ap.error("--id and --name are required")
-    bbox: tuple[float, float, float, float] | None = None
+    region: BaseGeometry | None = None
     if args.bbox:
         parts = [float(x) for x in args.bbox.split(",")]
         if len(parts) != 4:
             ap.error("--bbox needs 4 numbers")
-        bbox = (parts[0], parts[1], parts[2], parts[3])
-    defaults: dict[str, float] = dict(DEFAULT_HEIGHTS)
-    if args.defaults:
-        defaults.update(json.loads(Path(args.defaults).read_text(encoding="utf-8")))
-    clip = None
-    urls = args.overpass_url or OVERPASS_URLS
+        region = box(parts[1], parts[0], parts[3], parts[2])
     if args.areas:
         if not args.within:
             ap.error("--areas needs --within")
-        clip = fetch_boundaries(
-            [a.strip() for a in args.areas.split(",")], args.within, urls, args.admin_level
+        region = fetch_boundaries(
+            [a.strip() for a in args.areas.split(",")], args.within, source, args.admin_level
         )
-        w0, s0, e0, n0 = clip.bounds
+    defaults: dict[str, float] = dict(DEFAULT_HEIGHTS)
+    if args.defaults:
+        defaults.update(json.loads(Path(args.defaults).read_text(encoding="utf-8")))
+    bbox: tuple[float, float, float, float] | None = None
+    if region is not None:
+        w0, s0, e0, n0 = region.bounds
         bbox = (s0, w0, n0, e0)
     if args.overpass_file:
         data = json.loads(Path(args.overpass_file).read_text(encoding="utf-8"))
-    elif args.areas and bbox is not None:
-        data = fetch_tiled(bbox, args.tile, urls)
-        if args.save_raw:
-            Path(args.save_raw).write_text(json.dumps(data), encoding="utf-8")
-    elif bbox is not None:
-        data = fetch_overpass(*bbox, urls=args.overpass_url or OVERPASS_URLS)
-        if args.save_raw:
-            Path(args.save_raw).write_text(json.dumps(data), encoding="utf-8")
+    elif region is not None:
+        data = download(region)
     else:
-        ap.error("need --bbox or --overpass-file")
-    result = convert(data, map_id=args.id, name=args.name, bbox=bbox, defaults=defaults, clip=clip)
+        ap.error("need --bbox, --areas or --overpass-file")
+    result = convert(
+        data, map_id=args.id, name=args.name, bbox=bbox, defaults=defaults, clip=region
+    )
     out = Path(args.out or f"maps/{args.id}.geojson")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(dump_map(result), encoding="utf-8")

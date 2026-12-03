@@ -12,6 +12,7 @@ from smartkeeper.contracts.errors import Problem
 from smartkeeper.contracts.events import Audience, Event, EventType, NewEvent
 from smartkeeper.contracts.game import RoundStatus
 from smartkeeper.contracts.geometry import Point
+from smartkeeper.contracts.mapgen import MapJob, MapPlan, PlaceCandidate, RegionPiece
 from smartkeeper.contracts.rulepack import (
     CheckSpec,
     RulePack,
@@ -407,6 +408,26 @@ class MapStore(Protocol):
 
     def save(self, map_id: str, text: str) -> MapData:
         """校验后保存一份地图文件（GeoJSON 文本）。"""
+        ...
+
+
+class MapMaker(Protocol):
+    """管理员输入地名生成地图（联网：查地名、下载 OSM 数据；下载的数据按小块缓存，几张地图重叠的部分只下载一次）。"""
+
+    def search(self, query: str, lang: str) -> list[PlaceCandidate]:
+        """查地名或地址；直接输入“纬度,经度”也行。"""
+        ...
+
+    def plan(self, pieces: Sequence[RegionPiece]) -> MapPlan: ...
+
+    def start(
+        self, map_id: str, name: str, pieces: Sequence[RegionPiece], refresh: bool = False
+    ) -> MapJob:
+        """在后台开始生成；refresh 时不用缓存、全部重新下载。"""
+        ...
+
+    def job(self) -> MapJob | None:
+        """最近一次的任务。"""
         ...
 
 

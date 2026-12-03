@@ -14,7 +14,10 @@ from smartkeeper.mapdata.heights import (
     building_min_height,
     floor_z,
 )
-from smartkeeper.mapdata.importer import convert, overpass_query
+from smartkeeper.mapdata.importer import convert
+from smartkeeper.mapdata.maker import OsmMapMaker
+from smartkeeper.mapdata.osmhttp import HttpOsm, OsmSource
+from smartkeeper.mapdata.overpass import overpass_query
 from smartkeeper.mapdata.projection import to_lonlat, to_meters
 from smartkeeper.mapdata.store import FileMapStore
 
@@ -24,6 +27,9 @@ __all__ = [
     "FORMAT",
     "FORMAT_VERSION",
     "FileMapStore",
+    "HttpOsm",
+    "OsmMapMaker",
+    "OsmSource",
     "building_height",
     "building_min_height",
     "convert",

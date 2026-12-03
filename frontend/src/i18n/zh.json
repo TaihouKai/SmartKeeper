@@ -387,6 +387,21 @@
       "no_keys": "资料库条目没有关键词：{title}",
       "no_title": "资料库条目没有标题"
     },
+    "map": {
+      "bad_id": "地图 id 只能用英文字母、数字、下划线和减号：{id}",
+      "exists": "已经有叫 {id} 的地图了，换一个 id",
+      "not_found": "没有这张地图：{id}"
+    },
+    "mapgen": {
+      "bad_radius": "半径要在 {min} 到 {max} 米之间",
+      "busy": "正在生成地图 {id}，等它完成再开始下一张",
+      "failed": "下载或转换失败：{error}",
+      "needs_radius": "{place} 只是一个点，要给一个半径",
+      "no_region": "还没有选范围",
+      "search_failed": "查地名失败：{error}",
+      "too_big": "范围太大：约 {area} 平方公里，上限 {max}",
+      "unknown_place": "找不到这个地点：{place}"
+    },
     "mention": {
       "unknown": "@ 了一个不认识的对象"
     },
@@ -1470,6 +1485,33 @@
     },
     "route_end": "目的地",
     "route_via": "路径点 {n}"
+  },
+  "mapgen": {
+    "add": "加入",
+    "area": "约 {km2} 平方公里",
+    "by_boundary": "按它的边界（{km2} 平方公里）",
+    "by_radius": "取周围一圈",
+    "done": "已生成地图 {id}：{buildings} 栋楼、{roads} 条路、{landmarks} 个地标（{tiles} 块数据里 {cached} 块来自缓存）。",
+    "downloading": "正在取数据：{done}/{tiles} 块（{cached} 块来自缓存）",
+    "failed": "地图 {id} 没生成成功：",
+    "hint": "输入地名、地址或“纬度,经度”查找，把要的地方加进范围，可以加好几块（例如两个区）。数据来自 OpenStreetMap，全世界都能用；下载过的地方会缓存，和以前的地图重叠的部分不再下载。",
+    "name": "地图名字",
+    "nothing": "没找到",
+    "oldest": "缓存里最早的一块下载于 {date}。",
+    "pieces": "地图范围",
+    "plan": "范围约 {km2} 平方公里（上限 {max}），要 {tiles} 块数据，其中 {cached} 块已经缓存。",
+    "point": "一个点（取周围一圈）",
+    "query": "地名、地址或 纬度,经度",
+    "radius": "半径（米）",
+    "refresh": "重新下载（不用缓存）",
+    "remove": "移除",
+    "search": "查找",
+    "stage": {
+      "convert": "正在转换……",
+      "save": "正在保存……"
+    },
+    "start": "生成",
+    "title": "从地名生成地图"
   },
   "materials": {
     "kp": "KP 专属部分 scenario_kp.md",

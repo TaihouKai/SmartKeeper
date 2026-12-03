@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 import sqlalchemy as sa
 
 from smartkeeper.chat import SqlChatStore
-from smartkeeper.contracts import Dice
+from smartkeeper.contracts import Dice, MapMaker
 from smartkeeper.copilot import Copilot
 from smartkeeper.engine import Engine
 from smartkeeper.kp import KP
@@ -25,6 +25,7 @@ class Services:
     packs: SqlRulePackStore
     rules: RulesService
     maps: FileMapStore
+    mapmaker: MapMaker  # 管理台输入地名生成地图（联网）
     llm_log: SqlLLMCallLog
     llm: LLMRouter  # 每局用哪套模型
     chat: SqlChatStore

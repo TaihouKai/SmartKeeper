@@ -44,7 +44,7 @@ from smartkeeper.llm import (
     SqlLLMCallLog,
     SqlLLMProfiles,
 )
-from smartkeeper.mapdata import FileMapStore
+from smartkeeper.mapdata import FileMapStore, HttpOsm, OsmMapMaker
 from smartkeeper.memory import SqlMemoryStore
 from smartkeeper.notify import WebhookNotifier
 from smartkeeper.rounds import RoundStateMachine
@@ -70,6 +70,9 @@ class Settings:
 
     db_path: str = "data/smartkeeper.db"
     maps_dir: str = "maps"
+    # 联网下载的数据的缓存（生成地图用的 OSM 小块、查过的地名），几张地图共用
+    cache_dir: str = "data/cache"
+    map_max_km2: float = 50.0  # 管理台生成地图的范围上限（平方公里）
     scenarios_dir: str = "scenarios"
     static_dir: str = "frontend/dist"
     admin_password_hash: str | None = None
@@ -98,6 +101,8 @@ class Settings:
         return Settings(
             db_path=env.get("SMARTKEEPER_DB_PATH", "data/smartkeeper.db"),
             maps_dir=env.get("SMARTKEEPER_MAPS_DIR", "maps"),
+            cache_dir=env.get("SMARTKEEPER_CACHE_DIR", "data/cache"),
+            map_max_km2=float(env.get("SMARTKEEPER_MAP_MAX_KM2", "50")),
             scenarios_dir=env.get("SMARTKEEPER_SCENARIOS_DIR", "scenarios"),
             static_dir=env.get("SMARTKEEPER_STATIC_DIR", "frontend/dist"),
             admin_password_hash=env.get("SMARTKEEPER_ADMIN_PASSWORD_HASH") or None,
@@ -297,6 +302,7 @@ def build_services(
         packs=packs,
         rules=rules,
         maps=maps,
+        mapmaker=OsmMapMaker(maps, Path(settings.cache_dir), HttpOsm(), settings.map_max_km2),
         llm_log=log,
         llm=router,
         chat=SqlChatStore(db),

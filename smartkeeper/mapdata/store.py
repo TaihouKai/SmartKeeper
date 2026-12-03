@@ -9,7 +9,7 @@ from pathlib import Path
 from smartkeeper.contracts import MapData, NotFound, ValidationFailed
 from smartkeeper.mapdata.fileformat import parse_map
 
-_ID = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
+MAP_ID = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
 
 
 class FileMapStore:
@@ -19,7 +19,7 @@ class FileMapStore:
         self._lock = threading.Lock()
 
     def _path(self, map_id: str) -> Path:
-        if not _ID.match(map_id):
+        if not MAP_ID.match(map_id):
             raise ValidationFailed("map.bad_id", id=map_id)
         return self._dir / f"{map_id}.geojson"
 

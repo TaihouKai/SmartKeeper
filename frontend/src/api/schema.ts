@@ -435,6 +435,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/mapgen/job": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mapgen Job */
+        get: operations["mapgen_job_api_admin_mapgen_job_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/mapgen/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mapgen Start */
+        post: operations["mapgen_start_api_admin_mapgen_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/mapgen/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mapgen Places */
+        get: operations["mapgen_places_api_admin_mapgen_places_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/mapgen/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mapgen Plan */
+        post: operations["mapgen_plan_api_admin_mapgen_plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/materials": {
         parameters: {
             query?: never;
@@ -3711,6 +3779,83 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** MapGenIn */
+        MapGenIn: {
+            /** Map Id */
+            map_id: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Pieces */
+            pieces: components["schemas"]["RegionPiece"][];
+            /**
+             * Refresh
+             * @default false
+             */
+            refresh: boolean;
+        };
+        /**
+         * MapJob
+         * @description 生成地图的任务。同一时间只有一个。
+         */
+        MapJob: {
+            /**
+             * Cached
+             * @default 0
+             */
+            cached: number;
+            /**
+             * Counts
+             * @default {}
+             */
+            counts: {
+                [key: string]: number;
+            };
+            /**
+             * Done
+             * @default 0
+             */
+            done: number;
+            error?: components["schemas"]["Problem"] | null;
+            /** Map Id */
+            map_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Stage
+             * @default download
+             * @enum {string}
+             */
+            stage: "download" | "convert" | "save";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "done" | "failed";
+            /**
+             * Tiles
+             * @default 0
+             */
+            tiles: number;
+        };
+        /**
+         * MapPlan
+         * @description 生成前的估算：这些块合起来多大、要下载多少小块、其中多少已经缓存。
+         */
+        MapPlan: {
+            /** Area Km2 */
+            area_km2: number;
+            /** Cached */
+            cached: number;
+            /** Max Km2 */
+            max_km2: number;
+            /** Oldest */
+            oldest?: string | null;
+            /** Tiles */
+            tiles: number;
+        };
         /** MaterialsOut */
         MaterialsOut: {
             /** Maps */
@@ -4063,6 +4208,33 @@ export interface components {
             player_id: string;
         };
         /**
+         * PlaceCandidate
+         * @description 查地名得到的一个候选地点。
+         *
+         *     id 是 OSM 的对象（"R123" 关系、"W123" 线、"N123" 点），直接输入的坐标是 "@纬度,经度"。
+         *     area_km2 是它的边界有多大；0 表示只是一个点（没有边界），只能取它周围一圈。
+         */
+        PlaceCandidate: {
+            /**
+             * Area Km2
+             * @default 0
+             */
+            area_km2: number;
+            /** Id */
+            id: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @default
+             */
+            type: string;
+        };
+        /**
          * PlaceOut
          * @description 这个玩家知道名字的地点（名字和位置的对应对谁都一样）。feature 是所在的地物（例如这栋楼），没有是 None。
          */
@@ -4328,6 +4500,21 @@ export interface components {
              * @default []
              */
             params: components["schemas"]["ReactionParam"][];
+        };
+        /** RegionIn */
+        RegionIn: {
+            /** Pieces */
+            pieces: components["schemas"]["RegionPiece"][];
+        };
+        /**
+         * RegionPiece
+         * @description 地图范围的一块：一个地点的边界，或者它周围 radius_m 米的圆。
+         */
+        RegionPiece: {
+            /** Place */
+            place: string;
+            /** Radius M */
+            radius_m?: number | null;
         };
         /** RideAnswerIn */
         RideAnswerIn: {
@@ -6249,6 +6436,124 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LoreEntry"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mapgen_job_api_admin_mapgen_job_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapJob"] | null;
+                };
+            };
+        };
+    };
+    mapgen_start_api_admin_mapgen_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MapGenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mapgen_places_api_admin_mapgen_places_get: {
+        parameters: {
+            query: {
+                q: string;
+                lang?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceCandidate"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mapgen_plan_api_admin_mapgen_plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapPlan"];
                 };
             };
             /** @description Validation Error */

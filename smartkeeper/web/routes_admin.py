@@ -24,9 +24,13 @@ from smartkeeper.contracts import (
     LLMCallRecord,
     LLMProfile,
     LoreEntry,
+    MapJob,
+    MapPlan,
     NotFound,
     PatchOp,
+    PlaceCandidate,
     Problem,
+    RegionPiece,
     Round,
     RulePack,
     RulePackDraft,
@@ -68,6 +72,17 @@ class MaterialsOut(BaseModel):
 
 class TextBody(BaseModel):
     text: str
+
+
+class RegionIn(BaseModel):
+    pieces: list[RegionPiece]
+
+
+class MapGenIn(BaseModel):
+    map_id: str
+    name: str = ""
+    pieces: list[RegionPiece]
+    refresh: bool = False  # 不用缓存，全部重新下载
 
 
 class ScenarioOut(BaseModel):
@@ -385,6 +400,23 @@ def build_admin_router(s: Services, auth: Auth) -> APIRouter:
     def put_map(map_id: str, body: TextBody) -> OkOut:
         s.maps.save(map_id, body.text)
         return OkOut()
+
+    # 输入地名生成地图（联网）：查地名 → 估算 → 后台生成，管理台轮询进度
+    @guarded.get("/mapgen/places")
+    def mapgen_places(q: str, lang: str = "zh") -> list[PlaceCandidate]:
+        return s.mapmaker.search(q, lang)
+
+    @guarded.post("/mapgen/plan")
+    def mapgen_plan(body: RegionIn) -> MapPlan:
+        return s.mapmaker.plan(body.pieces)
+
+    @guarded.post("/mapgen/jobs")
+    def mapgen_start(body: MapGenIn) -> MapJob:
+        return s.mapmaker.start(body.map_id, body.name, body.pieces, body.refresh)
+
+    @guarded.get("/mapgen/job")
+    def mapgen_job() -> MapJob | None:
+        return s.mapmaker.job()
 
     # ---------------- 规则包 ----------------
 

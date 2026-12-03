@@ -95,6 +95,7 @@ from smartkeeper.contracts.interfaces import (
     Faces,
     FormulaScope,
     HandleStore,
+    MapMaker,
     MapStore,
     Peers,
     RandomSource,
@@ -117,6 +118,7 @@ from smartkeeper.contracts.llm import (
     Message,
     SearchRecord,
 )
+from smartkeeper.contracts.mapgen import MapJob, MapPlan, PlaceCandidate, RegionPiece
 from smartkeeper.contracts.names import NameBook, Persona, PersonaKind
 from smartkeeper.contracts.rulepack import (
     COOLDOWN_TAG,
@@ -308,7 +310,10 @@ __all__ = [
     "MapChange",
     "MapData",
     "MapFeature",
+    "MapJob",
+    "MapMaker",
     "MapOrigin",
+    "MapPlan",
     "MapRow",
     "MapStore",
     "MemoryEntry",
@@ -331,6 +336,7 @@ __all__ = [
     "Persona",
     "PersonaKind",
     "Place",
+    "PlaceCandidate",
     "PlaceIn",
     "PlaceNameIn",
     "Placement",
@@ -349,6 +355,7 @@ __all__ = [
     "ReactionParam",
     "ReactionPrompt",
     "ReactionSkill",
+    "RegionPiece",
     "RideView",
     "RoofTriangle",
     "Round",

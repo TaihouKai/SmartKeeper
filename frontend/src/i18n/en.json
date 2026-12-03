@@ -387,6 +387,21 @@
       "no_keys": "Lore entry without keywords: {title}",
       "no_title": "A lore entry has no title"
     },
+    "map": {
+      "bad_id": "A map id may only use letters, digits, _ and -: {id}",
+      "exists": "A map called {id} already exists; pick another id",
+      "not_found": "No such map: {id}"
+    },
+    "mapgen": {
+      "bad_radius": "The radius must be between {min} and {max} m",
+      "busy": "Map {id} is being generated; wait for it to finish",
+      "failed": "Download or conversion failed: {error}",
+      "needs_radius": "{place} is only a point; give a radius",
+      "no_region": "No area chosen yet",
+      "search_failed": "Place search failed: {error}",
+      "too_big": "The area is too big: about {area} km², the limit is {max}",
+      "unknown_place": "Unknown place: {place}"
+    },
     "mention": {
       "unknown": "Unknown @ reference"
     },
@@ -1470,6 +1485,33 @@
     },
     "route_end": "Destination",
     "route_via": "Waypoint {n}"
+  },
+  "mapgen": {
+    "add": "Add",
+    "area": "about {km2} km²",
+    "by_boundary": "Its boundary ({km2} km²)",
+    "by_radius": "A circle around it",
+    "done": "Map {id} is ready: {buildings} buildings, {roads} roads, {landmarks} landmarks ({cached} of {tiles} tiles from the cache).",
+    "downloading": "Fetching data: {done}/{tiles} tiles ({cached} from the cache)",
+    "failed": "Map {id} failed:",
+    "hint": "Search for a place name, an address or \"lat,lon\", then add what you want to the area; you can add several pieces (for example two districts). Data comes from OpenStreetMap and works anywhere; downloaded places are cached, so parts shared with earlier maps are not downloaded again.",
+    "name": "Map name",
+    "nothing": "Nothing found",
+    "oldest": "The oldest cached tile is from {date}.",
+    "pieces": "Map area",
+    "plan": "About {km2} km² (limit {max}); needs {tiles} data tiles, {cached} of them already cached.",
+    "point": "a point (takes a circle around it)",
+    "query": "Place, address or lat,lon",
+    "radius": "Radius (m)",
+    "refresh": "Download again (ignore the cache)",
+    "remove": "Remove",
+    "search": "Search",
+    "stage": {
+      "convert": "Converting…",
+      "save": "Saving…"
+    },
+    "start": "Generate",
+    "title": "Generate a map from place names"
   },
   "materials": {
     "kp": "Keeper part scenario_kp.md",

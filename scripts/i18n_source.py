@@ -1801,6 +1801,46 @@ T: dict[str, tuple[str, str]] = {
     "materials.kp": ("KP 专属部分 scenario_kp.md", "Keeper part scenario_kp.md"),
     "materials.preview": ("预览公开部分", "Preview public part"),
     "materials.map_id": ("地图 id", "Map id"),
+    "mapgen.title": ("从地名生成地图", "Generate a map from place names"),
+    "mapgen.hint": (
+        "输入地名、地址或“纬度,经度”查找，把要的地方加进范围，可以加好几块（例如两个区）。"
+        "数据来自 OpenStreetMap，全世界都能用；下载过的地方会缓存，和以前的地图重叠的部分不再下载。",
+        'Search for a place name, an address or "lat,lon", then add what you want to the area; '
+        "you can add several pieces (for example two districts). Data comes from OpenStreetMap and "
+        "works anywhere; downloaded places are cached, so parts shared with earlier maps are not "
+        "downloaded again.",
+    ),
+    "mapgen.query": ("地名、地址或 纬度,经度", "Place, address or lat,lon"),
+    "mapgen.search": ("查找", "Search"),
+    "mapgen.nothing": ("没找到", "Nothing found"),
+    "mapgen.add": ("加入", "Add"),
+    "mapgen.area": ("约 {km2} 平方公里", "about {km2} km²"),
+    "mapgen.point": ("一个点（取周围一圈）", "a point (takes a circle around it)"),
+    "mapgen.pieces": ("地图范围", "Map area"),
+    "mapgen.by_boundary": ("按它的边界（{km2} 平方公里）", "Its boundary ({km2} km²)"),
+    "mapgen.by_radius": ("取周围一圈", "A circle around it"),
+    "mapgen.radius": ("半径（米）", "Radius (m)"),
+    "mapgen.remove": ("移除", "Remove"),
+    "mapgen.plan": (
+        "范围约 {km2} 平方公里（上限 {max}），要 {tiles} 块数据，其中 {cached} 块已经缓存。",
+        "About {km2} km² (limit {max}); needs {tiles} data tiles, {cached} of them already cached.",
+    ),
+    "mapgen.oldest": ("缓存里最早的一块下载于 {date}。", "The oldest cached tile is from {date}."),
+    "mapgen.name": ("地图名字", "Map name"),
+    "mapgen.refresh": ("重新下载（不用缓存）", "Download again (ignore the cache)"),
+    "mapgen.start": ("生成", "Generate"),
+    "mapgen.downloading": (
+        "正在取数据：{done}/{tiles} 块（{cached} 块来自缓存）",
+        "Fetching data: {done}/{tiles} tiles ({cached} from the cache)",
+    ),
+    "mapgen.stage.convert": ("正在转换……", "Converting…"),
+    "mapgen.stage.save": ("正在保存……", "Saving…"),
+    "mapgen.done": (
+        "已生成地图 {id}：{buildings} 栋楼、{roads} 条路、{landmarks} 个地标（{tiles} 块数据里 {cached} 块来自缓存）。",
+        "Map {id} is ready: {buildings} buildings, {roads} roads, {landmarks} landmarks "
+        "({cached} of {tiles} tiles from the cache).",
+    ),
+    "mapgen.failed": ("地图 {id} 没生成成功：", "Map {id} failed:"),
     "games.new": ("新建一局", "New game"),
     "games.name": ("名称", "Name"),
     "games.rulepack": ("规则包版本", "Rule pack version"),
@@ -2888,6 +2928,35 @@ T: dict[str, tuple[str, str]] = {
     ),
     "codes.action.quote_not_visible": ("引用的消息你看不到", "You can't see the quoted message"),
     "codes.space.out_of_bounds": ("这个地方在地图外面", "That spot is outside the map"),
+    "codes.map.exists": (
+        "已经有叫 {id} 的地图了，换一个 id",
+        "A map called {id} already exists; pick another id",
+    ),
+    "codes.map.bad_id": (
+        "地图 id 只能用英文字母、数字、下划线和减号：{id}",
+        "A map id may only use letters, digits, _ and -: {id}",
+    ),
+    "codes.map.not_found": ("没有这张地图：{id}", "No such map: {id}"),
+    "codes.mapgen.busy": (
+        "正在生成地图 {id}，等它完成再开始下一张",
+        "Map {id} is being generated; wait for it to finish",
+    ),
+    "codes.mapgen.too_big": (
+        "范围太大：约 {area} 平方公里，上限 {max}",
+        "The area is too big: about {area} km², the limit is {max}",
+    ),
+    "codes.mapgen.no_region": ("还没有选范围", "No area chosen yet"),
+    "codes.mapgen.needs_radius": (
+        "{place} 只是一个点，要给一个半径",
+        "{place} is only a point; give a radius",
+    ),
+    "codes.mapgen.bad_radius": (
+        "半径要在 {min} 到 {max} 米之间",
+        "The radius must be between {min} and {max} m",
+    ),
+    "codes.mapgen.unknown_place": ("找不到这个地点：{place}", "Unknown place: {place}"),
+    "codes.mapgen.search_failed": ("查地名失败：{error}", "Place search failed: {error}"),
+    "codes.mapgen.failed": ("下载或转换失败：{error}", "Download or conversion failed: {error}"),
     "codes.space.unknown_building": ("地图上没有这栋楼", "That building isn't on the map"),
     "codes.space.not_inside": ("这个位置不在那栋楼里", "That spot isn't inside that building"),
     "codes.character.invalid": ("角色卡没有通过校验", "The character sheet is invalid"),

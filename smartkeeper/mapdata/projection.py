@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+import numpy as np
+import shapely
 from pyproj import Transformer
+from shapely.geometry.base import BaseGeometry
 
 
 @lru_cache(maxsize=32)
@@ -23,3 +26,15 @@ def to_meters(lon0: float, lat0: float, lon: float, lat: float) -> tuple[float, 
 def to_lonlat(lon0: float, lat0: float, x: float, y: float) -> tuple[float, float]:
     lon, lat = _transformers(lon0, lat0)[1].transform(x, y)
     return float(lon), float(lat)
+
+
+def geom_to_meters[G: BaseGeometry](lon0: float, lat0: float, geom: G) -> G:
+    """整个几何形状（经纬度）换成以 (lon0, lat0) 为原点的米。"""
+    fwd = _transformers(lon0, lat0)[0]
+    return shapely.transform(geom, lambda c: np.column_stack(fwd.transform(c[:, 0], c[:, 1])))
+
+
+def geom_to_lonlat[G: BaseGeometry](lon0: float, lat0: float, geom: G) -> G:
+    """整个几何形状（以 (lon0, lat0) 为原点的米）换成经纬度。"""
+    inv = _transformers(lon0, lat0)[1]
+    return shapely.transform(geom, lambda c: np.column_stack(inv.transform(c[:, 0], c[:, 1])))
