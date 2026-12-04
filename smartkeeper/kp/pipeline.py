@@ -584,6 +584,9 @@ class KP:
         # 先用技能，再掷 KP 声明的检定：技能设置里有检定的，引擎用的时候已经替它掷过了，
         # KP 又为同一个人声明同一项检定（例如“占卜要感知检定”）就跳过，不然一件事掷两次
         for use in plan.uses:
+            # 玩家行动里点了、留给 KP 定参数的技能：对象和瞄的点照玩家的，KP 只补参数
+            if self.engine.use_declared(game_id, use.source, use.entry, use.params, use.reason):
+                continue
             try:
                 self.engine.use_entry(
                     game_id, use.source, use.entry, use.target, use.params, use.reason

@@ -11,6 +11,7 @@ from smartkeeper.contracts import (
     ComposedAction,
     GroupPreset,
     JsonValue,
+    ParamDef,
     PatchOp,
     Point,
     RulePack,
@@ -24,8 +25,9 @@ from tests.engine.test_uses import begin
 from tests.fixtures import load_pack
 
 
-def beam_pack(affects: str = "") -> RulePack:
-    """beam：从自己朝瞄的方向、长 100 米、宽 20 米的长条；zap：单体。"""
+def beam_pack(affects: str = "", kp_param: bool = False) -> RulePack:
+    """beam：从自己朝瞄的方向、长 100 米、宽 20 米的长条；zap：单体。
+    kp_param：beam 带一个由 KP 按局面定的参数（这种技能引擎不自动用，留给 KP 规划时声明）。"""
     pack = load_pack("single")
     tpl = pack.templates[0]
     g = tpl.groups[0]
@@ -35,7 +37,12 @@ def beam_pack(affects: str = "") -> RulePack:
             name="beam",
             fields={"level": 1},
             config=f"shape = capsule(length=100, width=20){extra}",
-            script="target.damage(1)",
+            script="target.damage(1 + this.foe)" if kp_param else "target.damage(1)",
+            params=(
+                (ParamDef(name="foe", label="宿敌", choices=("否=0", "是=1"), by_kp=True),)
+                if kp_param
+                else ()
+            ),
         ),
         GroupPreset(name="zap", fields={"level": 1}, script="target.damage(1)"),
     )
@@ -53,8 +60,8 @@ Y = -40.0
 EYES: JsonValue = [{"tag": "eyes", "modifier": {"target": "sight_radius", "formula": "200"}}]
 
 
-def table(affects: str = "", eyes: bool = False) -> tuple[Table, str, str]:
-    pack = beam_pack(affects)
+def table(affects: str = "", eyes: bool = False, kp_param: bool = False) -> tuple[Table, str, str]:
+    pack = beam_pack(affects, kp_param)
     assert RulesService().validate_pack(pack) == []
     t = setup_table("single", 2, pack=pack)
     a, b = (t.entities(p)[0] for p in t.players)
@@ -131,6 +138,30 @@ def test_a_planned_area_skill_keeps_the_point_and_uses_it_when_resolved() -> Non
     assert e.auto_uses(g) == []
     used = [cast(dict[str, Any], x) for x in e.planned_uses(g)]
     assert {x["target"] for x in used} == {b}
+
+
+def test_a_planned_area_skill_with_a_kp_parameter_still_goes_where_it_was_aimed() -> None:
+    """有 KP 定的参数的范围技能：引擎不自动用；KP 规划时声明了，就按玩家瞄的点放（KP 不用再给对象），
+    KP 只补他定的参数。以前 KP 声明的没有瞄准点，被当成“没选对象”丢掉，技能等于没放。"""
+    t, a, b = table(kp_param=True)
+    e, g = t.engine, t.game_id
+    p0 = t.players[0]
+    east = TargetRef(kind="point", point=Point(x=100, y=Y, z=0))
+    intent = e.compose_intent(g, p0, [ComposedAction(actor=a, entry="beam", target=east)])
+    e.declare_action(p0, "beam", intent)
+    from tests.engine.test_timeline import wait
+
+    wait(t, t.players[1], 10)
+    e.close_round(g)
+    e.begin_plan(g)
+    assert e.auto_uses(g) == []
+    assert e.planned_uses(g) == []  # 留给 KP
+    assert e.use_declared(g, a, "beam", {"foe": 1}, "KP")
+    used = [cast(dict[str, Any], x) for x in e.planned_uses(g)]
+    assert {x["target"] for x in used} == {b}
+    assert all(cast(dict[str, Any], x["params"])["foe"] == 1 for x in used)
+    # 第二次声明（或者不是玩家点的技能）不算这一步
+    assert not e.use_declared(g, a, "beam", {}, "KP")
 
 
 def test_the_preview_draws_the_strip_and_marks_who_is_in_it() -> None:

@@ -118,6 +118,7 @@ from smartkeeper.contracts import (
     SpatialQueryResult,
     State,
     Status,
+    Step,
     SweepShape,
     Talk,
     TalkMessage,
@@ -1655,10 +1656,8 @@ class Engine:
             return False
         return any(p.by_kp for p in self._params_of(pack, found[0], found[1]))
 
-    def auto_uses(self, game_id: str) -> list[dict[str, JsonValue]]:
-        """结算开始时：本轮之内做完的、用了技能的行动步骤，由引擎执行这次使用（对象是这一步的第一个对象，
-        参数是玩家选的），不用 KP 再声明。有要 KP 定的参数的技能留给 KP。用不了的（冷却、条件不满足、
-        射程不够……）返回原因，给 KP 看。"""
+    def _steps_due(self, game_id: str) -> list[tuple[str, Step]]:
+        """本轮之内做完的、用了技能、这次规划里还没用掉的行动步骤（实体, 步骤）。"""
         r = self.round(game_id)
         now, end = self.round_window(game_id)
         done = {
@@ -1666,39 +1665,44 @@ class Engine:
             for e in self.current_attempt(game_id, r.no)
             if e.type == "entry_used" and e.payload.get("item")
         }
-        refused: list[dict[str, JsonValue]] = []
+        out: list[tuple[str, Step]] = []
         for eid, act in sorted(self.activities(game_id).items()):
             t = act.start
             for st in act.steps:
                 t += st.wait + st.move + st.act
                 # 这一步在本轮里做完：结束时刻在本轮之内（本轮才开始的零耗时动作也算）
                 in_round = now < t <= end or (t == now and act.start == now)
-                if not st.entry or not in_round or st.item in done:
-                    continue
-                if self._kp_sets_params(game_id, eid, st.entry):
-                    continue
-                target = st.targets[0] if st.targets else None
-                try:
-                    self.use_entry(
-                        game_id,
-                        eid,
-                        st.entry,
-                        target,
-                        st.params,
-                        "玩家的行动",
-                        item=st.item,
-                        aim=st.aim,
-                    )
-                except (ValidationFailed, NotFound, IllegalState) as e:
-                    refused.append(
-                        {
-                            "source": eid,
-                            "entry": st.entry,
-                            "item": st.item,
-                            "code": e.code,
-                            "params": cast(JsonValue, dict(e.params)),
-                        }
-                    )
+                if st.entry and in_round and st.item not in done:
+                    out.append((eid, st))
+        return out
+
+    def _use_step(
+        self, game_id: str, eid: str, st: Step, params: dict[str, float], reason: str
+    ) -> dict[str, JsonValue] | None:
+        """按玩家行动里的这一步用技能（对象、瞄的点是这一步的）；用不了返回原因。"""
+        assert st.entry is not None
+        try:
+            self.use_entry(
+                game_id,
+                eid,
+                st.entry,
+                st.targets[0] if st.targets else None,
+                params,
+                reason,
+                item=st.item,
+                aim=st.aim,
+            )
+        except (ValidationFailed, NotFound, IllegalState) as e:
+            return {
+                "source": eid,
+                "entry": st.entry,
+                "item": st.item,
+                "code": e.code,
+                "params": cast(JsonValue, dict(e.params)),
+            }
+        return None
+
+    def _refused(self, game_id: str, refused: list[dict[str, JsonValue]]) -> None:
         if refused:
             ev = NewEvent(
                 type="use_refused",
@@ -1706,8 +1710,38 @@ class Engine:
                 visibility=Visibility.kp_only(),
                 payload={"refused": cast(JsonValue, refused)},
             )
-            self._events.append(game_id, r.no, [ev])
+            self._events.append(game_id, self.round(game_id).no, [ev])
+
+    def auto_uses(self, game_id: str) -> list[dict[str, JsonValue]]:
+        """结算开始时：本轮之内做完的、用了技能的行动步骤，由引擎执行这次使用（对象是这一步的第一个对象，
+        参数是玩家选的），不用 KP 再声明。有要 KP 定的参数的技能留给 KP（见 use_declared）。用不了的（冷却、
+        条件不满足、射程不够……）返回原因，给 KP 看。"""
+        refused: list[dict[str, JsonValue]] = []
+        for eid, st in self._steps_due(game_id):
+            if st.entry is None or self._kp_sets_params(game_id, eid, st.entry):
+                continue
+            no = self._use_step(game_id, eid, st, dict(st.params), "玩家的行动")
+            if no is not None:
+                refused.append(no)
+        self._refused(game_id, refused)
         return refused
+
+    def use_declared(
+        self,
+        game_id: str,
+        source: str,
+        entry: str,
+        kp_params: dict[str, float] | None,
+        reason: str,
+    ) -> bool:
+        """KP 规划里声明的使用，正是玩家行动里点了、留给 KP 定参数的那一步：对象、瞄的点、玩家选的参数
+        都照玩家的，KP 只补他定的参数。是这样的一步返回 True（用不了时记下原因给 KP 看）；不是返回 False。"""
+        for eid, st in self._steps_due(game_id):
+            if eid == source and st.entry == entry:
+                no = self._use_step(game_id, eid, st, {**(kp_params or {}), **st.params}, reason)
+                self._refused(game_id, [no] if no is not None else [])
+                return True
+        return False
 
     def instant_ok(self, game_id: str, player_id: str, entity_id: str, entry: str) -> bool:
         """这个技能能不能当场生效：不耗时、只对自己、不掷骰、没有动静，此刻没有别的玩家察觉得到你。"""
