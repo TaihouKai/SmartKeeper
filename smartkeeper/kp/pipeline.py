@@ -711,10 +711,14 @@ class KP:
         self.run_round(game_id)
 
     def recover(self) -> list[str]:
-        """进程启动时：停在“裁定中”的回合自动重跑；出错停下的回合排上自动重试。"""
+        """进程启动时：停在“裁定中”的回合自动重跑；出错停下的回合排上自动重试；
+        行动都交齐了却还没开始结算的（例如判断“交齐了没有”的规则改过）马上结算。"""
         games = self.engine.recover()
         for g in games:
             self.run_round(g)
+        for game in self.engine.list_games():
+            if self.engine.ready_to_close(game.id):
+                self.on_action(game.id)
         for g in self.engine.failed_rounds():
             # 重启（多半是修好了代码）：出错停下的回合从头再给几次自动重试
             self._failures.pop(g, None)

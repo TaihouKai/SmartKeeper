@@ -1518,3 +1518,25 @@ def test_routes_for_the_map_ongoing_and_planned() -> None:
     e.close_round(g)
     route = e.routes(g, p0)[e0]
     assert route[0] == Point(x=-50, y=-40, z=0) and route[-1] == Point(x=50, y=-40, z=0)
+
+
+def test_when_everyone_is_still_busy_the_round_waits_for_whoever_may_change() -> None:
+    """只剩收到通知的玩家、没有别人要行动（另一个玩家退出了）：回合等他，他照原样继续回合就往下走。"""
+    t = setup_table("single", 2)
+    e, g = t.engine, t.game_id
+    p0, p1 = t.players
+    e1 = t.entities(p1)[0]
+    apart(t)
+    wait(t, p1, 3000)
+    walk(t, p0, Point(x=180, y=180))
+    e.close_round(g)
+    publish(t, only=[p0, p1])
+    e.revoke_player(p0)
+    assert e1 in e.activities(g) and e.may_change(g, p1)
+    assert e.required_players(g) == [p1]
+    assert not e.ready_to_close(g)
+    before = e.activities(g)[e1]
+    e.carry_on(p1)
+    assert e.ready_to_close(g)
+    e.close_round(g)
+    assert e.activities(g)[e1] == before  # 照原样继续：行动没被替换

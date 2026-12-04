@@ -2485,8 +2485,36 @@ class Engine:
         return out
 
     def required_players(self, game_id: str) -> list[str]:
-        """需要提交行动的玩家：有效，且至少一个实体没有进行中的行动。"""
-        return [p.id for p in self._active_players(game_id) if self.idle_entities(game_id, p.id)]
+        """需要提交行动的玩家：有效，且至少一个实体没有进行中的行动。
+        没有这样的玩家（大家的行动都还在进行，只是有人收到了通知）时，回合等能改主意的玩家：
+        他们重新安排，或者说一声“照原样继续”（carry_on）。"""
+        active = self._active_players(game_id)
+        idle = [p.id for p in active if self.idle_entities(game_id, p.id)]
+        return idle or [p.id for p in active if self.may_change(game_id, p.id)]
+
+    def carry_on(self, player_id: str) -> Event:
+        """能改主意的玩家决定不改：行动照原样继续。记成一份没有条目的行动声明（结算时不替换任何行动），
+        回合等他时就不用再等了。"""
+        with self._lock:
+            p = self.player(player_id)
+            g = self.game(p.game_id)
+            if g.status != "running":
+                raise IllegalState("game.not_running")
+            r = self.round(g.id)
+            self._rounds.transition(r.status, "declare")
+            if not self.may_change(g.id, player_id):
+                raise IllegalState("action.cannot_carry_on")
+            ev = NewEvent(
+                type="action_declared",
+                actor=player_id,
+                visibility=Visibility.to(player_id),
+                payload={
+                    "text": "",
+                    "intent": Intent(items=()).model_dump(mode="json", by_alias=True),
+                    "carry_on": True,
+                },
+            )
+            return self._events.append(g.id, r.no, [ev])[0]
 
     def submitted_count(self, game_id: str) -> tuple[int, int]:
         req = self.required_players(game_id)

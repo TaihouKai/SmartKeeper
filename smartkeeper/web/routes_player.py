@@ -749,6 +749,13 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
         bg.add_task(background(s.kp.on_action, p.game_id))
         return event_for_player(e, p.id, ev, names(p.game_id), e.names(p.game_id, p.id))
 
+    @r.post("/action/carry_on")
+    def carry_on(p: Annotated[Player, Depends(require_player)], bg: BackgroundTasks) -> OkOut:
+        """行动还在进行、能改主意的玩家决定不改：照原样继续（回合在等他时就不用再等了）。"""
+        e.carry_on(p.id)
+        bg.add_task(background(s.kp.on_action, p.game_id))
+        return OkOut()
+
     def my_reactions(p: Player) -> list[ReactionOut]:
         return [
             ReactionOut(

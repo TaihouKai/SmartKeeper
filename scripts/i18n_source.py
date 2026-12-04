@@ -1680,9 +1680,11 @@ T: dict[str, tuple[str, str]] = {
     ),
     "kp.submitted_already": ("已提交：", "Submitted:"),
     "kp.may_change": (
-        "你的行动还在进行，刚收到的消息没有打断它。想改主意就重新安排（替换掉还没做完的部分）；不改就照原样继续，不用提交。",
-        "Your action is still under way; the news didn't interrupt it. To change your mind, plan again (it replaces what's left); otherwise it simply carries on, no need to submit.",
+        "你的行动还在进行，刚收到的消息没有打断它。想改主意就重新安排（替换掉还没做完的部分）；不改就点“照原样继续”。别人都在行动中时，回合等你决定。",
+        "Your action is still under way; the news didn't interrupt it. To change your mind, plan again (it replaces what's left); otherwise press \"Carry on\". When everyone else is busy, the round waits for your choice.",
     ),
+    "kp.carry_on": ("照原样继续", "Carry on"),
+    "kp.carried_on": ("已决定：行动照原样继续。", "Decided: your action carries on as it was."),
     "kp.busy": (
         "你的行动还在进行。行动做完、或者发生了和你有关的事时会通知你；在那之前不能改变行动。",
         "Your action is still under way. You'll be told when it finishes or something affects you; until then it can't be changed.",
@@ -2932,6 +2934,10 @@ T: dict[str, tuple[str, str]] = {
         "A conversation is still open",
     ),
     "codes.action.busy": ("你的行动还没做完，不能改变", "Your action isn't finished yet"),
+    "codes.action.cannot_carry_on": (
+        "现在没有在进行、可以照原样继续的行动",
+        "You have no action under way to carry on",
+    ),
     "codes.action.parse_expired": ("解析结果过期了，请重新解析", "That parse expired; parse again"),
     "codes.talk.not_now": ("现在不能发起对话", "You can't start a conversation now"),
     "codes.talk.busy": (

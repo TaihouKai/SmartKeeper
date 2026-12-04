@@ -374,6 +374,12 @@ function KpComposer({
   const [mode, setMode] = useState<"act" | "ask">("act");
   const [question, setQuestion] = useState("");
   const ask = useAction();
+  const carry = useAction();
+  const doCarryOn = () =>
+    void carry.run(async () => {
+      await call(api.POST("/api/action/carry_on"));
+      onChanged();
+    });
   const myDecl = [...events].reverse().find((e) => e.type === "action_declared");
   const doAsk = () =>
     void ask.run(async () => {
@@ -396,11 +402,17 @@ function KpComposer({
       {mode === "act" ? (
         <>
           {busy && <p className="pl-note">{t("kp.busy")}</p>}
-          {status?.me === "change" && <p className="pl-note">{t("kp.may_change")}</p>}
-          {status?.me === "submitted" && myDecl && (
+          {status?.me === "change" && (
             <p className="pl-note">
-              {t("kp.submitted_already")} {prettyMentions(String(myDecl.payload.text ?? ""))}
+              {t("kp.may_change")}{" "}
+              <button type="button" className="pl-carry-on" disabled={carry.busy} onClick={doCarryOn}>
+                {t("kp.carry_on")}
+              </button>
             </p>
+          )}
+          {carry.error ? <ErrorBox error={carry.error} /> : null}
+          {status?.me === "submitted" && myDecl && (
+            <p className="pl-note">{myDecl.payload.carry_on ? t("kp.carried_on") : `${t("kp.submitted_already")} ${prettyMentions(String(myDecl.payload.text ?? ""))}`}</p>
           )}
           <ActionPanel
             collecting={collecting}
