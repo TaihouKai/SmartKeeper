@@ -59,3 +59,30 @@ def test_a_big_sphere_takes_it_all_and_what_is_gone_does_not_count() -> None:
 def test_missing_the_building_is_nothing() -> None:
     ball = SweepShape(kind="sphere", center=Point(x=-60, y=-60, z=0), radius=10)
     assert tower(ball) is None
+
+
+def beam(a: Point, b: Point, radius: float) -> SweepShape:
+    return SweepShape(kind="capsule", a=a, b=b, radius=radius)
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        (Point(x=10, y=10, z=5), Point(x=10, y=10, z=25)),  # 竖着
+        (Point(x=5, y=10, z=5), Point(x=15, y=10, z=25)),  # 斜着
+        (Point(x=10, y=5, z=25), Point(x=10, y=15, z=5)),  # 斜着往下
+    ],
+)
+def test_a_beam_inside_the_building_takes_its_own_volume(a: Point, b: Point) -> None:
+    # 整根光柱（两头平的圆柱）都在楼里：被占去的体积就是圆柱的体积 π r² L
+    r = 2.0
+    share, z = tower(beam(a, b, r)) or (0, 0)
+    length = math.dist((a.x, a.y, a.z), (b.x, b.y, b.z))
+    assert share * 20 * 20 * (30 - z) == pytest.approx(math.pi * r * r * length, rel=0.03)
+
+
+def test_a_level_beam_through_the_middle_is_a_strip() -> None:
+    # 水平的光柱从西往东穿过整栋楼：楼里那段是长 20 的圆柱
+    r = 3.0
+    share, z = tower(beam(Point(x=-20, y=10, z=15), Point(x=40, y=10, z=15), r)) or (0, 0)
+    assert share * 20 * 20 * (30 - z) == pytest.approx(math.pi * r * r * 20, rel=0.03)

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, call, withGame, type Schemas } from "../api/client";
 import { useI18n } from "../i18n";
 import { IntelFacts } from "./intel";
@@ -9,6 +9,7 @@ import { MapPanel, isShown, type Channel, type Shown } from "./MapPanel";
 import type { PlaceTarget } from "./PlaceText";
 import { ErrorBox, LangSwitch, formatDuration, formatGameTime } from "../ui/components";
 import { useAction, usePoll } from "../ui/hooks";
+import { OneAtATime } from "../ui/oneAtATime";
 import { ReactionPanel } from "./ReactionPanel";
 import { showNumber, withUnit } from "../ui/choices";
 import { ChatPanel, type ChannelKey, type Mentionable } from "./ChatPanel";
@@ -517,10 +518,10 @@ export function PlayPage() {
   const [dragging, setDragging] = useState<GhostView | null>(null);
   const [dropped, setDropped] = useState<GhostView | null>(null);
   type Leg = { coords: [number, number, number][]; seconds: number; fly: boolean } | { error: unknown };
-  // 最近一次问到的路线：拖动中一动就发新的问题，回答到之前一直画着上一条（不清掉，不闪）；
-  // 问题按顺序编号，晚到的旧回答不会盖掉新的。key 是问的那个位置（松手后的菜单只认正好是这一点的回答）
+  // 最近一次问到的路线：拖动中一动就问，回答到之前一直画着上一条（不清掉，不闪）；
+  // 一次只问一个，没回来时动了只记最新的位置（不越积越多）。key 是问的那个位置（松手后的菜单只认正好是这一点的回答）
   const [ghostRoute, setGhostRoute] = useState<{ key: string; legs: Leg[] } | null>(null);
-  const ghostSeq = useRef({ sent: 0, shown: 0 });
+  const [ghostAsk] = useState(() => new OneAtATime<{ key: string; legs: Leg[] }>(setGhostRoute));
   const ghostNow = dragging ?? dropped;
   const STOP = "stop:";
   // 正在挪的那一站（计划里的条目）和它的角色；不是挪站时是 null
@@ -558,17 +559,13 @@ export function PlayPage() {
   useEffect(() => {
     if (!ghostNow) {
       // 不拖了：丢掉画着的和还没回来的
-      ghostSeq.current.shown = ghostSeq.current.sent;
+      ghostAsk.drop();
       setGhostRoute(null);
       return;
     }
-    const n = ++ghostSeq.current.sent;
     const key = ghostKey;
-    void fetchLegs(ghostNow).then((legs) => {
-      if (n <= ghostSeq.current.shown) return; // 更新的回答已经画了，或者已经不拖了
-      ghostSeq.current.shown = n;
-      setGhostRoute({ key, legs });
-    });
+    const g = ghostNow;
+    ghostAsk.ask(() => fetchLegs(g).then((legs) => ({ key, legs })));
   }, [ghostKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // 拖完一站：先问一遍经过它的几段，都走得通才换过去；走不通就留在原处，说明原因
   const moveStop = (g: GhostView) =>
@@ -632,10 +629,10 @@ export function PlayPage() {
   const aimMode = useMemo(() => (aiming ? { z0: aimZ0 } : null), [aiming]); // eslint-disable-line react-hooks/exhaustive-deps
   const [aimAt, setAimAt] = useState<AimPoint | null>(null);
   type AimShot = { rings: [number, number, number][][]; hits: string[]; inRange: boolean; buildings: string[] } | { error: unknown };
-  // 最近一次问到的范围：鼠标一动就发新的问题，回答到之前一直显示上一个（不清掉，不闪）；
-  // 问题按顺序编号，晚到的旧回答不会盖掉新的
+  // 最近一次问到的范围：鼠标一动、按 R / F 就问，回答到之前一直显示上一个（不清掉，不闪）；
+  // 一次只问一个，没回来时动了只记最新的瞄准点（不越积越多，按住 R 也跟得上）
   const [aimShot, setAimShot] = useState<AimShot | null>(null);
-  const aimSeq = useRef({ sent: 0, shown: 0 });
+  const [aimAsk] = useState(() => new OneAtATime<AimShot>(setAimShot));
   const aimSpot = (g: AimPoint): Schemas["SpotIn"] | null => ghostSpot({ ref: "", lon: g.lon, lat: g.lat, z: g.z, roof: null, place: "", label: "" });
   const askAim = (actor: string, entry: string, point: Schemas["Point"], start: Schemas["SpotIn"] | null): Promise<AimShot> =>
     call(api.POST("/api/aim", { body: { actor, entry, point, start } }))
@@ -646,19 +643,17 @@ export function PlayPage() {
     if (!aiming || !aimAt) return;
     const point = aimSpot(aimAt)?.point;
     if (!point) return;
-    const n = ++aimSeq.current.sent;
-    void askAim(aiming.skill.entity_id, aiming.skill.name, point, aimFrom?.to ?? null).then((shot) => {
-      if (n <= aimSeq.current.shown) return; // 更新的回答已经显示了，或者已经不瞄了
-      aimSeq.current.shown = n;
-      setAimShot(shot);
-    });
+    const actor = aiming.skill.entity_id;
+    const entry = aiming.skill.name;
+    const start = aimFrom?.to ?? null;
+    aimAsk.ask(() => askAim(actor, entry, point, start));
   }, [aimKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const shotNow = aiming ? aimShot : null;
   const stopAiming = () => {
     planState.setAiming(null);
     setAimAt(null);
+    aimAsk.drop();
     setAimShot(null);
-    aimSeq.current.shown = aimSeq.current.sent;
   };
   const onAim = (g: AimPoint | null, done: boolean) => {
     if (!g || !aiming) return stopAiming();

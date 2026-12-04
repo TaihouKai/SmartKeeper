@@ -4,8 +4,8 @@
 体积按水平切片算：在范围和这些楼重叠的高度里切成若干层（每层不超过 SLICE 米，最多 MAX_SLICES 层），
 每层取范围在这个高度的横截面，和楼的每个部件的轮廓求交，面积乘层厚。已经毁掉的部分不算（分母也不算）。
 斜屋顶的三角块按它的最高处算（简化：顶面以下全算楼）。
-横截面：长方体是它的底面；球是圆；长条（两头平的圆柱）和锥在斜着的时候是沿轴取一串点，各画一个水平的圆
-（这一点到轴的距离以内），相邻两个圆取凸包连起来（近似）。
+横截面：长方体是它的底面；球是圆；长条（两头平的圆柱）直接算（椭圆被两头的平面截断，见 _cylinder）；
+锥是沿轴取一串点，各画一个水平的圆（这一点到轴的距离以内），相邻两个圆取凸包连起来（近似）。
 """
 
 from __future__ import annotations
@@ -14,8 +14,8 @@ import itertools
 import math
 from collections.abc import Sequence
 
-from shapely.geometry import LineString
 from shapely.geometry import Point as P2
+from shapely.geometry import Polygon
 from shapely.geometry import box as rect
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
@@ -26,7 +26,7 @@ from smartkeeper.spatial.geometry import EPS, box_polygon, effective, index, pri
 SLICE = 1.0  # 每层最厚（米）
 MAX_SLICES = 64
 MIN_SLICES = 8
-AXIS_STEPS = 32  # 斜着的长条、锥沿轴取多少段
+AXIS_STEPS = 32  # 锥沿轴取多少段
 QUAD = 8  # 圆的每四分之一用几段折线
 
 
@@ -104,6 +104,57 @@ def _discs(centers: Sequence[tuple[float, float, float, float]], z: float) -> Ba
     return unary_union(parts) if parts else None
 
 
+def _cylinder(a: Point, b: Point, r: float, z: float) -> BaseGeometry | None:
+    """两头平的圆柱（轴 a -> b、半径 r）在高度 z 的水平截面，直接算（不拼圆）。
+
+    平面上取轴的水平方向 e1、横向 e2，以 a 的投影为原点，点 = a + σ·e1 + τ·e2。设轴的单位向量水平分量长 h、
+    竖直分量 uz，dz = z - a.z：点到轴的距离² = τ² + (σ·uz - h·dz)²，在轴上的位置 = σ·h + dz·uz（要在 0..L 之间）。
+    所以截面是 |σ·uz - h·dz| ≤ r、|τ| ≤ √(r² - (σ·uz - h·dz)²)（一个椭圆；轴水平时是一条带子），再被两头的平面截断。
+    """
+    vx, vy, vz = b.x - a.x, b.y - a.y, b.z - a.z
+    length = math.sqrt(vx * vx + vy * vy + vz * vz)
+    if length <= EPS or r <= 0:
+        return None
+    h, uz = math.hypot(vx, vy) / length, vz / length
+    e1 = (vx / (h * length), vy / (h * length)) if h > 1e-9 else (1.0, 0.0)
+    dz = z - a.z
+    lo, hi = -math.inf, math.inf
+    if h > 1e-9:
+        lo, hi = -dz * uz / h, (length - dz * uz) / h
+    elif not 0 <= dz * uz <= length:
+        return None
+    flat = abs(uz) <= 1e-9
+    if flat:
+        if abs(h * dz) >= r:
+            return None
+    else:
+        p, q = (h * dz - r) / uz, (h * dz + r) / uz
+        lo, hi = max(lo, min(p, q)), min(hi, max(p, q))
+    if hi - lo <= EPS:
+        return None
+    # 沿 e1 取点：轴水平时两头就够（宽度不变）；否则按椭圆的角度均匀取（两头弯的地方点密）
+    if flat:
+        sig = [lo, hi]
+    else:
+
+        def phi(s: float) -> float:
+            return math.acos(max(-1.0, min(1.0, (s * uz - h * dz) / r)))
+
+        f0, f1 = phi(lo), phi(hi)
+        n = QUAD * 4
+        sig = [lo, *((r * math.cos(f0 + (f1 - f0) * k / n) + h * dz) / uz for k in range(1, n)), hi]
+
+    def half(s: float) -> float:
+        w = s * uz - h * dz
+        return math.sqrt(max(0.0, r * r - w * w))
+
+    e2 = (-e1[1], e1[0])
+    top = [(a.x + s * e1[0] + half(s) * e2[0], a.y + s * e1[1] + half(s) * e2[1]) for s in sig]
+    bottom = [(a.x + s * e1[0] - half(s) * e2[0], a.y + s * e1[1] - half(s) * e2[1]) for s in sig]
+    poly = Polygon([*top, *reversed(bottom)])
+    return poly if poly.area > EPS else None
+
+
 def _section(s: SweepShape, z: float) -> BaseGeometry | None:
     """范围在高度 z 的水平截面；这个高度上没有是 None。"""
     if s.kind == "sphere" and s.center is not None:
@@ -117,29 +168,7 @@ def _section(s: SweepShape, z: float) -> BaseGeometry | None:
         poly, lo, hi = box_polygon(s)
         return poly if lo - EPS <= z <= hi + EPS else None
     if s.kind == "capsule" and s.a is not None and s.b is not None:
-        a, b, r = s.a, s.b, _need(s.radius)
-        flat = math.hypot(b.x - a.x, b.y - a.y) > EPS
-        if flat and abs(b.z - a.z) <= EPS:
-            d = z - a.z
-            if abs(d) >= r:
-                return None
-            return LineString([(a.x, a.y), (b.x, b.y)]).buffer(
-                math.sqrt(r * r - d * d), quad_segs=QUAD, cap_style="flat"
-            )
-        pts = [
-            (
-                a.x + (b.x - a.x) * k / AXIS_STEPS,
-                a.y + (b.y - a.y) * k / AXIS_STEPS,
-                a.z + (b.z - a.z) * k / AXIS_STEPS,
-                r,
-            )
-            for k in range(AXIS_STEPS + 1)
-        ]
-        sec = _discs(pts, z)
-        if sec is None or not flat:
-            return sec
-        # 两头是平的：不往 a 之前、b 之后多出去
-        return sec.intersection(LineString([(a.x, a.y), (b.x, b.y)]).buffer(r, cap_style="flat"))
+        return _cylinder(s.a, s.b, _need(s.radius), z)
     o, axis, length, rho = _cone(s)
     pts = [
         (
