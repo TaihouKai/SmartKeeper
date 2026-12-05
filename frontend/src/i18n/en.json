@@ -623,7 +623,7 @@
       "hit": "hit condition (level, opp_level, opposed); None: success, and above the opponent when opposed",
       "noise": "noise radius in metres; None = silent",
       "placement": "placement, e.g. placement(radius=3, charges=1)",
-      "range": "range in metres; None = unlimited; for a placement, how far from the user it may be put",
+      "range": "range in metres; None = unlimited; for an area skill, how far from the user the aim point may be (this is what limits where a sphere or cube lands); for a placement, how far from the user it may be put",
       "reaction_only": "Only usable as a response when attacked (e.g. dodge); not shown in the action bar",
       "reactions": "if set the target may react: list checks and reaction skills (ID or name), or True for any reaction skill; players choose, NPCs get the best; a target who hasn't noticed the user can't react",
       "requires": "condition to use, e.g. not silenced",
@@ -745,6 +745,7 @@
       "present": "True: whoever is already inside when it is placed also triggers it (e.g. an alarm ward); default False, only those who come in later",
       "radius_m": "Radius in metres (a number)",
       "runtime_field": "Name of a runtime value (number or resource) on the receiver, e.g. hp, mp",
+      "size_m": "Edge length in metres (a number)",
       "summon_count": "How many",
       "summon_minutes": "How many minutes they stay; omit for good",
       "summon_template": "Which template (its ID)",
@@ -762,7 +763,8 @@
       "box": "A box laid out level from you toward where you aim, length measured from you; half the width on each side and half the height above and below your own height (it does not tilt with the aim point)",
       "capsule": "A strip (beam) from you toward where you aim (may slant up or down): length is the full length, width the diameter, flat ends. The cross-section is round, so it is as tall as it is wide; use box for a wide, flat one",
       "cone": "A cone opening from you toward where you aim: length is how far it reaches, angle the half-angle from its axis (degrees)",
-      "sphere": "A sphere centred where you aim"
+      "cube": "A cube centred where you aim (it may be far from you). It sits level with one face toward you; half above and half below the aim point's height (aim at the ground and half of it is underground). Limit how far away you may aim with range; unlimited if not set",
+      "sphere": "A sphere centred where you aim (it may be far from you, e.g. a strike from the sky). Limit how far away you may aim with range; unlimited if not set"
     },
     "verb": {
       "add": "Old form; now write target.hp += 10 (timed: inside with minutes(…):). Adds to a runtime value, clamped to its limits",
@@ -911,11 +913,12 @@
         "1": "not needed (default)"
       },
       "shape": {
-        "0": "ball centred where you aim (or on the target, or on you)",
+        "0": "ball centred where you aim (or on the target, or on you); range limits how far away you may aim",
         "1": "cone opening from you toward where you aim (angle is the half-angle from its axis)",
         "2": "strip from you toward where you aim; length is the full length, width the diameter (round cross-section, flat ends)",
         "3": "box laid out level from you toward where you aim, its height centred on yours (does not tilt)",
-        "4": "single target (default)"
+        "4": "single target (default)",
+        "5": "cube centred where you aim; size is the edge; it sits level with one face toward you"
       },
       "sight": {
         "0": "the target must be visible (sight); sensing its presence is not enough",
@@ -1009,7 +1012,8 @@
       "shape_box": "Area: {length} × {width} × {height} m",
       "shape_capsule": "Area: a {length} m long, {width} m wide strip",
       "shape_cone": "Area: a {length} m cone, {angle}° wide",
-      "shape_sphere": "Area: {radius} m radius",
+      "shape_cube": "Area: a {size} m cube centred where you aim",
+      "shape_sphere": "Area: a {radius} m radius sphere centred where you aim",
       "sight": "The target must be visible",
       "target_none": "No target",
       "target_self": "Only on yourself",
@@ -2229,9 +2233,11 @@
     "box": "Box",
     "capsule": "Strip (beam)",
     "cone": "Cone",
+    "cube": "Cube (at a point)",
     "height": "Height (m)",
     "length": "Length (m)",
     "radius": "Radius (m)",
+    "size": "Edge (m)",
     "sphere": "Sphere",
     "width": "Width (m)"
   },

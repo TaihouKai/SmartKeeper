@@ -188,7 +188,7 @@ placement = placement(radius=3, perceive=0.5, charges=1, duration=60, notify=Tru
 - 语法是 Python 的赋值（`lang/config.py` 解析）；值可以是公式（能用 `this.列`），`None` 表示不设，没写的项取默认。
 - 设置和技能脚本可以互相引用名字：设置里能用别的项（`noise = range * 2`）和脚本最外层的变量，脚本里能直接用设置的项（`target.damage(range)`）。不分先后，用的时候换成那一项的公式；绕成圈报 `formula.cycle`。脚本的变量不能和设置项同名（`script.setting_name`）。
 - 有哪些项、值是什么类型在 `rules/skillconfig.py`；公式不能掷骰。
-- 范围形状：`sphere(radius=)`、`cone(length=, angle=)`、`capsule(length=, width=)`、`box(length=, width=, height=)`，参数是数字（米、度）。分组要允许这种形状。球以瞄准点为中心；长条从使用者朝瞄准点（可以斜），截面是圆（宽度是直径）；长方体从使用者水平展开，高度以使用者的高度为中心；锥从使用者张开，angle 是锥面和中轴的夹角。
+- 范围形状：`sphere(radius=)`、`cube(size=)`、`cone(length=, angle=)`、`capsule(length=, width=)`、`box(length=, width=, height=)`，参数是数字（米、度）。分组要允许这种形状。球、立方体以瞄准点为中心（离使用者多远由 `range` 限制，身后的人也打得到；立方体水平、一面朝着使用者，size 是边长）；长条从使用者朝瞄准点（可以斜），截面是圆（宽度是直径）；长方体从使用者水平展开，高度以使用者的高度为中心；锥从使用者张开，angle 是锥面和中轴的夹角。
 - `destroys_buildings = True`：范围扫到的楼按规则包的阈值 `destroy_share` 毁掉（要和 `shape` 一起用）。
 - 设置物：`placement(radius=, perceive=, charges=, duration=, notify=)`，radius 必填；duration 按分钟。分组要打开“可以是设置物”。
 - `cast_time`、`cooldown` 要分组打开“有施放时间和冷却时间”。施放时间（蓄力）：用这个技能的行动至少要这么久，效果在这一步的最后生效；只要大于 0（哪怕几秒）就不能当应对、也不能当场生效。

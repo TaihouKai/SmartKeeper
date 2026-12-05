@@ -10,7 +10,7 @@ import { GroupTable } from "../GroupTable";
 import { hasProblem, useWorkbench } from "./ctx";
 import { HP_FIELD, REQUIRED_DERIVED, type Field, type Group, type Pack, type Template } from "./model";
 
-const SHAPES = ["capsule", "box", "sphere", "cone"] as const;
+const SHAPES = ["capsule", "box", "sphere", "cone", "cube"] as const;
 
 /** 每一节的标题：上面一行是位置（面包屑），右边放这一节的操作。 */
 export function SectionHead({ crumbs, title, hint, actions }: { crumbs?: string[]; title: ReactNode; hint?: ReactNode; actions?: ReactNode }) {

@@ -77,15 +77,20 @@ class Grant(Frozen):
     amount: float
 
 
-class Shape(Frozen):
-    """范围形状的结构化参数，单位米、度。"""
+# 范围形状的种类。capsule、box、cone 从使用者朝瞄准的地方展开；sphere、cube 以瞄准的地方为中心
+ShapeKind = Literal["capsule", "box", "sphere", "cone", "cube"]
 
-    kind: Literal["capsule", "box", "sphere", "cone"]
+
+class Shape(Frozen):
+    """范围形状的结构化参数，单位米、度。size 是立方体的边长。"""
+
+    kind: ShapeKind
     length: float | None = None
     width: float | None = None
     height: float | None = None
     radius: float | None = None
     angle: float | None = None
+    size: float | None = None
 
 
 class PlacementSpec(Frozen):
@@ -361,7 +366,7 @@ class SkillView(Frozen):
     cast_minutes: float = 0.0
     params: tuple[SkillParam, ...] = ()
     # 范围技能的形状（设置了 shape 的）：在地图上按范围瞄准，不用选人；不是范围技能是 None
-    shape: Literal["capsule", "box", "sphere", "cone"] | None = None
+    shape: ShapeKind | None = None
 
 
 class SheetView(Frozen):

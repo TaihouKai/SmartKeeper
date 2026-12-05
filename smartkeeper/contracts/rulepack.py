@@ -11,7 +11,7 @@ from typing import Any, Literal, cast
 from pydantic import Field, JsonValue, model_validator
 
 from smartkeeper.contracts.base import Frozen
-from smartkeeper.contracts.sheet import EntryUse, GroupEntry, ParamDef
+from smartkeeper.contracts.sheet import EntryUse, GroupEntry, ParamDef, ShapeKind
 
 # 引擎必需的推导值。每个实体模板都必须为它们提供公式。
 # 感知分两个通道（任意一个成立就算发现，引擎记住是哪个）：
@@ -94,7 +94,7 @@ class FieldDef(Frozen):
 class ShapeDef(Frozen):
     """可重复分组的条目是否带范围形状参数（供空间查询使用）。"""
 
-    allowed: tuple[Literal["capsule", "box", "sphere", "cone"], ...] = ()
+    allowed: tuple[ShapeKind, ...] = ()
 
 
 class GroupPreset(GroupEntry):

@@ -191,6 +191,8 @@ MAX_TEXT = 4000
 AIR_TOL = 0.5
 # 毁楼时被打到的最低处在这个高度以下（米）就算整栋毁掉（贴着地面）
 WRECK_FLOOR = 0.5
+# 以瞄准的地方为中心的范围形状：身后的人也打得到，没瞄也没选人时以自己为中心
+CENTRED_SHAPES = ("sphere", "cube")
 
 
 def _now() -> str:
@@ -3665,7 +3667,7 @@ class Engine:
         """范围技能落到地图上的形状，和打到的人：形状里除了使用者自己的每个实体，选了的对象排第一个。
         一个都没有时是 [None]。
 
-        瞄准的地方是 aim（玩家在地图上瞄的那一点），没有时是选的对象所在的地方。球形以它为中心
+        瞄准的地方是 aim（玩家在地图上瞄的那一点），没有时是选的对象所在的地方。球、立方体以它为中心
         （都没有时以自己为中心）；其他形状从使用者朝它展开，身后的人不算。"""
         shape = cfg.shape
         me = space.bodies.get(source)
@@ -3673,7 +3675,7 @@ class Engine:
             return None, [target]
         body = space.bodies.get(target) if target is not None and target != source else None
         toward = aim if aim is not None else (body.pos if body is not None else None)
-        if toward is None and shape.kind != "sphere":
+        if toward is None and shape.kind not in CENTRED_SHAPES:
             raise ValidationFailed("use.needs_target", entity=source)
         sweep, found = self._in_shape(space, source, me.pos, toward or me.pos, shape)
         found.sort(key=lambda e: (e != target, e))
@@ -3722,21 +3724,12 @@ class Engine:
     def _in_shape(
         self, space: Space, source: str, origin: Point, toward: Point, shape: Shape
     ) -> tuple[SweepShape, list[str]]:
-        """范围从 origin 朝 toward 展开（球以 toward 为中心）落到地图上的样子，和里面除了使用者以外的实体。
-        不是球的形状打不到使用者身后的人。"""
-        sweep = self._sweep_shape(
-            shape.kind,
-            origin,
-            toward,
-            shape.length,
-            shape.width,
-            shape.height,
-            shape.radius,
-            shape.angle,
-        )
+        """范围从 origin 朝 toward 展开（球、立方体以 toward 为中心）落到地图上的样子，和里面除了使用者以外的实体。
+        从使用者展开的形状打不到使用者身后的人。"""
+        sweep = self._sweep_shape(shape, origin, toward)
         hit = self._spatial.sweep(space.map, space.changes, list(space.bodies.values()), sweep)
         found = [e for e in hit.entities if e != source and e in space.bodies]
-        if shape.kind != "sphere":
+        if shape.kind not in CENTRED_SHAPES:
             dx, dy, dz = toward.x - origin.x, toward.y - origin.y, toward.z - origin.z
 
             def ahead(eid: str) -> bool:
@@ -7387,69 +7380,63 @@ class Engine:
             raise ValidationFailed("query.bad_entity")
         origin = space.bodies[q.entity].pos
         toward = self._resolve_point(space, q.toward, "toward")
-        shape_raw: JsonValue = None
+        shape: Shape | None = None
         if q.ability is not None:
-            sheet = space.full_sheet(q.entity)
-            hit = entry_refs.find(sheet, q.ability)
-            if hit is not None:
-                found_shape = self._cfg(hit[1]).shape
-                shape_raw = None if found_shape is None else found_shape.model_dump(mode="json")
-            if shape_raw is None and q.shape is None:
+            hit = entry_refs.find(space.full_sheet(q.entity), q.ability)
+            shape = self._cfg(hit[1]).shape if hit is not None else None
+            if shape is None and q.shape is None:
                 raise ValidationFailed("query.ability_without_shape", ability=q.ability)
-        if shape_raw is not None:
-            sp = _obj(shape_raw)
-            kind = str(sp.get("kind"))
-
-            def num(k: str) -> float | None:
-                v = sp.get(k)
-                return float(v) if isinstance(v, int | float) else None
-
-            length, width, height = num("length"), num("width"), num("height")
-            radius, angle = num("radius"), num("angle")
-        elif q.shape is not None:
-            # 能力只有文字描述：KP 依据描述给出尺寸，同样记入日志
-            kind = q.shape.kind
-            length, width, height = q.shape.length, q.shape.width, q.shape.height
-            radius, angle = q.shape.radius, q.shape.angle
-        else:
+        # 能力只有文字描述：KP 依据描述给出种类和尺寸，同样记入日志
+        shape = shape or q.shape
+        if shape is None:
             raise ValidationFailed("query.missing", param="shape")
-        return self._sweep_shape(kind, origin, toward, length, width, height, radius, angle)
+        return self._sweep_shape(shape, origin, toward)
 
     @staticmethod
-    def _sweep_shape(
-        kind: str,
-        origin: Point,
-        toward: Point,
-        length: float | None,
-        width: float | None,
-        height: float | None,
-        radius: float | None,
-        angle: float | None,
-    ) -> SweepShape:
-        """范围形状落到地图上：从 origin 朝 toward 展开（球形以 toward 为中心）。"""
-        if kind == "capsule":
+    def _sweep_shape(shape: Shape, origin: Point, toward: Point) -> SweepShape:
+        """范围形状落到地图上：从 origin 朝 toward 展开；球、立方体以 toward 为中心。
+        立方体是水平的、一面朝着使用者（使用者正上下方时朝北），落到地图上就是一个以 toward 为中心的 box。"""
+        if shape.kind == "capsule":
             dx, dy, dz = toward.x - origin.x, toward.y - origin.y, toward.z - origin.z
             n = (dx * dx + dy * dy + dz * dz) ** 0.5
-            if n == 0 or length is None:
+            if n == 0 or shape.length is None:
                 raise ValidationFailed("query.bad_shape")
             b = Point(
-                x=origin.x + dx / n * length,
-                y=origin.y + dy / n * length,
-                z=origin.z + dz / n * length,
+                x=origin.x + dx / n * shape.length,
+                y=origin.y + dy / n * shape.length,
+                z=origin.z + dz / n * shape.length,
             )
+            radius = shape.radius if shape.radius is not None else (shape.width or 1) / 2
+            return SweepShape(kind="capsule", a=origin, b=b, radius=radius)
+        if shape.kind == "sphere":
+            return SweepShape(kind="sphere", center=toward, radius=shape.radius)
+        if shape.kind == "cube":
+            if shape.size is None or shape.size <= 0:
+                raise ValidationFailed("query.bad_shape")
+            dx, dy = toward.x - origin.x, toward.y - origin.y
+            n = (dx * dx + dy * dy) ** 0.5
+            ux, uy = (dx / n, dy / n) if n > 1e-9 else (0.0, 1.0)
+            half = shape.size / 2
             return SweepShape(
-                kind="capsule",
-                a=origin,
-                b=b,
-                radius=radius if radius is not None else (width or 1) / 2,
+                kind="box",
+                origin=Point(x=toward.x - ux * half, y=toward.y - uy * half, z=toward.z),
+                toward=Point(x=toward.x + ux * half, y=toward.y + uy * half, z=toward.z),
+                length=shape.size,
+                width=shape.size,
+                height=shape.size,
             )
-        if kind == "sphere":
-            return SweepShape(kind="sphere", center=toward, radius=radius)
-        if kind == "box":
+        if shape.kind == "box":
             return SweepShape(
-                kind="box", origin=origin, toward=toward, length=length, width=width, height=height
+                kind="box",
+                origin=origin,
+                toward=toward,
+                length=shape.length,
+                width=shape.width,
+                height=shape.height,
             )
-        return SweepShape(kind="cone", origin=origin, toward=toward, length=length, angle=angle)
+        return SweepShape(
+            kind="cone", origin=origin, toward=toward, length=shape.length, angle=shape.angle
+        )
 
     def spatial_query(self, game_id: str, query: SpatialQuery) -> SpatialQueryResult:
         """执行 KP 声明的空间查询，写一条 spatial_query 事件（kp_only）。"""

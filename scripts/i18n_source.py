@@ -625,8 +625,8 @@ T: dict[str, tuple[str, str]] = {
         "a save the target makes after a hit (against difficulty); saved in the script",
     ),
     "docs.v.shape.0": (
-        "球：以瞄准的地方为中心（玩家在地图上瞄；没瞄时以对象、再没有以自己为中心）",
-        "ball centred where you aim (or on the target, or on you)",
+        "球：以瞄准的地方为中心（玩家在地图上瞄；没瞄时以对象、再没有以自己为中心）；能瞄多远用 range 限制",
+        "ball centred where you aim (or on the target, or on you); range limits how far away you may aim",
     ),
     "docs.v.shape.1": (
         "锥形：从自己朝瞄准的地方张开（angle 是锥面和中轴的夹角）",
@@ -641,6 +641,10 @@ T: dict[str, tuple[str, str]] = {
         "box laid out level from you toward where you aim, its height centred on yours (does not tilt)",
     ),
     "docs.v.shape.4": ("单体（默认）", "single target (default)"),
+    "docs.v.shape.5": (
+        "立方体：以瞄准的地方为中心，size 是边长；水平放置、一面朝着自己",
+        "cube centred where you aim; size is the edge; it sits level with one face toward you",
+    ),
     "docs.v.affects.0": ("所有人（默认）", "everyone (default)"),
     "docs.v.affects.1": (
         "只有友军：自己这一方和结了盟的玩家的角色",
@@ -967,7 +971,10 @@ T: dict[str, tuple[str, str]] = {
     "ex.c.affects_allies": ("只作用于友军（包括自己）", "Allies only (you included)"),
     "ex.c.affects_other_allies": ("只作用于其他友军", "Other allies only"),
     "ex.c.affects_enemies": ("只作用于敌人", "Enemies only"),
-    "ex.c.shape_sphere": ("范围：半径 {radius} 米", "Area: {radius} m radius"),
+    "ex.c.shape_sphere": (
+        "范围：以瞄准点为中心、半径 {radius} 米的球",
+        "Area: a {radius} m radius sphere centred where you aim",
+    ),
     "ex.c.shape_cone": (
         "范围：长 {length} 米、张角 {angle}° 的扇形",
         "Area: a {length} m cone, {angle}° wide",
@@ -979,6 +986,10 @@ T: dict[str, tuple[str, str]] = {
     "ex.c.shape_box": (
         "范围：{length} × {width} × {height} 米",
         "Area: {length} × {width} × {height} m",
+    ),
+    "ex.c.shape_cube": (
+        "范围：以瞄准点为中心、边长 {size} 米的立方体",
+        "Area: a {size} m cube centred where you aim",
     ),
     "ex.c.aura_sphere": ("光环：身边半径 {radius} 米", "Aura: {radius} m around you"),
     "ex.c.placement": ("设置物：半径 {radius} 米", "Placed: {radius} m radius"),
@@ -1241,11 +1252,13 @@ T: dict[str, tuple[str, str]] = {
     "shape.box": ("长方体", "Box"),
     "shape.sphere": ("球", "Sphere"),
     "shape.cone": ("锥", "Cone"),
+    "shape.cube": ("立方体（定点）", "Cube (at a point)"),
     "shape.length": ("长（米）", "Length (m)"),
     "shape.width": ("宽（米）", "Width (m)"),
     "shape.height": ("高（米）", "Height (m)"),
     "shape.radius": ("半径（米）", "Radius (m)"),
     "shape.angle": ("半角（度）", "Half-angle (°)"),
+    "shape.size": ("边长（米）", "Edge (m)"),
     # 游戏界面
     "status.round": ("第 {round} 轮", "Round {round}"),
     "status.phase.collecting": ("行动期", "Actions open"),
@@ -2421,8 +2434,8 @@ T: dict[str, tuple[str, str]] = {
         "single needs a target (someone seen, or sensed right now) / self only / none",
     ),
     "config.c.range": (
-        "射程（米），None 表示不限；设置物是放置点离施法者的距离",
-        "range in metres; None = unlimited; for a placement, how far from the user it may be put",
+        "射程（米），None 表示不限；范围技能是瞄准的地方离施法者最远多远（球、立方体落在哪里就靠它限制）；设置物是放置点离施法者的距离",
+        "range in metres; None = unlimited; for an area skill, how far from the user the aim point may be (this is what limits where a sphere or cube lands); for a placement, how far from the user it may be put",
     ),
     "config.c.visible": (
         "对象必须在施法者的感知里（看得见或感到气息）；设置物要放在施法者看得见的地方",
@@ -3685,8 +3698,12 @@ T: dict[str, tuple[str, str]] = {
     ),
     "doc.p.minutes": ("持续多少分钟", "How many minutes it lasts"),
     "doc.shape.sphere": (
-        "球形范围，以瞄准的地方为中心",
-        "A sphere centred where you aim",
+        "球形范围，以瞄准的地方为中心（可以离自己很远，例如从天而降的一击）。瞄准的地方离自己最远多远用 range 限制，不写就不限",
+        "A sphere centred where you aim (it may be far from you, e.g. a strike from the sky). Limit how far away you may aim with range; unlimited if not set",
+    ),
+    "doc.shape.cube": (
+        "立方体范围，以瞄准的地方为中心（可以离自己很远）。水平放置，一面朝着自己；上下以瞄准点的高度为中心各一半（瞄准地面时有一半在地下）。瞄准的地方离自己最远多远用 range 限制，不写就不限",
+        "A cube centred where you aim (it may be far from you). It sits level with one face toward you; half above and half below the aim point's height (aim at the ground and half of it is underground). Limit how far away you may aim with range; unlimited if not set",
     ),
     "doc.shape.cone": (
         "锥形范围：从自己朝瞄准的方向张开，长度是锥的长度，角度是锥面和中轴的夹角（度）",
@@ -3708,6 +3725,7 @@ T: dict[str, tuple[str, str]] = {
     "doc.p.length_m": ("长度（米），数字", "Length in metres (a number)"),
     "doc.p.width_m": ("宽度（米），数字", "Width in metres (a number)"),
     "doc.p.height_m": ("高度（米），数字", "Height in metres (a number)"),
+    "doc.p.size_m": ("边长（米），数字", "Edge length in metres (a number)"),
     "doc.p.angle": (
         "锥面和中轴的夹角（度），数字；张开的总角度是它的两倍，例如 30 是张开 60 度",
         "Angle between the cone's side and its axis in degrees (a number); the full opening is twice this, e.g. 30 opens 60 degrees",

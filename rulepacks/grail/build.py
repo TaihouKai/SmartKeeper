@@ -1047,6 +1047,11 @@ NP_TEMPLATES = [
         "shape = sphere(radius=500)",
         "解放真名，以瞄准的地方为中心、半径 500 米的一切。",
     ),
+    beam(
+        "真名解放·定点",
+        "range = 300                # 瞄准的地方离自己最远多少米\n        shape = cube(size=100)",
+        "解放真名，在自己 300 米内选一点，以它为中心、边长 100 米的立方体里的每个人各自闪避（例如从天而降的一击）。",
+    ),
     use(
         "开关",
         "打开或关上宝具（例如隐藏武器的风之结界、封印自己的眼罩）：开着的时候下面的修正生效；可以设定一开始开着还是关着。"
@@ -1627,7 +1632,7 @@ SERVANT = {
             damage_kind="noble_phantasm",
             max_count=None,
             placements=True,
-            shapes=["capsule", "box", "sphere", "cone"],
+            shapes=["capsule", "box", "sphere", "cone", "cube"],
             uses=True,
             use_templates=NP_TEMPLATES,
             # 平时不暴露宝具的名字；解放真名时喊出来，看见的人就知道了宝具的名字和英灵的真名
@@ -1835,7 +1840,7 @@ SAMPLE_NP = {
     "effects": [],
     "config": "",
     "script": "",
-    "uses": [NP_TEMPLATES[0], NP_TEMPLATES[3]],
+    "uses": [NP_TEMPLATES[0], next(t for t in NP_TEMPLATES if t["name"] == "真名解放·对城")],
 }
 SAMPLE_WIND = {
     "name": "风王结界",
@@ -1847,7 +1852,7 @@ SAMPLE_WIND = {
     "script": "",
     "uses": [
         {
-            **NP_TEMPLATES[5],
+            **next(t for t in NP_TEMPLATES if t["name"] == "开关"),
             "default_on": True,
             "bonus": "self.str += 1  # 开着的时候筋力像高一级",
         }

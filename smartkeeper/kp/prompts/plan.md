@@ -16,7 +16,7 @@
 - 空间查询（LLM 不做空间推理，距离、视线、范围命中都交给引擎）：
   - {"query_id": "q1", "kind": "within", "center": {"kind": "entity", "id": "<实体 id>"}, "radius": 米}
   - {"query_id": "q2", "kind": "sweep", "entity": "<发动者实体 id>", "ability": "<角色卡上的能力名>", "toward": {"kind": "entity", "id": "..."}}
-    能力的形状和尺寸取自角色卡，你只给朝向。能力只有文字描述、没有结构化形状时，另给 "shape": {"kind": "capsule|box|sphere|cone", "length": 米, "width": 米, "height": 米, "radius": 米, "angle": 度}
+    能力的形状和尺寸取自角色卡，你只给朝向。能力只有文字描述、没有结构化形状时，另给 "shape": {"kind": "capsule|box|sphere|cone|cube", "length": 米, "width": 米, "height": 米, "radius": 米, "angle": 度, "size": 米}（sphere、cube 以朝向的那一点为中心，cube 的 size 是边长）
   - {"query_id": "q3", "kind": "line_of_sight", "a": {"kind": "entity", "id": "..."}, "b": {"kind": "entity", "id": "..."}}
   - {"query_id": "q4", "kind": "distance", "a": ..., "b": ...}
   toward / center / a / b 也可以是 {"kind": "feature", "id": "<地物 id>"} 或 {"kind": "point", "point": {"x": 0, "y": 0, "z": 0}}

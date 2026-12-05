@@ -72,7 +72,7 @@ export function NamesPanel({ pack, doc, insert, part = "main" }: { pack: Pack; d
             .map((c) => (
               <Item key={`check-${c.name}`} code={`"${c.name}"`} note={t("rules.checks")} onClick={() => insert(`"${c.name}"`)} />
             ))}
-          {["sphere(radius=", "cone(length=, angle=", "capsule(length=, width=", "box(length=, width=, height=", "placement(radius=", "placement(building=True"].map((c) => (
+          {["sphere(radius=", "cone(length=, angle=", "capsule(length=, width=", "box(length=, width=, height=", "cube(size=", "placement(radius=", "placement(building=True"].map((c) => (
             <Item key={c} code={`${c}…)`} note={t(c.startsWith("placement") ? "config.c.placement" : "config.c.shape")} onClick={() => insert(c)} />
           ))}
         </section>

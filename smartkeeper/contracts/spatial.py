@@ -9,6 +9,7 @@ from pydantic import JsonValue, model_validator
 from smartkeeper.contracts.actions import TargetRef
 from smartkeeper.contracts.base import Frozen
 from smartkeeper.contracts.geometry import Point
+from smartkeeper.contracts.sheet import Shape
 
 FeatureKind = Literal["building", "road", "park", "water", "landmark"]
 
@@ -138,7 +139,7 @@ class Body(Frozen):
 
 
 class SweepShape(Frozen):
-    """已经确定了尺寸和位置的扫掠形状。
+    """已经确定了尺寸和位置的扫掠形状（立方体落到地图上就是一个 box）。
 
     - capsule：长条，以线段 a→b 为轴、半径 radius 的圆柱，两头是平的（a 之前、b 之后都不算）
     - box：从 origin 出发朝 toward 的水平方向，长 length、宽 width、高 height（以 origin.z 为中心）
@@ -233,7 +234,7 @@ class SpatialQuery(Frozen):
 
     - kind=within：center（或 center_entity）+ radius
     - kind=sweep：由 entity 的能力 ability 给出形状，KP 只给 toward；
-      能力没有结构化参数时，KP 在 shape 里直接给尺寸（同样记入日志）
+      能力没有结构化参数时，KP 在 shape 里直接给种类和尺寸（同样记入日志）
     - kind=line_of_sight：两个实体或点
     - kind=distance：两个实体或点
     - kind=locate：name 或 point
@@ -247,7 +248,7 @@ class SpatialQuery(Frozen):
     entity: str | None = None
     ability: str | None = None
     toward: TargetRef | None = None
-    shape: SweepShape | None = None
+    shape: Shape | None = None
     center: TargetRef | None = None
     radius: float | None = None
     a: TargetRef | None = None

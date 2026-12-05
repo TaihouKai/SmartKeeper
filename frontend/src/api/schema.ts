@@ -5066,7 +5066,7 @@ export interface components {
              * Allowed
              * @default []
              */
-            allowed: ("capsule" | "box" | "sphere" | "cone")[];
+            allowed: ("capsule" | "box" | "sphere" | "cone" | "cube")[];
         };
         /** Sheet */
         Sheet: {
@@ -5287,7 +5287,7 @@ export interface components {
              */
             params: components["schemas"]["SkillParam"][];
             /** Shape */
-            shape?: ("capsule" | "box" | "sphere" | "cone") | null;
+            shape?: ("capsule" | "box" | "sphere" | "cone" | "cube") | null;
             /**
              * Target
              * @default single

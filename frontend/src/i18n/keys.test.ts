@@ -9,7 +9,7 @@ const DYNAMIC: Record<string, string[]> = {
   "status.me": ["act", "submitted", "busy", "idle"],
   "rules.default_label": ["appearance", "hp", "mp", "sp", "san", "shield", "sight_radius", "concealment", "presence_radius", "presence", "invisible", "move_speed", "fly_multiplier", "fly_speed", "fly_altitude", "hear_multiplier", "hear_distance"],
   "games.status": ["setup", "characters", "running", "ended"],
-  shape: ["capsule", "box", "sphere", "cone", "length", "width", "height", "radius", "angle"],
+  shape: ["capsule", "box", "sphere", "cone", "cube", "length", "width", "height", "radius", "angle", "size"],
   "sheet.source": ["feedback", "admin", "engine", "opening"],
 };
 

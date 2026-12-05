@@ -13,8 +13,8 @@ from smartkeeper.contracts import (
     NotFound,
     PatchOp,
     Point,
+    Shape,
     SpatialQuery,
-    SweepShape,
     TargetRef,
     ValidationFailed,
 )
@@ -232,7 +232,7 @@ def test_ability_without_shape_uses_kp_dimensions() -> None:
     )
     with pytest.raises(ValidationFailed):
         t.engine.spatial_query(t.game_id, q)
-    q = q.model_copy(update={"shape": SweepShape(kind="sphere", radius=5)})
+    q = q.model_copy(update={"shape": Shape(kind="sphere", radius=5)})
     res = t.engine.spatial_query(t.game_id, q)
     assert res.shape is not None and res.shape.radius == 5
 

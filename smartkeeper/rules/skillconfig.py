@@ -53,6 +53,7 @@ SHAPES: dict[str, tuple[str, ...]] = {
     "box": ("length", "width", "height"),
     "sphere": ("radius",),
     "cone": ("length", "angle"),
+    "cube": ("size",),
 }
 # 用技能时引擎知道的数：设置的公式里能用 CONFIG_VARS；命中条件 hit 还能用双方的等级；技能脚本全都能用
 CONFIG_VARS = ("distance", "unseen")

@@ -90,6 +90,7 @@ _ARG_DOC = {
     "width": "doc.p.width_m",
     "height": "doc.p.height_m",
     "angle": "doc.p.angle",
+    "size": "doc.p.size_m",
 }
 _PLACEMENT_ARGS: dict[str, tuple[str, str]] = {
     "radius": ("radius", "doc.p.placement_radius"),
@@ -224,6 +225,7 @@ _CONFIG_VALUES: dict[str, tuple[tuple[str, str], ...]] = {
         ("cone(length=…, angle=…)", "docs.v.shape.1"),
         ("capsule(length=…, width=…)", "docs.v.shape.2"),
         ("box(length=…, width=…, height=…)", "docs.v.shape.3"),
+        ("cube(size=…)", "docs.v.shape.5"),
         ("None", "docs.v.shape.4"),
     ),
     "affects": (

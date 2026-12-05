@@ -45,11 +45,18 @@ def beam_pack(affects: str = "", kp_param: bool = False) -> RulePack:
             ),
         ),
         GroupPreset(name="zap", fields={"level": 1}, script="target.damage(1)"),
+        # drop：在自己 150 米内选一点，以它为中心、边长 20 米的立方体（从天而降的一击）
+        GroupPreset(
+            name="drop",
+            fields={"level": 1},
+            config="range = 150\nshape = cube(size=20)",
+            script="target.damage(1)",
+        ),
     )
     g2 = g.model_copy(
         update={
             "presets": (*g.presets, *presets),
-            "shapes": ShapeDef(allowed=("sphere", "capsule")),
+            "shapes": ShapeDef(allowed=("sphere", "capsule", "cube")),
         }
     )
     tpl2 = tpl.model_copy(update={"groups": (g2, *tpl.groups[1:])})
@@ -217,3 +224,44 @@ def test_the_preview_leaves_out_your_own_side_when_it_only_hits_enemies() -> Non
     e.propose_alliance(g, p1, to_a.ref)
     after = e.aim_preview(g, p0, a, "beam", Point(x=100, y=Y, z=0))
     assert b not in after.hits
+
+
+def test_a_cube_lands_where_you_aim_and_reaches_behind_you() -> None:
+    """立方体以瞄准点为中心：瞄 b 就只罩住 b（不是从自己展开）；罩住自己身边时，身后的人也打得到。"""
+    t, a, b = table()
+    begin(t)
+    e, g = t.engine, t.game_id
+    on_b = e.use_entry(g, a, "drop", None, {}, "x", aim=Point(x=50, y=Y, z=0))
+    assert hit_by(t, on_b) == {b}
+    # 边长 20：瞄准点离 b 11 米时，b 在立方体外
+    beside = e.use_entry(g, a, "drop", None, {}, "x", aim=Point(x=50, y=Y + 11, z=0))
+    assert hit_by(t, beside) == set()
+    t.engine.admin_patch(
+        g, [PatchOp(op="replace", path="/entities/npc_1/pos", value={"x": -8, "y": Y, "z": 0})]
+    )
+    # 朝东瞄 2 米外：npc_1 在使用者身后（西边 8 米），一样在立方体里；使用者自己不算
+    around = e.use_entry(g, a, "drop", None, {}, "x", aim=Point(x=2, y=Y, z=0))
+    assert hit_by(t, around) == {"npc_1"}
+
+
+def test_a_cube_is_level_faces_you_and_stays_within_range() -> None:
+    t, a, _ = table()
+    e, g, p0 = t.engine, t.game_id, t.players[0]
+    out = e.aim_preview(g, p0, a, "drop", Point(x=100, y=Y, z=0))
+    assert out.in_range
+    pts = [p for ring in out.rings for p in ring]
+    # 以 (100, Y, 0) 为中心、边长 20，一面朝着西边的使用者：x、y 各 ±10，上下各 10
+    assert min(p.x for p in pts) == pytest.approx(90) and max(p.x for p in pts) == pytest.approx(
+        110
+    )
+    assert min(p.y for p in pts) == pytest.approx(Y - 10) and max(
+        p.y for p in pts
+    ) == pytest.approx(Y + 10)
+    assert min(p.z for p in pts) == pytest.approx(-10) and max(p.z for p in pts) == pytest.approx(
+        10
+    )
+    assert not e.aim_preview(g, p0, a, "drop", Point(x=200, y=Y, z=0)).in_range
+    begin(t)
+    with pytest.raises(ValidationFailed) as ex:
+        e.use_entry(g, a, "drop", None, {}, "x", aim=Point(x=200, y=Y, z=0))
+    assert ex.value.code == "use.out_of_range"
