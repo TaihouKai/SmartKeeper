@@ -625,12 +625,13 @@
       "placement": "placement, e.g. placement(radius=3, charges=1)",
       "range": "range in metres; None = unlimited; for an area skill, how far from the user the aim point may be (this is what limits where a sphere or cube lands); for a placement, how far from the user it may be put. Range, perception and who an area hits all use where everyone is at the moment the skill goes off",
       "reaction_only": "Only usable as a response when attacked (e.g. dodge); not shown in the action bar",
-      "reactions": "if set the target may react: list checks and reaction skills (ID or name), or True for any reaction skill; players choose, NPCs get the best; a target who hasn't noticed the user can't react",
+      "reactions": "how the target may react: list checks, reaction skills (ID or name) or tags; True for any reaction skill, [] for none, None for the rulebook's default; players choose, NPCs get the best; a target who hasn't noticed the user can't react",
       "requires": "condition to use, e.g. not silenced",
       "save": "a save the target makes after a hit (a check name, against difficulty); saved in the script",
       "seen_within": "minutes within which you must have known where the target was (seen, told or located); None = not needed",
       "shape": "area shape, e.g. sphere(radius=5)",
       "sight": "the target must be visible (sight channel), not just sensed, e.g. shooting or mystic eyes",
+      "tags": "this entry's tags: if another skill's reactions lists one, this entry can respond to it (e.g. [\"特殊应对\"])",
       "target": "single needs a target (someone seen, or sensed right now) / self only / none",
       "toggle": "Switch: this entry is an on/off switch (e.g. a stance); write when it is on. Shown as a switch; pressing it uses the entry (the script flips it)",
       "visible": "the target must be perceived (seen or sensed); a placement must be put within line of sight"
@@ -897,9 +898,10 @@
         "1": "usable any time (default)"
       },
       "reactions": {
-        "0": "the target picks one of these to respond (check names, reaction skill names or IDs)",
+        "0": "the target picks one of these to respond: check names, reaction skill names or IDs, or tags (any skill carrying that tag, e.g. \"特殊应对\")",
         "1": "any reaction skill",
-        "2": "no response allowed (default)"
+        "2": "no response allowed (not even the rulebook's default)",
+        "3": "not set or None: the rulebook's default responses (its default_reactions, e.g. skills tagged “特殊应对”); none if the rulebook sets none"
       },
       "requires": {
         "0": "usable only when true, e.g. self.mp >= 5 and not self.silenced",
@@ -923,6 +925,10 @@
       "sight": {
         "0": "the target must be visible (sight); sensing its presence is not enough",
         "1": "not needed (default)"
+      },
+      "tags": {
+        "0": "this entry's tags (free text): if another skill's reactions lists one of them, this entry can be used to respond to it (it must be in a group that allows reactions and have no cast time)",
+        "1": "no tags (default)"
       },
       "target": {
         "0": "must pick one target (default): someone your side has seen and knows by a label, or someone you sense right now (“presence XX”)",
@@ -949,6 +955,8 @@
     "alliance": "Alliance",
     "anonymous": "Anonymous",
     "approved": "Character approved",
+    "charge": "You sense a presence nearby charging up, gathering power that hasn't been released yet. You can't tell where or at whom. You can rearrange your actions, or carry on.",
+    "charge_who": "You sense {who} charging up, gathering power that hasn't been released yet. You can't tell where or at whom. You can rearrange your actions, or carry on.",
     "dice": "Dice",
     "feedback": "Result",
     "identity": "Identity",
@@ -990,6 +998,7 @@
       "destroys_buildings": "Can destroy buildings in the area",
       "difficulty": "Difficulty {x}",
       "enable_fly": "Lets you fly",
+      "escape": "; someone in the middle running at {v} m/s needs about {x} s to get out (a guide for the charge time)",
       "fixed": "{name} is always {x}",
       "fly_altitude": "Fly up to {x} m",
       "guard": "Guard: attacks on allies in the circle land on you",
@@ -1006,6 +1015,8 @@
       "reaction_only": "Only as a response when attacked",
       "reactions": "The target may respond with {x}",
       "reactions_any": "The target may respond with any reaction",
+      "reactions_default": "The target may respond with {x} (the rulebook's default)",
+      "reactions_none": "The target cannot respond",
       "requires": "Usable when: {x}",
       "save": "On a hit the target saves with {x}",
       "seen_within": "You must have known where the target was within {x} min",
@@ -1015,6 +1026,7 @@
       "shape_cube": "Area: a {size} m cube centred where you aim",
       "shape_sphere": "Area: a {radius} m radius sphere centred where you aim",
       "sight": "The target must be visible",
+      "tags": "Tags: {x}",
       "target_none": "No target",
       "target_self": "Only on yourself",
       "toggle": "Switch: on while {x}",
@@ -1074,6 +1086,7 @@
       "teleport": "{who} teleports next to {to}"
     },
     "self": "yourself",
+    "tagged": "skills tagged “{x}”",
     "target": "the target",
     "this_of": "{what}",
     "unit": {
@@ -1810,6 +1823,8 @@
       "sight_radius": "Sight radius",
       "sp": "SP"
     },
+    "default_reactions": "Default responses to skills",
+    "default_reactions_hint": "What a target may respond with when a skill doesn't set reactions (or sets None): check names, reaction skill names or tags, comma-separated, e.g. 特殊应对 (any skill with that tag). New skills are pre-filled with it. Empty means no response.",
     "derived": "Derived values",
     "derived_hint": "Numbers computed by formula from other fields; players can't enter them. The three below are required by the engine: keep their names, but write their formulas.",
     "destroy_share": "Share of a building an area must take to destroy it",
@@ -1820,6 +1835,8 @@
     "editing": "Editing {id} v{version}; saving creates a new version.",
     "editing_draft": "Editing the draft of {id}.",
     "editing_new": "Editing a new rule pack.",
+    "escape_speed": "Reference escape speed (m/s)",
+    "escape_speed_hint": "Area skill descriptions say how long someone in the middle needs to run out at this speed, as a guide for the charge time. 0 turns it off.",
     "export": "Export",
     "f": {
       "choices": "Choices",

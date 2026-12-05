@@ -252,13 +252,13 @@ def main() -> int:
         x["target"] for x in e.planned_uses(g) if cast(dict[str, Any], x)["area_of"] == beam.seq
     ]
     ok(set(hit_list) >= {m1, s1}, f"对城的范围扫到了 p1 的御主和英灵：{hit_list}")
-    ok(beam.payload["auto_level"] == 2, "30 米内的对城：默认困难成功")
+    ok(beam.payload.get("auto_level") is None, "范围宝具不按距离定难度：放出去那一刻在范围里就打到")
     ok(m0 not in hit_list, "身后的自己人不会被扫到")
     for pid in t.players:
-        prompt = {x.seq: x for x in e.reaction_prompts(g, pid)}
-        ok(all([s.entry for s in prompt[k].skills] == ["闪避"] for k in prompt), "只能闪避")
-        if prompt:
-            e.react(g, pid, [ReactionChoice(seq=k, kind="skill", entry="闪避") for k in prompt])
+        ok(
+            not e.reaction_prompts(g, pid),
+            "范围宝具不能闪避：手上没有带“特殊应对”标签的技能，就不用应对",
+        )
     # 解放真名的耗魔：参数“选了就执行的句子”，打没打中都扣
     spent = [x["amount"] for x in planned(t, beam.seq)["param_costs"] if x["op"] == "subtract"]
     publish(t, [beam])

@@ -129,6 +129,14 @@ export function describeEvent(e: Ev, t: (k: string, p?: Record<string, string>) 
       who = t("event.sense");
       break;
     }
+    case "charge_noticed": {
+      // 只知道有人在蓄力：看得见的知道是谁（外貌），只感到气息的不知道；不知道朝哪里、对谁
+      const by = e.payload.who;
+      body = typeof by === "string" && by ? t("event.charge_who", { who: by }) : t("event.charge");
+      who = t("event.sense");
+      cls += " feedback";
+      break;
+    }
     case "alliance_notice": {
       const kind = String(e.payload.kind ?? "");
       body = t(`alliance.n.${kind}${e.payload.mine ? "_mine" : ""}`, { who: String(e.payload.label ?? "") });

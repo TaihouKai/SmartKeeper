@@ -47,7 +47,7 @@ def test_config_script_and_bonus_become_sentences(rules: RulesService) -> None:
     lines = rules.explain(pack, "person", "skills", entry, WORDS)
     text = [(x.depth, x.text) for x in lines]
     assert (0, "射程 30 米") in text
-    assert (0, "冷却 30 ÷ 3 分钟") in text  # 设置的各项互相引用：代回去
+    assert (0, "冷却 10 分钟") in text  # 设置的各项互相引用：代回去，只有数字的先算出来
     damage = next(t for d, t in text if t.startswith("对对象造成"))
     assert "（向下取整）" in damage and "n" not in damage.replace("（向下取整）", "")
     assert any(t.startswith("如果") and "不是" in t for _, t in text)
@@ -98,3 +98,40 @@ def test_durations_say_their_own_unit(rules: RulesService) -> None:
     text = [x.text for x in rules.explain(pack, "person", "skills", entry, WORDS)]
     assert "施放要 3 秒" in text
     assert "冷却 10 分钟" in text
+
+
+MORE = {
+    **WORDS,
+    "ex.c.reactions": "对方可以用{x}应对",
+    "ex.c.reactions_default": "对方可以用{x}应对（规则书默认）",
+    "ex.c.reactions_none": "对方不能应对",
+    "ex.c.tags": "标签：{x}",
+    "ex.tagged": "带「{x}」标签的技能",
+    "ex.c.shape_sphere": "范围：半径 {radius} 米",
+    "ex.c.escape": "；正中的人以 {v} 米/秒跑出去约要 {x} 秒",
+}
+
+
+def test_reactions_tags_and_the_rulebook_default(rules: RulesService) -> None:
+    pack = load_pack("single").model_copy(update={"default_reactions": ("special",)})
+
+    def said(config: str) -> list[str]:
+        entry: JsonValue = {"config": config, "script": ""}
+        return [x.text for x in rules.explain(pack, "person", "skills", entry, MORE)]
+
+    assert "对方可以用带「special」标签的技能应对（规则书默认）" in said("range = 10")
+    assert "对方可以用带「special」标签的技能应对（规则书默认）" in said("reactions = None")
+    assert "对方不能应对" in said("reactions = []")
+    assert not any("应对" in x for x in said('target = "self"'))  # 只对自己用的：不说应对
+    assert "标签：special" in said('tags = ["special"]\ntarget = "self"')
+    assert "对方可以用带「special」标签的技能应对" in said('reactions = ["special"]')
+
+
+def test_area_skills_say_how_long_it_takes_to_run_out(rules: RulesService) -> None:
+    pack = load_pack("single").model_copy(update={"escape_speed": 40.0})
+    entry: JsonValue = {"config": "shape = sphere(radius=500)", "script": ""}
+    text = [x.text for x in rules.explain(pack, "person", "skills", entry, MORE)]
+    assert "范围：半径 500 米；正中的人以 40 米/秒跑出去约要 13 秒" in text
+    plain = load_pack("single")
+    text = [x.text for x in rules.explain(plain, "person", "skills", entry, MORE)]
+    assert "范围：半径 500 米" in text  # 规则包没定参考速度：不写

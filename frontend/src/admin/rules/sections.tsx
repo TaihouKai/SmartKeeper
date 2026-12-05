@@ -681,6 +681,20 @@ export function TextSection({ pack, onChange }: { pack: Pack; onChange: (p: Pack
         <input type="number" min={0.05} max={1} step={0.05} style={{ width: "6em" }} value={pack.destroy_share ?? 0.5} onChange={(e) => onChange({ ...pack, destroy_share: Math.min(1, Math.max(0.05, Number(e.target.value) || 0.5)) })} />
       </label>
       <p className="sk-hint">{t("rules.destroy_share_hint")}</p>
+      <label className="sk-inline" title={t("rules.default_reactions_hint")}>
+        {t("rules.default_reactions")}{" "}
+        <input
+          key={(pack.default_reactions ?? []).join(",")}
+          defaultValue={(pack.default_reactions ?? []).join(", ")}
+          onBlur={(e) => onChange({ ...pack, default_reactions: e.target.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean) })}
+        />
+      </label>
+      <p className="sk-hint">{t("rules.default_reactions_hint")}</p>
+      <label className="sk-inline" title={t("rules.escape_speed_hint")}>
+        {t("rules.escape_speed")}{" "}
+        <input type="number" min={0} step={1} style={{ width: "6em" }} value={pack.escape_speed ?? 0} onChange={(e) => onChange({ ...pack, escape_speed: Math.max(0, Number(e.target.value) || 0) })} />
+      </label>
+      <p className="sk-hint">{t("rules.escape_speed_hint")}</p>
     </>
   );
 }

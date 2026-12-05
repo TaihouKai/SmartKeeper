@@ -458,6 +458,30 @@ def build_activities(
     }
 
 
+def charging(act: Activity, t: int) -> tuple[str, int] | None:
+    """t 时刻正在施放（蓄力）、已经开始还没放出去的那一步：(技能, 已经蓄了几秒)。没有是 None。"""
+    at = act.start
+    for st in act.steps:
+        t0 = at + st.wait + st.move
+        at = t0 + st.act
+        if st.entry and t0 < t < at:
+            return st.entry, t - t0
+    return None
+
+
+def keep_charge(new: Activity, entry: str, done: int) -> Activity:
+    """改主意以后接着蓄同一个技能：新行动的第一步就是用它（不等、不移动）时，已经蓄了的 done 秒算进去，
+    这一步和整个行动都短这么多（瞄准点、对象照新的）。别的情况原样返回（换了技能、先走开，就要重新蓄）。"""
+    first = new.steps[0] if new.steps else None
+    if first is None or first.entry != entry or first.wait or first.move or first.to is not None:
+        return new
+    cut = min(done, first.act)
+    if cut <= 0:
+        return new
+    steps = (first.model_copy(update={"act": first.act - cut}), *new.steps[1:])
+    return new.model_copy(update={"steps": steps, "end": new.end - cut})
+
+
 def total_seconds(space: Space, items: Sequence[ActionItem]) -> int:
     """整份行动做完要多久（各角色里最长的；边走边做的和移动重叠）。"""
     order = arrange(items)

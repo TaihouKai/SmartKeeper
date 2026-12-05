@@ -71,6 +71,7 @@ export function SheetWorkbench({
   onChange,
   params,
   checks,
+  defaultReactions = [],
   onStatus,
   extra,
 }: {
@@ -79,6 +80,8 @@ export function SheetWorkbench({
   onChange: (s: SheetDraft) => void;
   params: readonly Schemas["PackParam"][];
   checks: readonly string[];
+  /** 规则包默认的应对：新技能的设置里 reactions 预填成它 */
+  defaultReactions?: readonly string[];
   /** 这张卡还缺几处（标签上显示） */
   onStatus: (missing: number) => void;
   /** 身份一节最后放的东西（例如“删除这张卡”） */
@@ -219,7 +222,7 @@ export function SheetWorkbench({
             })}
           </div>
         )}
-        {group && <GroupPanel key={group.name} template={template} g={group} value={value} onChange={onChange} preview={preview} params={params} checks={checks} />}
+        {group && <GroupPanel key={group.name} template={template} g={group} value={value} onChange={onChange} preview={preview} params={params} checks={checks} defaultReactions={defaultReactions} />}
         {sec.key === "review" && <Review template={template} value={value} preview={preview} sections={sections} lang={lang} onGo={setCurrent} />}
         <div className="cf-pager">
           {idx > 0 ? (
@@ -307,7 +310,7 @@ function Stats({ template, preview }: { template: Template; preview: Preview | n
 }
 
 /** 一个分组：自动获得的条目（一行一个，要自己填的列就在这一行填）和自己写的条目（一行一个，点“编辑”在侧栏里改）。 */
-function GroupPanel({ template, g, value, onChange, preview, params, checks }: { template: Template; g: Group; value: SheetDraft; onChange: (s: SheetDraft) => void; preview: Preview | null; params: readonly Schemas["PackParam"][]; checks: readonly string[] }) {
+function GroupPanel({ template, g, value, onChange, preview, params, checks, defaultReactions }: { template: Template; g: Group; value: SheetDraft; onChange: (s: SheetDraft) => void; preview: Preview | null; params: readonly Schemas["PackParam"][]; checks: readonly string[]; defaultReactions: readonly string[] }) {
   const { t } = useI18n();
   const [editing, setEditing] = useState<number | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
@@ -497,6 +500,7 @@ function GroupPanel({ template, g, value, onChange, preview, params, checks }: {
             locked
             defaults={params.filter((x) => (x.groups ?? []).includes(g.name))}
             checks={checks}
+            defaultReactions={defaultReactions}
             spendTargets={(template.fields ?? []).filter((f) => f.kind === "number" || f.kind === "resource").map((f) => f.name)}
             onChange={(e) => setEdit(modified.name, editOf(presetEntry(modified), e))}
           />
@@ -521,6 +525,7 @@ function GroupPanel({ template, g, value, onChange, preview, params, checks }: {
             simple
             defaults={params.filter((x) => (x.groups ?? []).includes(g.name))}
             checks={checks}
+            defaultReactions={defaultReactions}
             spendTargets={(template.fields ?? []).filter((f) => f.kind === "number" || f.kind === "resource").map((f) => f.name)}
             onChange={(e) => setEntries(entries.map((x, j) => (j === editing ? e : x)))}
           />

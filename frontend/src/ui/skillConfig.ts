@@ -12,7 +12,7 @@ const DEFAULTS: [string, string][] = [
   ["cooldown", "None"],
   ["check", "None"],
   ["difficulty", "None"],
-  ["reactions", "[]"],
+  ["reactions", "None"],
   ["hit", "None"],
   ["shape", "None"],
   ["placement", "None"],
@@ -35,14 +35,17 @@ export function configKeys(group: GroupLike): string[] {
   });
 }
 
-/** 补上没写的项。t 用来写每一项的说明注释（config.c.<名字>）。 */
-export function fillConfig(text: string, group: GroupLike, t: (k: string) => string): string {
+/** 补上没写的项。t 用来写每一项的说明注释（config.c.<名字>）。
+ * defaultReactions 是规则包默认的应对（default_reactions）：reactions 预填成它，玩家看得见、想删可以删。 */
+export function fillConfig(text: string, group: GroupLike, t: (k: string) => string, defaultReactions: readonly string[] = []): string {
   const have = new Set([...text.matchAll(/^\s*([A-Za-z_]\w*)\s*=/gm)].map((m) => m[1]));
   const missing = configKeys(group).filter((k) => !have.has(k));
   if (!missing.length) return text;
-  const width = Math.max(...missing.map((k) => `${k} = ${DEFAULTS.find(([x]) => x === k)![1]}`.length));
+  const value = (k: string) =>
+    k === "reactions" && defaultReactions.length ? `[${defaultReactions.map((x) => JSON.stringify(x)).join(", ")}]` : DEFAULTS.find(([x]) => x === k)![1];
+  const width = Math.max(...missing.map((k) => `${k} = ${value(k)}`.length));
   const lines = missing.map((k) => {
-    const line = `${k} = ${DEFAULTS.find(([x]) => x === k)![1]}`;
+    const line = `${k} = ${value(k)}`;
     return `${line.padEnd(width)}  # ${t(`config.c.${k}`)}`;
   });
   const head = text.trimEnd();

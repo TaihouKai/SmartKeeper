@@ -114,6 +114,9 @@ class FormRules(BaseModel):
     handbook: str
     params: list[PackParam]
     checks: list[str]
+    default_reactions: list[
+        str
+    ] = []  # 技能没写 reactions 时对方可以用的应对（新技能的设置预填成它）
     templates: list[dict[str, JsonValue]]
     player_entities: list[dict[str, JsonValue]]
 
@@ -137,6 +140,7 @@ def form_rules(pack: RulePack) -> FormRules:
         handbook=pack.handbook,
         params=list(pack.params),
         checks=[c.name for c in pack.checks],
+        default_reactions=list(pack.default_reactions),
         templates=player_templates(pack),
         player_entities=[x.model_dump(mode="json") for x in pack.player_entities],
     )

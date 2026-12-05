@@ -8,6 +8,8 @@ config.unknown_key、config.bad_value（name、expected）、config.bad_call（n
 from __future__ import annotations
 
 import contextlib
+import math
+from collections.abc import Mapping
 from typing import Literal, cast
 
 from smartkeeper import lang as f
@@ -34,6 +36,7 @@ KEYS: dict[str, Kind] = {
     "difficulty": "formula",
     "hit": "formula",
     "reactions": "reactions",
+    "tags": "reactions",
     "save": "check",
     "shape": "shape",
     "affects": "affects",
@@ -55,6 +58,29 @@ SHAPES: dict[str, tuple[str, ...]] = {
     "cone": ("length", "angle"),
     "cube": ("size",),
 }
+
+
+def escape_distance(kind: str, size: Mapping[str, float]) -> float | None:
+    """范围正中（离边最远）的人在地面上要跑多远才出得去（米）：只算水平方向，地面上的人没法往上下逃。
+    长条和长方体是长、宽里短的一半（长条的宽是直径），球是半径，立方体是边长的一半，
+    锥是水平截面（等腰三角形）的内切圆半径。缺尺寸时是 None。"""
+    try:
+        match kind:
+            case "sphere":
+                return size["radius"]
+            case "cube":
+                return size["size"] / 2
+            case "capsule" | "box":
+                return min(size["length"], size["width"]) / 2
+            case "cone":
+                a = math.sin(math.radians(min(max(size["angle"], 0.0), 89.9)))
+                return size["length"] * a / (1 + a)
+            case _:
+                return None
+    except KeyError:
+        return None
+
+
 # 用技能时引擎知道的数：设置的公式里能用 CONFIG_VARS；命中条件 hit 还能用双方的等级；技能脚本全都能用
 CONFIG_VARS = ("distance", "unseen")
 HIT_VARS = (*CONFIG_VARS, "level", "opp_level", "opposed")
@@ -208,10 +234,13 @@ def read_config(text: str, script: str = "") -> SkillConfig:
             if s.items is not None and s.call is None:
                 out[s.name] = s.items
                 continue
+            if s.value.strip() in ("", "None"):
+                continue  # None：没设（reactions 用规则包的默认）
             node = _literal(s)
             if node is None or (isinstance(node, f.Num) and node.value == 0.0):
+                out[s.name] = ()  # 写了 False：不能应对（不用规则包的默认）
                 continue
-            if isinstance(node, f.Num) and node.value == 1.0:
+            if isinstance(node, f.Num) and node.value == 1.0 and s.name == "reactions":
                 out["reactions_any"] = True  # True：对象可以用任何应对技能
                 continue
             if not isinstance(node, f.Str):

@@ -96,6 +96,9 @@ class RulesOut(BaseModel):
     lore_count: int = 0  # 资料库里打开的条目数（有的话规则书页面上能查）
     params: list[PackParam]  # 默认参数（各自适用于哪些分组）
     checks: list[str]  # 检定名（自己加参数时可以要求过一个检定）
+    default_reactions: list[
+        str
+    ] = []  # 技能没写 reactions 时对方可以用的应对（新技能的设置预填成它）
     world_name: str
     templates: list[dict[str, JsonValue]]
     player_entities: list[dict[str, JsonValue]]
@@ -426,6 +429,7 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
             lore_count=lore_count(pack),
             params=list(pack.params),
             checks=[c.name for c in pack.checks],
+            default_reactions=list(pack.default_reactions),
             world_name=pack.world.name,
             templates=sheetform.player_templates(pack),
             player_entities=[x.model_dump(mode="json") for x in pack.player_entities],

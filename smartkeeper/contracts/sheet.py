@@ -213,7 +213,7 @@ class SkillConfig(Frozen):
     fixed: dict[str, str] = {}
     # 打没打中由引擎判：使用者做 check 里的检定（几个时都掷，取等级高的；空 = 不掷骰）。
     # auto_level 是不掷骰、直接定下的等级（公式）。等级见 CheckSpec：1 起是成功。
-    # 能被应对时（reactions 列了检定或应对技能的 ID / 名字，或 reactions_any），对象是玩家的由他从中选
+    # 能被应对时（reactions 列了检定、应对技能的 ID / 名字或标签（tags），或 reactions_any），对象是玩家的由他从中选
     # （或者不抵抗），对象是 NPC 的引擎替它挑最有利的；没发现使用者的对象不能应对。
     # hit 是命中条件（公式，可用 level、opp_level、opposed……）；不写时：成功，并且被对抗时等级高过对方。
     # difficulty 是使用者这一方的难度（公式）。save 是对象做的豁免检定（对 difficulty），脚本里 saved 是结果
@@ -221,8 +221,11 @@ class SkillConfig(Frozen):
     auto_level: str = ""
     difficulty: str = ""
     hit: str = ""
-    reactions: tuple[str, ...] = ()
+    # None 是设置里没写 reactions：用规则包的 default_reactions；写了（包括 []）就照写的
+    reactions: tuple[str, ...] | None = None
     reactions_any: bool = False
+    # 这一条的标签（自由文字）：别人的技能 reactions 里列了其中一个，这一条就能拿来应对它
+    tags: tuple[str, ...] = ()
     save: str = ""
     # 开关：这一条是一个开关（例如灵体化），toggle 是它此刻开没开（条件公式，在使用者身上算）。
     # 界面上显示成开关，按一下就是用一次这一条（脚本负责切换）
@@ -236,10 +239,6 @@ class SkillConfig(Frozen):
     # 范围技能能毁掉楼：用了（裁定里列了）以后，范围里每栋楼从被打到的最低处往上，被扫掉的体积占这一截的比例
     # 达到规则包的 destroy_share 就从那里往上毁掉（整栋都在范围里就是整栋）。默认不能
     destroys_buildings: bool = False
-
-    @property
-    def reactable(self) -> bool:
-        return bool(self.reactions) or self.reactions_any
 
     @property
     def rolls(self) -> bool:

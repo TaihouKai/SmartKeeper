@@ -201,7 +201,7 @@ export function RulesPanel() {
         }
         if (d?.kind !== "entry" || !d.entry) return p;
         const cur = String(getAt(p, `${path}.config`) ?? "");
-        const next = fillConfig(cur, p.templates[d.entry.t]?.groups?.[d.entry.g] ?? {}, t);
+        const next = fillConfig(cur, p.templates[d.entry.t]?.groups?.[d.entry.g] ?? {}, t, p.default_reactions ?? []);
         return next === cur ? p : setAt(p, `${path}.config`, next);
       });
       setDocs((d) => (d.includes(path) ? d : [...d, path]));

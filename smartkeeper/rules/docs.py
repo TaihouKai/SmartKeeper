@@ -215,8 +215,9 @@ _CONFIG_VALUES: dict[str, tuple[tuple[str, str], ...]] = {
         ("None", "docs.v.hit.1"),
     ),
     "reactions": (
-        ('["检定名或应对技能", …]', "docs.v.reactions.0"),
+        ('["检定名、应对技能或标签", …]', "docs.v.reactions.0"),
         ("True", "docs.v.reactions.1"),
+        ("None", "docs.v.reactions.3"),
         ("[]", "docs.v.reactions.2"),
     ),
     "save": (('"检定名"', "docs.v.save.0"),),
@@ -266,6 +267,10 @@ _CONFIG_VALUES: dict[str, tuple[tuple[str, str], ...]] = {
         ("True", "docs.v.destroys_buildings.0"),
         ("False", "docs.v.destroys_buildings.1"),
     ),
+    "tags": (
+        ('["标签", …]', "docs.v.tags.0"),
+        ("[]", "docs.v.tags.1"),
+    ),
 }
 _CONFIG_EXAMPLES: dict[str, str] = {
     "target": 'target = "single"',
@@ -281,7 +286,7 @@ _CONFIG_EXAMPLES: dict[str, str] = {
     "auto_level": "auto_level = this.level",
     "difficulty": "difficulty = floor(distance / 500)",
     "hit": "hit = level >= 2",
-    "reactions": 'reactions = ["dodge"]',
+    "reactions": 'reactions = ["dodge", "特殊应对"]',
     "save": 'save = "constitution"',
     "shape": "shape = cone(length=10, angle=60)",
     "affects": 'affects = "allies"',
@@ -293,6 +298,7 @@ _CONFIG_EXAMPLES: dict[str, str] = {
     "enable_fly": "enable_fly = True",
     "fly_altitude": "fly_altitude = 200",
     "destroys_buildings": "destroys_buildings = True",
+    "tags": 'tags = ["特殊应对"]',
 }
 
 # 检定代码每一项能填什么。和 checkconfig.KEYS 一一对应

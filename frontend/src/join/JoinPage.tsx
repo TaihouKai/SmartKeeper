@@ -185,6 +185,7 @@ export function JoinPage() {
                         playerEntities={r.player_entities as unknown as { template: string; min: number; max: number }[]}
                         params={r.params}
                         checks={r.checks}
+                        defaultReactions={r.default_reactions ?? []}
                         origin={origin}
                         onOrigin={setOrigin}
                         onPickAnother={() => setPicking(true)}

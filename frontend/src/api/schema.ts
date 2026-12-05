@@ -2988,6 +2988,11 @@ export interface components {
         FormRules: {
             /** Checks */
             checks: string[];
+            /**
+             * Default Reactions
+             * @default []
+             */
+            default_reactions: string[];
             /** Handbook */
             handbook: string;
             /** Params */
@@ -4647,10 +4652,20 @@ export interface components {
              */
             checks: components["schemas"]["CheckDef"][];
             /**
+             * Default Reactions
+             * @default []
+             */
+            default_reactions: string[];
+            /**
              * Destroy Share
              * @default 0.5
              */
             destroy_share: number;
+            /**
+             * Escape Speed
+             * @default 0
+             */
+            escape_speed: number;
             /**
              * Fly Default
              * @default 0
@@ -4767,6 +4782,11 @@ export interface components {
         RulesOut: {
             /** Checks */
             checks: string[];
+            /**
+             * Default Reactions
+             * @default []
+             */
+            default_reactions: string[];
             /** Handbook */
             handbook: string;
             identities: components["schemas"]["IdentityRules"];

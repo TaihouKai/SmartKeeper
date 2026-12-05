@@ -68,6 +68,7 @@ export function CharacterForm({
   onSubmitted,
   params = [],
   checks = [],
+  defaultReactions = [],
   origin = null,
   onOrigin,
   onPickAnother,
@@ -92,6 +93,8 @@ export function CharacterForm({
   /** 规则包的默认参数和检定名（自己加参数时用） */
   params?: readonly Schemas["PackParam"][];
   checks?: readonly string[];
+  /** 规则包默认的应对：新技能的设置里 reactions 预填成它 */
+  defaultReactions?: readonly string[];
   /** 让建卡助手按这份审核意见自动改卡（key 变了再改一次） */
   autoFix?: { comments: string; key: number } | null;
 }) {
@@ -435,6 +438,7 @@ export function CharacterForm({
               value={s.sheet}
               params={params}
               checks={checks}
+              defaultReactions={defaultReactions}
               onStatus={statusOf(i)}
               onChange={(sheet) => setSubs(subs.map((x, j) => (j === i ? { ...x, sheet } : x)))}
               extra={

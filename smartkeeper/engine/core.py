@@ -146,7 +146,14 @@ from smartkeeper.engine import (
 from smartkeeper.engine import entries as entry_refs
 from smartkeeper.engine.aim import rings
 from smartkeeper.engine.applier import StepApplier, status_op
-from smartkeeper.engine.contacts import SIGHT, SearchChance, Span, perceived_spans, search_chances
+from smartkeeper.engine.contacts import (
+    SIGHT,
+    ChargeSeen,
+    SearchChance,
+    Span,
+    perceived_spans,
+    search_chances,
+)
 from smartkeeper.engine.contacts import tracks as round_tracks
 from smartkeeper.engine.duel import Duel, Side, Strike
 from smartkeeper.engine.duel import Result as DuelResult
@@ -172,8 +179,10 @@ from smartkeeper.engine.space import (
 from smartkeeper.engine.timeline import (
     activities_of,
     build_activities,
+    charging,
     cut_time,
     fly_ceiling,
+    keep_charge,
     location_at,
     plan_items,
     plan_route,
@@ -2153,7 +2162,8 @@ class Engine:
     def outcome_reasons(self, game_id: str) -> dict[str, list[str]]:
         """给 KP：本轮哪些玩家必须有结果、为什么（裁定之前按进行中的行动推到本轮结束的位置预先算好，
         KP 不用自己猜）：action_done 行动做完了或没有行动；perception_changed 感知范围里的人变了；
-        overheard 旁听到了对话；contact 途中新察觉到了某人（见 contacts）。
+        overheard 旁听到了对话；contact 途中新察觉到了某人（见 contacts）；charge 察觉到有人在蓄力
+        （见 charges_seen，下一轮回合会等他决定怎么应对）。
         KP 另外移动别人、改了谁的角色卡时，引擎在校验时还会再要求。"""
         out: dict[str, list[str]] = {}
         for pid in self.outcome_required(game_id):
@@ -2161,10 +2171,13 @@ class Engine:
         start, end = self._round_spaces(game_id)
         heard = {e for ents in self.overhearers(game_id).values() for e in ents}
         met = self._contact_observers(game_id)
+        charged = self._charge_observers(game_id)
         for p in self._active_players(game_id):
             mine = set(self.controlled(game_id, p.id))
             if mine & met:
                 out.setdefault(p.id, []).append("contact")
+            if mine & charged:
+                out.setdefault(p.id, []).append("charge")
             if any(
                 set(start.perceived_by(e)) != set(end.perceived_by(e))
                 or perceived_placements(start, e) != perceived_placements(end, e)
@@ -2174,6 +2187,11 @@ class Engine:
             if mine & heard:
                 out.setdefault(p.id, []).append("overheard")
         return out
+
+    def _charge_observers(self, game_id: str) -> set[str]:
+        """本轮察觉到有人在蓄力的实体。"""
+        now, end = self.round_window(game_id)
+        return {c.observer for c in self._charges_seen(game_id, now, end)}
 
     def _contact_observers(self, game_id: str) -> set[str]:
         """本轮途中新察觉到了某人的实体。"""
@@ -2257,6 +2275,63 @@ class Engine:
                 "to": round(min(s.end, end), 1),
             }
             for s in self._new_contacts(game_id, now, end)
+        ]
+
+    def _charges_seen(self, game_id: str, now: int, end: int) -> list[ChargeSeen]:
+        """now 到 end 之间察觉到别人开始蓄力的：行动里有施放时间、用在别人身上或范围的技能，施放的时候（还没放出去）
+        被别人感知得到。至少一方是玩家的角色，同一个玩家的角色之间不算。每个观察者对每一次蓄力只算一次：
+        以前的轮里已经察觉过的（charges_seen 记录）不再算。按时刻先后。"""
+        state = self._state(game_id)
+        pack = self.rulepack(game_id)
+        owner = {
+            str(e): pid
+            for pid, ents in _obj(state.get("controls")).items()
+            for e in (ents if isinstance(ents, list) else [])
+        }
+        told = {
+            (str(_obj(x).get("observer")), str(_obj(x).get("item")))
+            for ev in self._events.view_for(game_id, KP, types=["charges_seen"])
+            for x in _list(ev.payload.get("seen"))
+        }
+        windows: list[tuple[str, Step, int, int]] = []
+        for eid, act in sorted(self.activities(game_id).items()):
+            t = act.start
+            for st in act.steps:
+                t0 = t + st.wait + st.move
+                t = t0 + st.act
+                if not st.entry or st.act <= 0 or t <= now or t0 > end:
+                    continue
+                found = self._entry_on(state, pack, eid, st.entry)
+                cfg = self._cfg(found[4]) if found is not None else None
+                if cfg is not None and (cfg.target == "single" or cfg.shape is not None):
+                    windows.append((eid, st, t0, t))
+        if not windows:
+            return []
+        best: dict[tuple[str, str], ChargeSeen] = {}
+        for s in self._spans(game_id, now, end):
+            for eid, st, t0, t1 in windows:
+                if s.target != eid or s.observer == eid or (s.observer, st.item) in told:
+                    continue
+                mine, theirs = owner.get(s.observer), owner.get(eid)
+                if (mine is None and theirs is None) or mine == theirs:
+                    continue
+                # 察觉的那一刻：蓄力已经开始、还没放出去，那时感知得到，在本轮之内（本轮可以长 0 秒）
+                at = max(s.start, float(t0), float(now))
+                if at >= t1 or at > s.end or at > end:
+                    continue
+                key = (s.observer, st.item)
+                old = best.get(key)
+                if old is None or at < old.at:
+                    best[key] = ChargeSeen(s.observer, eid, st.item, st.entry or "", at, s.channel)
+        return sorted(best.values(), key=lambda c: (c.at, c.observer, c.item))
+
+    def charges_seen(self, game_id: str) -> list[dict[str, JsonValue]]:
+        """给 KP：本轮察觉到有人在蓄力的：谁（observer）在第几秒察觉到谁（source）在为哪个技能蓄力。
+        察觉到的人只知道对方在蓄力，不知道朝哪里、对谁；玩家的角色由引擎通知，NPC 由你决定他怎么反应。"""
+        now, end = self.round_window(game_id)
+        return [
+            {"observer": c.observer, "source": c.source, "entry": c.entry, "at": round(c.at, 1)}
+            for c in self._charges_seen(game_id, now, end)
         ]
 
     def _search_on_the_way(self, game_id: str, round_no: int, now: int, end: int) -> int:
@@ -2533,12 +2608,26 @@ class Engine:
         return out
 
     def required_players(self, game_id: str) -> list[str]:
-        """需要提交行动的玩家：有效，且至少一个实体没有进行中的行动。
+        """需要提交行动的玩家：有效，且至少一个实体没有进行中的行动；还有上一轮察觉到有人在蓄力的。
         没有这样的玩家（大家的行动都还在进行，只是有人收到了通知）时，回合等能改主意的玩家：
         他们重新安排，或者说一声“照原样继续”（carry_on）。"""
         active = self._active_players(game_id)
         idle = [p.id for p in active if self.idle_entities(game_id, p.id)]
-        return idle or [p.id for p in active if self.may_change(game_id, p.id)]
+        # 上一轮察觉到有人在蓄力的：回合一定等他决定（重新安排或照原样继续），不然他来不及应对
+        alerted = [p.id for p in active if p.id not in idle and self._alerted(game_id, p.id)]
+        if idle or alerted:
+            return idle + alerted
+        return [p.id for p in active if self.may_change(game_id, p.id)]
+
+    def _alerted(self, game_id: str, player_id: str) -> bool:
+        """上一轮察觉到有人在蓄力、这一轮能改主意的玩家。"""
+        if not self.may_change(game_id, player_id):
+            return False
+        r = self.round(game_id)
+        return any(
+            e.payload.get("round") == r.no - 1
+            for e in self._events.view_for(game_id, player_id, types=["charge_noticed"])
+        )
 
     def carry_on(self, player_id: str) -> Event:
         """能改主意的玩家决定不改：行动照原样继续。记成一份没有条目的行动声明（结算时不替换任何行动），
@@ -2832,10 +2921,16 @@ class Engine:
             state = self._state(game_id)
             now = int(cast(int, state["game_seconds"]))
             space = self._space(game_id)
+            before = self.activities(game_id)
             ops: list[PatchOp] = []
             for pid in submitted:
                 intent = Intent.model_validate(decl[pid].payload["intent"])
                 for eid, act in sorted(build_activities(space, pid, now, intent.items).items()):
+                    # 改主意时正在蓄力：新的安排一开始就接着用同一个技能的，已经蓄的时间不作废
+                    old = before.get(eid)
+                    going = charging(old, now) if old is not None else None
+                    if going is not None:
+                        act = keep_charge(act, *going)
                     ops.append(
                         PatchOp(
                             op="add", path=f"/activities/{eid}", value=act.model_dump(mode="json")
@@ -2853,6 +2948,10 @@ class Engine:
             met = [s.start for s in self._new_contacts(game_id, now, end)]
             if met:
                 end = max(now + min_round, min(end, math.ceil(min(met) - 1e-6)), now + 1)
+            # 察觉到有人开始蓄力：回合切在那一刻（可以就在本轮开始的时候），察觉到的人在放出去之前有机会应对
+            charged = self._charges_seen(game_id, now, end)
+            if charged:
+                end = max(now + min_round, min(end, math.ceil(charged[0].at - 1e-6)))
             end = max(now + min_round, self._search_on_the_way(game_id, r.no, now, end))
             self._repo.update_round(
                 game_id, r.no, status=nxt, forced=forced, submitted=submitted, ended_second=end
@@ -3571,14 +3670,17 @@ class Engine:
                 # 一次使用只掷一次（范围技能对每个人用同一个点数，距离和难度各算各的）
                 strike = duel.strike(me, cfg, fields, them, distance, unseen, rolls)
                 rolls = strike.rolls
-                # 打没打中由引擎判。对象能应对时（玩家选、NPC 由引擎挑最有利的），等应对之后再判、再算脚本
+                # 打没打中由引擎判。对象能应对时（玩家选、NPC 由引擎挑最有利的），等应对之后再判、再算脚本。
+                # 能应对：这次攻击允许的应对里，对象此刻至少有一样（检定，或手上能当应对的技能）
                 defends = (
                     them is not None
                     and victim != source
-                    and cfg.reactable
                     and cfg.affects not in ("allies", "other_allies")  # 只对友军的技能不用抵抗
                     and not unseen
                     and not self._dead(state, them.entity)
+                    and any(
+                        self._allowed(pack, cfg, self._reaction_skills(state, pack, them.entity))
+                    )
                 )
                 waiting = self._owner(state, victim) if defends else None
                 hit: bool | None = None
@@ -4118,12 +4220,17 @@ class Engine:
         cfg: SkillConfig,
         skills: list[tuple[str, dict[str, JsonValue], GroupDef]],
     ) -> tuple[list[str], list[tuple[str, dict[str, JsonValue], GroupDef]]]:
-        """这次攻击允许的应对：reactions 里的检定（攻击要掷骰才有意义），和列出来的（或 True 时全部）应对技能。"""
-        checks = [x for x in cfg.reactions if pack.check(x) is not None] if cfg.rolls else []
+        """这次攻击允许的应对：reactions 里的检定（攻击要掷骰才有意义），和列出来的（或 True 时全部）应对技能：
+        列了它的名字、ID，或它的标签（tags）之一。设置里没写 reactions 的用规则包的 default_reactions。"""
+        listed = cfg.reactions if cfg.reactions is not None else pack.default_reactions
+        checks = [x for x in listed if pack.check(x) is not None] if cfg.rolls else []
         ok = [
             (n, row, g)
             for n, row, g in skills
-            if cfg.reactions_any or n in cfg.reactions or row.get("id") in cfg.reactions
+            if cfg.reactions_any
+            or n in listed
+            or row.get("id") in listed
+            or any(tag in listed for tag in self._cfg(row).tags)
         ]
         return checks, ok
 
@@ -5356,7 +5463,7 @@ class Engine:
         problems += self._check_area_effects(game_id, r.no, adj)
         # 感知范围里的人变了、角色卡被改了、或旁听到了对话的玩家，引擎认定受到了影响，必须有结果
         heard = [e for ents in self.overhearers(game_id).values() for e in ents]
-        met_on_way = self._contact_observers(game_id)
+        met_on_way = self._contact_observers(game_id) | self._charge_observers(game_id)
         for pid in sorted(set(players) - outcome_players):
             changed = [
                 e
@@ -5913,6 +6020,52 @@ class Engine:
                     out.append(intel.event(pid, src, new, round_no, seconds, ENGINE))
         return out
 
+    def _charge_events(self, game_id: str, round_no: int, seconds: int) -> list[NewEvent]:
+        """本轮察觉到有人在蓄力的：给 KP 的一条记录（以后的轮不再重复算），和给察觉到的玩家的通知
+        （只说谁在蓄力：看得见的说外貌，只感到气息的不说是谁；不说技能、方向、对象）。"""
+        now, end = self.round_window(game_id)
+        seen = self._charges_seen(game_id, now, end)
+        if not seen:
+            return []
+        state, pack = self._state(game_id), self.rulepack(game_id)
+        out = [
+            NewEvent(
+                type="charges_seen",
+                actor=ENGINE,
+                visibility=Visibility.kp_only(),
+                payload={
+                    "seen": [
+                        {
+                            "observer": c.observer,
+                            "source": c.source,
+                            "item": c.item,
+                            "entry": c.entry,
+                            "at": c.at,
+                        }
+                        for c in seen
+                    ]
+                },
+            )
+        ]
+        for c in seen:
+            pid = self._owner(state, c.observer)
+            if pid is None:
+                continue
+            out.append(
+                NewEvent(
+                    type="charge_noticed",
+                    actor=ENGINE,
+                    visibility=Visibility.to(pid),
+                    payload={
+                        "observer": c.observer,
+                        "who": self._who(state, pack, c.source) if c.channel == SIGHT else None,
+                        "round": round_no,
+                        "game_seconds": seconds,
+                    },
+                )
+            )
+        return out
+
     def publish_round(self, game_id: str) -> Round:
         """发布：写入裁定、状态变更、反馈与广播，开启下一轮（或结束这一局）。"""
         with self._lock:
@@ -5979,6 +6132,7 @@ class Engine:
                     )
                 )
             evs += self._noticed_events(game_id, r.no, adj, seconds)
+            evs += self._charge_events(game_id, r.no, seconds)
             space = self._space_for(self._map(game_id), final, self.rulepack(game_id))
             evs += self._kp_intel_events(game_id, adj, space, r.no, seconds, final)
             evs += self._public_intel_events(game_id, adj.public_intel, space, r.no, seconds, final)

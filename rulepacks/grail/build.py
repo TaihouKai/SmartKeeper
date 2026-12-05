@@ -423,7 +423,7 @@ MELEE_CONFIG = """
     noise = 30
     requires = {requires}
     check = best("strength", "agility")    # 力量（筋力）和敏捷都掷，取等级高的
-    reactions = ["counter", "dodge"]       # 对方可以反击或闪避
+    reactions = ["counter", "dodge", "特殊应对"]   # 对方可以反击、闪避，或用带“特殊应对”标签的技能
     hit = level >= 1 and level >= opp_level   # 平手算打中（被反击时只造成一半伤害；闪避平手算闪开，由闪避作废）
 """
 
@@ -755,7 +755,7 @@ MASTER = {
                     noise = range
                     check = "magecraft"
                     difficulty = floor(distance / 500)    # 远程：每 500 米难度加 1
-                    reactions = ["dodge"]
+                    reactions = ["dodge", "特殊应对"]
                     """,
                     """
                     # 5MP = 1d(4+魔术能力) 伤害；每满 5MP 多一颗
@@ -865,6 +865,7 @@ MASTER = {
             damage_kind="magic",
             placements=True,
             max_count=None,
+            reactions=True,  # 带“特殊应对”之类标签的技能能拿来应对攻击（瞬发的才行）
         ),
         group(
             "master_action",
@@ -969,7 +970,7 @@ RANGED = """
     requires = not spirit_form
     check = "{check}"
     difficulty = floor(distance / 500)    # 远程：每 500 米难度加 1
-    reactions = ["dodge"]
+    reactions = ["dodge", "特殊应对"]
 """
 ATTRS = [("str", "筋力"), ("agi", "敏捷"), ("con", "耐久"), ("int", "魔力"), ("luk", "幸运")]
 
@@ -998,20 +999,35 @@ NP_DAMAGE = (
 )
 
 
+# 单体：只能闪避（或特殊应对），按距离定难度；范围：不能闪避，放出去那一刻在范围里的人都被打到（特殊应对除外）
+SINGLE_DEFENSE = (
+    'reactions = ["dodge", "特殊应对"]\n'
+    '        auto_level = ((3 if distance <= 100 else 2) if this.np_type == "对人" or this.np_type == "对军" else (2 if distance <= 100 else 3))'
+)
+AREA_DEFENSE = (
+    'reactions = ["特殊应对"]   # 范围：不能闪避，只能事先跑出范围，或用带“特殊应对”标签的技能'
+)
+
+
 def beam(name: str, shape: str, desc: str) -> dict[str, Any]:
+    area = bool(shape)
+    defense = AREA_DEFENSE if area else SINGLE_DEFENSE
+    rule = (
+        " 不能闪避：放出去那一刻（喊出真名 1 秒，加上蓄力）还在范围里的人都被打到，只有带“特殊应对”标签的技能能应对。"
+        if area
+        else " 只能闪避（或用带“特殊应对”标签的技能）；100 米内对人、对军默认极难成功，对城、对界默认困难成功，更远时反过来。"
+    )
     return use(
         name,
-        desc
-        + " 只能闪避；100 米内对人、对军默认极难成功，对城、对界默认困难成功，更远时反过来。消耗：技能消耗（按宝具等级）× 类型倍数。",
+        desc + rule + "消耗：技能消耗（按宝具等级）× 类型倍数。",
         f"""
         target = "single"
         visible = True
         noise = 1000
         release = 1                # 解放真名：每次都扣魔力，喊出宝具的名字
-        cast_time = None           # 蓄力：要先蓄力才能放的，写 seconds(秒数)，例如 seconds(3)
+        cast_time = seconds(1 + 0)   # 喊出真名 1 秒 + 蓄力秒数：要蓄力 3 秒就写 seconds(1 + 3)
         requires = not spirit_form and mp >= cost
-        reactions = ["dodge"]
-        auto_level = ((3 if distance <= 100 else 2) if this.np_type == "对人" or this.np_type == "对军" else (2 if distance <= 100 else 3))
+        {defense}
         {shape}
         """,
         f"""
@@ -1473,6 +1489,7 @@ SERVANT = {
             # 技能没有名字可喊：别人只看到效果，认不认得出由 KP 给线索
             reveal="False",
             damage_kind="servant",
+            reactions=True,  # 带“特殊应对”之类标签的技能能拿来应对攻击（瞬发的才行）
         ),
         group(
             "personal_skill",
@@ -1483,6 +1500,7 @@ SERVANT = {
             placements=True,
             reveal="False",
             damage_kind="servant",
+            reactions=True,  # 带“特殊应对”之类标签的技能能拿来应对攻击（瞬发的才行）
         ),
         group(
             "servant_magic",
@@ -1508,7 +1526,7 @@ SERVANT = {
                     requires = not spirit_form and this.mp_spent <= 45
                     check = "intelligence"
                     difficulty = floor(distance / 500)
-                    reactions = ["dodge"]
+                    reactions = ["dodge", "特殊应对"]
                     """,
                     "target.damage(dice(max(1, floor(this.mp_spent / 3)), 4) * self.magic_mult)",
                     when='klass == "Caster"',
@@ -1623,6 +1641,7 @@ SERVANT = {
             placements=True,
             # 不只 Caster 会魔术：生前会魔术的英灵（卢恩、投影……）自己把魔术写在这里，由 KP 按传说审核
             max_count=None,
+            reactions=True,  # 带“特殊应对”之类标签的技能能拿来应对攻击（瞬发的才行）
         ),
         group(
             "noble_phantasm",
@@ -1638,6 +1657,7 @@ SERVANT = {
             # 平时不暴露宝具的名字；解放真名时喊出来，看见的人就知道了宝具的名字和英灵的真名
             reveal="this.release",
             reveal_fields=["name"],  # 卡上的名字就是真名
+            reactions=True,  # 带“特殊应对”之类标签的技能能拿来应对攻击（瞬发的才行）
         ),
         defense_group(SERVANT_MELEE_DMG),
     ],
@@ -1937,6 +1957,10 @@ PACK = {
     "fly_default": "lookup(fly_ceiling, this.level)",
     # 飞的时候可以直接从楼外进出任意一层（不用先落地再走进去）
     "fly_into_floors": True,
+    # 技能设置里没写 reactions 的，对方可以用带“特殊应对”标签的技能应对（写了 reactions 的照写的；不想被应对就写 reactions = []）
+    "default_reactions": ["特殊应对"],
+    # 范围技能的说明里写“范围正中的人以 40 米/秒跑出去要几秒”（敏捷 B～A 的英灵是 36～50 米/秒），定蓄力时参考
+    "escape_speed": 40,
     "checks": CHECKS,
     "params": PARAMS,
     "rules_text": RULES_TEXT,

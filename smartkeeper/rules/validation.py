@@ -328,17 +328,25 @@ def check_config(
                         params={"name": name, "line": settings.get(key, 1)},
                     )
                 )
-        # 可以应对的：检定，或者规则包里写好的应对技能（ID 或名字）
-        entries = {
-            x for t in pack.templates for g2 in t.groups for p in g2.presets for x in (p.id, p.name)
-        } | {
-            f"{p.name}{USE_SEP}{u.name}"
-            for t in pack.templates
-            for g2 in t.groups
-            for p in g2.presets
-            for u in p.uses
-        }
-        for name in cfg.reactions:
+        # 可以应对的：检定、规则包里写好的应对技能（ID 或名字），或规则包默认的应对里有的（例如一个标签）
+        entries = (
+            set(pack.default_reactions)
+            | {
+                x
+                for t in pack.templates
+                for g2 in t.groups
+                for p in g2.presets
+                for x in (p.id, p.name)
+            }
+            | {
+                f"{p.name}{USE_SEP}{u.name}"
+                for t in pack.templates
+                for g2 in t.groups
+                for p in g2.presets
+                for u in p.uses
+            }
+        )
+        for name in cfg.reactions or ():
             if pack.check(name) is None and name not in entries:
                 problems.append(
                     Problem(

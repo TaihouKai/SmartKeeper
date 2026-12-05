@@ -376,6 +376,10 @@ class RulePack(Frozen):
     # 能毁楼的范围技能（设置里 destroys_buildings = True）打到一栋楼：从被打到的最低处往上那一截，
     # 被范围扫掉的体积占到这个比例（0～1）就从那里往上毁掉
     destroy_share: float = Field(default=0.5, gt=0, le=1)
+    # 技能设置里没写 reactions 时，对方可以用什么应对（检定名、应对技能的名字或标签）。空是不能应对
+    default_reactions: tuple[str, ...] = ()
+    # 范围技能的说明里写“范围正中的人以这个速度（米/秒）跑出去要几秒”，给定蓄力时间作参考。0 是不写
+    escape_speed: float = Field(default=0.0, ge=0)
 
     @model_validator(mode="before")
     @classmethod

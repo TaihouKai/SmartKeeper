@@ -787,7 +787,8 @@ class Contexts:
             ),
             section(
                 "必须有结果的玩家和原因（引擎按进行中的行动推到本轮结束的位置算好的：action_done 行动做完了"
-                "或没有行动，perception_changed 感知范围里的人变了，overheard 旁听到了对话，contact 途中新察觉到了某人）",
+                "或没有行动，perception_changed 感知范围里的人变了，overheard 旁听到了对话，contact 途中新察觉到了某人，"
+                "charge 察觉到有人在蓄力）",
                 dumps(e.outcome_reasons(game_id)),
             ),
             section(
@@ -801,6 +802,13 @@ class Contexts:
                 "回合切在第一次碰面的时候。玩家的角色看到的要写进他的结果；NPC 看到玩家的角色时，"
                 "照剧本和动机决定他做什么）",
                 dumps(e.contacts(game_id)),
+            ),
+            section(
+                "本轮察觉到有人在蓄力的（引擎算好的：observer 在第 at 秒察觉到 source 在为 entry 蓄力，还没放出去；"
+                "回合切在第一次察觉的时候。察觉到的人只知道对方在蓄力、聚集力量，不知道朝哪里、对谁、是什么技能，"
+                "结果里不要替他说出来。玩家的角色引擎已经通知了，结果里写他察觉到的样子；"
+                "NPC 察觉到时，照剧本和动机决定他做什么（躲开、打断、靠近……）。蓄力的人的行动照常进行）",
+                dumps(e.charges_seen(game_id)),
             ),
             section("本轮的对话（对话模式，双方原话）", render_events(talk, names)),
             section(

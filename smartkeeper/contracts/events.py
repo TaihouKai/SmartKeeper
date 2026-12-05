@@ -45,6 +45,10 @@ EventType = Literal[
     "rolls_shown",  # 发布时告诉玩家他的角色本轮掷的骰（暗骰不算）：只给这个玩家看
     "alliance_change",
     "alliance_notice",
+    # 察觉到有人在蓄力（施放时间大于 0、用在别人身上或范围的技能）：只告诉察觉到的那个玩家，不说方向和对象
+    "charge_noticed",
+    # 本轮察觉到蓄力的全部记录（观察者、蓄力的人、那一步）：给 KP 看，也用来不重复通知
+    "charges_seen",
 ]
 
 KP = "kp"

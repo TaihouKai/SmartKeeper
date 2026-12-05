@@ -39,6 +39,19 @@ class Span:
 
 
 @dataclass(frozen=True, slots=True)
+class ChargeSeen:
+    """observer 在 at 时刻（游戏内秒）察觉到 source 正在为行动里的那一步（item，技能 entry）蓄力：
+    那一刻 observer 感知得到 source（channel 是感知通道），而 source 正在施放、还没放出去。"""
+
+    observer: str
+    source: str
+    item: str
+    entry: str
+    at: float
+    channel: str
+
+
+@dataclass(frozen=True, slots=True)
 class SearchChance:
     """途中补掷侦查的机会：在 at 时刻（本轮气息范围里离得最近的那一刻）、相距 distance 米、难度 need。"""
 

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 
 from smartkeeper import lang as f
@@ -23,6 +24,25 @@ TIME_UNITS = ("seconds", "hours", "days")  # 写时长的函数（换成分钟�
 
 def _num(v: float) -> str:
     return str(int(v)) if float(v).is_integer() else f"{v:.2f}".rstrip("0").rstrip(".")
+
+
+def _no_name(name: str) -> f.Value:
+    raise f.FormulaError("formula.unknown_name", name=name)
+
+
+def _no_table(table: str, key: f.Value) -> float:
+    raise f.FormulaError("formula.unknown_table", name=table)
+
+
+def _folded(node: f.Node) -> f.Node:
+    """只有数字的算式先算出来（例如 seconds(1 + 3) 说成“4 秒”）；有名字、骰子、函数的照原样。"""
+    if not isinstance(node, f.Binary | f.Unary):
+        return node
+    try:
+        v = f.evaluate(node, _no_name, _no_table)
+    except (f.FormulaError, ValueError, ZeroDivisionError):
+        return node
+    return f.Num(float(v)) if isinstance(v, int | float) and not isinstance(v, bool) else node
 
 
 class Explainer:
@@ -43,6 +63,21 @@ class Explainer:
         self.local: dict[str, f.Node] = {}
 
     # ---------------- 字句 ----------------
+
+    def escape(self, kind: str, raw: Mapping[str, str]) -> list[str]:
+        """范围正中的人以规则包的参考速度跑出去要几秒（定蓄力时参考）。尺寸不是数字时不写。"""
+        size: dict[str, float] = {}
+        for name, text in raw.items():
+            try:
+                size[name] = float(text)
+            except ValueError:
+                return []
+        d = skillconfig.escape_distance(kind, size)
+        if d is None:
+            return []
+        t = d / self.pack.escape_speed
+        secs = f"{t:.1f}" if t < 10 else str(math.ceil(t))
+        return [self.w("c.escape", v=_num(self.pack.escape_speed), x=secs)]
 
     def w(self, key: str, **params: str) -> str:
         text = self.words.get(f"ex.{key}", key)
@@ -124,8 +159,8 @@ class Explainer:
         except f.FormulaError:
             return self.w("unit.minutes", x=text)
         if isinstance(node, f.Call) and node.func in TIME_UNITS:
-            return self.node(node)[0]
-        return self.w("unit.minutes", x=self.node(node)[0])
+            return self.node(f.Call(node.func, tuple(_folded(a) for a in node.args)))[0]
+        return self.w("unit.minutes", x=self.node(_folded(node))[0])
 
     def _inline(self, node: f.Node) -> f.Node:
         return f.substitute(node, lambda x: self.local.get(x)) if self.local else node
@@ -252,6 +287,16 @@ class Explainer:
             line = self.setting(s)
             if line:
                 out.append(line)
+        # 没写 reactions（或写 None）：用规则包默认的应对（只对自己用、没有对象的技能不用说）
+        named = {s.name: s.value.strip().strip("\"'") for s in settings}
+        written = next((s for s in settings if s.name == "reactions"), None)
+        if (
+            (written is None or (written.items is None and named["reactions"] in ("", "None")))
+            and self.pack.default_reactions
+            and named.get("target", "single") in ("", "single")
+        ):
+            x = self.w("list_sep").join(self.reaction(r) for r in self.pack.default_reactions)
+            out.append(self.w("c.reactions_default", x=x))
         self.local = saved
         return out
 
@@ -285,7 +330,14 @@ class Explainer:
                 return self.w(
                     "c.reactions", x=self.w("list_sep").join(self.reaction(x) for x in s.items)
                 )
-            return self.w("c.reactions_any") if v == "1" else None
+            if v == "1":
+                return self.w("c.reactions_any")
+            if s.items is None and v in ("", "None"):
+                return None  # 用规则包默认的，在最后统一说
+            return self.w("c.reactions_none") if self.pack.default_reactions else None
+        if k == "tags":
+            items = s.items if s.items is not None else ((v.strip("\"'"),) if v else ())
+            return self.w("c.tags", x=self.w("list_sep").join(items)) if items else None
         if k == "affects":
             kind = v.strip("\"'")
             return None if kind in ("", "all") else self.w(f"c.affects_{kind}")
@@ -305,7 +357,10 @@ class Explainer:
                 for name, x in args.items()
                 if k == "placement" and name != "radius"
             ]
-            return self.w("list_sep").join([base, *extras])
+            text = self.w("list_sep").join([base, *extras])
+            if k == "shape" and self.pack.escape_speed > 0:
+                text += "".join(self.escape(s.call, raw))
+            return text
         if not v:
             return None
         if k in ("cast_time", "cooldown"):
@@ -351,13 +406,14 @@ class Explainer:
         return self.w("param", name=label, x=self.w("detail_sep").join(parts))
 
     def reaction(self, name: str) -> str:
+        """应对里列的一项：检定、写好的应对技能，或者都不是时当作标签（带这个标签的技能）。"""
         if self.pack.check(name) is not None:
             return self.check_name(name)
         for g in self.tpl.groups:
             for p in g.presets:
                 if name in (p.id, p.name):
                     return p.name
-        return name
+        return self.w("tagged", x=name)
 
     # ---------------- 脚本 ----------------
 

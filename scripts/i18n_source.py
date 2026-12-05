@@ -615,11 +615,23 @@ T: dict[str, tuple[str, str]] = {
         "success, and beating an opposed roll (default)",
     ),
     "docs.v.reactions.0": (
-        "对方可以从这些里选一个应对（检定名、应对技能的名字或 ID）",
-        "the target picks one of these to respond (check names, reaction skill names or IDs)",
+        '对方可以从这些里选一个应对：检定名、应对技能的名字或 ID，或者标签（带这个标签 tags 的技能都行，例如 "特殊应对"）',
+        'the target picks one of these to respond: check names, reaction skill names or IDs, or tags (any skill carrying that tag, e.g. "特殊应对")',
     ),
     "docs.v.reactions.1": ("对方可以用任何应对技能", "any reaction skill"),
-    "docs.v.reactions.2": ("不能应对（默认）", "no response allowed (default)"),
+    "docs.v.reactions.2": (
+        "不能应对（连规则书默认的也不行）",
+        "no response allowed (not even the rulebook's default)",
+    ),
+    "docs.v.reactions.3": (
+        "不写或写 None：用规则书默认的应对（规则书的 default_reactions，例如带“特殊应对”标签的技能）；规则书没定就是不能应对",
+        "not set or None: the rulebook's default responses (its default_reactions, e.g. skills tagged “特殊应对”); none if the rulebook sets none",
+    ),
+    "docs.v.tags.0": (
+        "这一条的标签（自由文字）：别人的技能 reactions 里列了其中一个，这一条就能拿来应对它（要在能当应对的分组里、没有施放时间）",
+        "this entry's tags (free text): if another skill's reactions lists one of them, this entry can be used to respond to it (it must be in a group that allows reactions and have no cast time)",
+    ),
+    "docs.v.tags.1": ("没有标签（默认）", "no tags (default)"),
     "docs.v.save.0": (
         "命中后对象做的豁免检定（对 difficulty），脚本里 saved 是结果",
         "a save the target makes after a hit (against difficulty); saved in the script",
@@ -968,6 +980,12 @@ T: dict[str, tuple[str, str]] = {
     "ex.c.save": ("命中后对象做{x}豁免", "On a hit the target saves with {x}"),
     "ex.c.reactions": ("对方可以用{x}应对", "The target may respond with {x}"),
     "ex.c.reactions_any": ("对方可以用任何应对技能", "The target may respond with any reaction"),
+    "ex.c.reactions_default": (
+        "对方可以用{x}应对（规则书默认）",
+        "The target may respond with {x} (the rulebook's default)",
+    ),
+    "ex.c.reactions_none": ("对方不能应对", "The target cannot respond"),
+    "ex.c.tags": ("标签：{x}", "Tags: {x}"),
     "ex.c.affects_allies": ("只作用于友军（包括自己）", "Allies only (you included)"),
     "ex.c.affects_other_allies": ("只作用于其他友军", "Other allies only"),
     "ex.c.affects_enemies": ("只作用于敌人", "Enemies only"),
@@ -987,6 +1005,11 @@ T: dict[str, tuple[str, str]] = {
         "范围：{length} × {width} × {height} 米",
         "Area: {length} × {width} × {height} m",
     ),
+    "ex.c.escape": (
+        "；范围正中的人以 {v} 米/秒跑出去约要 {x} 秒（定蓄力时参考）",
+        "; someone in the middle running at {v} m/s needs about {x} s to get out (a guide for the charge time)",
+    ),
+    "ex.tagged": ("带「{x}」标签的技能", "skills tagged “{x}”"),
     "ex.c.shape_cube": (
         "范围：以瞄准点为中心、边长 {size} 米的立方体",
         "Area: a {size} m cube centred where you aim",
@@ -1545,6 +1568,16 @@ T: dict[str, tuple[str, str]] = {
     "event.noticed": (
         "你察觉到附近有人施展了「{entry}」",
         "You sense someone nearby using “{entry}”",
+    ),
+    "event.charge_who": (
+        "你察觉到{who}正在蓄力、聚集力量，还没放出来。看不出要朝哪里、对谁。你可以重新安排行动，或者照原样继续。",
+        "You sense {who} charging up, gathering power that hasn't been released yet. You can't tell where or at whom. "
+        "You can rearrange your actions, or carry on.",
+    ),
+    "event.charge": (
+        "你感到附近有一股气息正在蓄力、聚集力量，还没放出来。看不出要朝哪里、对谁。你可以重新安排行动，或者照原样继续。",
+        "You sense a presence nearby charging up, gathering power that hasn't been released yet. You can't tell where "
+        "or at whom. You can rearrange your actions, or carry on.",
     ),
     "event.noticed_who": ("你察觉到{who}施展了「{entry}」", "You sense {who} using “{entry}”"),
     "event.noticed_unknown": (
@@ -2560,6 +2593,20 @@ T: dict[str, tuple[str, str]] = {
         "When an area skill that can destroy buildings (destroys_buildings = True) hits a building: if it takes at least "
         "this share of the part from the lowest point hit upward, that part is destroyed. 0.5 is half.",
     ),
+    "rules.default_reactions": ("技能默认的应对", "Default responses to skills"),
+    "rules.default_reactions_hint": (
+        "技能设置里没写 reactions（或写 None）时，对方可以用什么应对：检定名、应对技能的名字或标签，用逗号分开，"
+        "例如“特殊应对”（带这个标签的技能都能应对）。建卡时新技能的设置也预填成它。空着是不能应对。",
+        "What a target may respond with when a skill doesn't set reactions (or sets None): check names, reaction skill "
+        "names or tags, comma-separated, e.g. 特殊应对 (any skill with that tag). New skills are pre-filled with it. "
+        "Empty means no response.",
+    ),
+    "rules.escape_speed": ("参考逃跑速度（米/秒）", "Reference escape speed (m/s)"),
+    "rules.escape_speed_hint": (
+        "范围技能的说明里写“范围正中的人以这个速度跑出去要几秒”，给定蓄力时间作参考。0 是不写。",
+        "Area skill descriptions say how long someone in the middle needs to run out at this speed, as a guide "
+        "for the charge time. 0 turns it off.",
+    ),
     "rules.fly_into_floors_hint": (
         "开着时会飞的角色贴着楼外、在那一层的高度直接进出；关着时要先落地、从地面走进楼再上楼。",
         "When on, flyers go in and out at that floor's height from just outside the wall; when off, they land and walk in from the ground.",
@@ -2809,8 +2856,12 @@ T: dict[str, tuple[str, str]] = {
         "the user's difficulty (a formula; distance is available)",
     ),
     "config.c.reactions": (
-        "写了就可以被应对：列检定和应对技能（ID 或名字），True 是任何应对技能都行；玩家自己选，NPC 由引擎挑最有利的；没发现使用者的不能应对",
-        "if set the target may react: list checks and reaction skills (ID or name), or True for any reaction skill; players choose, NPCs get the best; a target who hasn't noticed the user can't react",
+        "对方能怎么应对：列检定、应对技能（ID 或名字）或标签，True 是任何应对技能都行，[] 是不能应对，None 是用规则书默认的；玩家自己选，NPC 由引擎挑最有利的；没发现使用者的不能应对",
+        "how the target may react: list checks, reaction skills (ID or name) or tags; True for any reaction skill, [] for none, None for the rulebook's default; players choose, NPCs get the best; a target who hasn't noticed the user can't react",
+    ),
+    "config.c.tags": (
+        '这一条的标签：别人的技能 reactions 里列了其中一个，这一条就能拿来应对它（例如 ["特殊应对"]）',
+        "this entry's tags: if another skill's reactions lists one, this entry can respond to it (e.g. [\"特殊应对\"])",
     ),
     "config.c.hit": (
         "命中条件（公式，可用 level、opp_level、opposed）；None 是：成功，被对抗时等级高过对方",

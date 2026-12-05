@@ -260,6 +260,7 @@ function CharacterPage({ book, id }: { book: string; id: string }) {
           playerEntities={entities}
           params={form.data.params}
           checks={form.data.checks}
+          defaultReactions={form.data.default_reactions ?? []}
           origin={opened.origin}
           backend={backend}
           bookMode

@@ -116,6 +116,7 @@ export function EntryEditor({
   checks = [],
   spendTargets = [],
   locked = false,
+  defaultReactions = [],
 }: {
   group: GroupDef;
   derived: string[];
@@ -130,6 +131,8 @@ export function EntryEditor({
   simple?: boolean;
   /** 规则包给这个分组的默认参数（只读列出） */
   defaults?: readonly Param[];
+  /** 规则包默认的应对（新条目的技能设置里 reactions 预填成它） */
+  defaultReactions?: readonly string[];
   checks?: readonly string[];
   spendTargets?: readonly string[];
   /** 改规则包给的固定条目：名字和 ID 不能改，列在条目那一行填（这里不显示） */
@@ -209,7 +212,7 @@ export function EntryEditor({
             <p className="sk-hint">{t("character.engine_rules_hint")}</p>
             <details className="sk-engine" open={Boolean((entry.config ?? "").trim() || (entry.script ?? "").trim() || (entry.params ?? []).length || entry.effects.length)}>
               <summary>{t((entry.config ?? "").trim() || (entry.script ?? "").trim() || (entry.params ?? []).length || entry.effects.length ? "character.action_rules_filled" : "character.action_rules")}</summary>
-              <ConfigEditor title={t("character.config_simple")} config={entry.config || fillConfig("", group, t)} validate={vConfig} onChange={(config) => onChange({ ...entry, config })} />
+              <ConfigEditor title={t("character.config_simple")} config={entry.config || fillConfig("", group, t, defaultReactions)} validate={vConfig} onChange={(config) => onChange({ ...entry, config })} />
               {effectsBox}
               <ScriptEditor title={t("character.script_simple")} script={entry.script ?? ""} validate={vScript} onChange={(script) => onChange({ ...entry, script })} />
               {params}
@@ -218,7 +221,7 @@ export function EntryEditor({
           </>
         ) : (
           <>
-            <ConfigEditor config={entry.config || fillConfig("", group, t)} validate={vConfig} onChange={(config) => onChange({ ...entry, config })} />
+            <ConfigEditor config={entry.config || fillConfig("", group, t, defaultReactions)} validate={vConfig} onChange={(config) => onChange({ ...entry, config })} />
             {effectsBox}
             <ScriptEditor script={entry.script ?? ""} validate={vScript} onChange={(script) => onChange({ ...entry, script })} />
             {params}
