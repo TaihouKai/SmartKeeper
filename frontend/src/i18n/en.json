@@ -623,7 +623,7 @@
       "hit": "hit condition (level, opp_level, opposed); None: success, and above the opponent when opposed",
       "noise": "noise radius in metres; None = silent",
       "placement": "placement, e.g. placement(radius=3, charges=1)",
-      "range": "range in metres; None = unlimited; for an area skill, how far from the user the aim point may be (this is what limits where a sphere or cube lands); for a placement, how far from the user it may be put",
+      "range": "range in metres; None = unlimited; for an area skill, how far from the user the aim point may be (this is what limits where a sphere or cube lands); for a placement, how far from the user it may be put. Range, perception and who an area hits all use where everyone is at the moment the skill goes off",
       "reaction_only": "Only usable as a response when attacked (e.g. dodge); not shown in the action bar",
       "reactions": "if set the target may react: list checks and reaction skills (ID or name), or True for any reaction skill; players choose, NPCs get the best; a target who hasn't noticed the user can't react",
       "requires": "condition to use, e.g. not silenced",
