@@ -18,6 +18,7 @@ ENGINE_VARS = (*skillconfig.SCRIPT_VARS, "time", "day")
 _PREC = {"or": 1, "and": 2, "not": 3, "cmp": 4, "+": 5, "-": 5, "*": 6, "/": 6, "//": 6, "%": 6}
 _CMP = {">=": "≥", "<=": "≤", ">": ">", "<": "<", "==": "=", "!=": "≠"}
 _ARITH = {"+": " + ", "-": " - ", "*": " × ", "/": " ÷ ", "//": " ÷ ", "%": " mod "}
+TIME_UNITS = ("seconds", "hours", "days")  # 写时长的函数（换成分钟）
 
 
 def _num(v: float) -> str:
@@ -116,6 +117,16 @@ class Explainer:
             return text
         return self.node(self._inline(node))[0]
 
+    def duration(self, text: str) -> str:
+        """按分钟写的时长：直接写了 seconds(…)、hours(…)、days(…) 的照它的单位说，否则说“… 分钟”。"""
+        try:
+            node = self._inline(f.parse(text))
+        except f.FormulaError:
+            return self.w("unit.minutes", x=text)
+        if isinstance(node, f.Call) and node.func in TIME_UNITS:
+            return self.node(node)[0]
+        return self.w("unit.minutes", x=self.node(node)[0])
+
     def _inline(self, node: f.Node) -> f.Node:
         return f.substitute(node, lambda x: self.local.get(x)) if self.local else node
 
@@ -203,6 +214,8 @@ class Explainer:
             return self.w(f"fn.{fn}", x=grouped[0]), 9
         if fn in ("pow", "mod") and len(say) == 2:
             return self.w(f"fn.{fn}", a=say[0], b=say[1]), 9
+        if fn in TIME_UNITS and len(say) == 1:
+            return self.w(f"fn.{fn}", x=grouped[0]), 9
         if fn == "clamp" and len(say) == 3:
             return self.w("fn.clamp", x=say[0], lo=say[1], hi=say[2]), 9
         return f"{fn}({', '.join(say)})", 9
@@ -278,6 +291,7 @@ class Explainer:
             return None if kind in ("", "all") else self.w(f"c.affects_{kind}")
         if k in ("shape", "aura", "placement") and s.call:
             args = {name: self.formula(x) for name, x in s.args}
+            raw = dict(s.args)
             if k == "placement":
                 base = self.w("c.placement" if "radius" in args else "c.placement_any")
             else:
@@ -285,13 +299,17 @@ class Explainer:
             for name, x in args.items():
                 base = base.replace("{" + name + "}", x)
             extras = [
-                self.w(f"c.placement_{name}", x=x)
+                self.w(
+                    f"c.placement_{name}", x=self.duration(raw[name]) if name == "duration" else x
+                )
                 for name, x in args.items()
                 if k == "placement" and name != "radius"
             ]
             return self.w("list_sep").join([base, *extras])
         if not v:
             return None
+        if k in ("cast_time", "cooldown"):
+            return self.w(f"c.{k}", x=self.duration(v))
         return self.w(f"c.{k}", x=self.formula(v))
 
     @staticmethod
@@ -400,7 +418,7 @@ class Explainer:
         elif st.verb == "locate":
             text = self.w("s.locate", who=who)
         if text and st.minutes:
-            text += self.w("s.minutes", x=self.formula(st.minutes))
+            text += self.w("s.minutes", x=self.duration(st.minutes))
         return text
 
     def target_field(self, receiver: str, field: str) -> str:

@@ -190,7 +190,7 @@ class SkillConfig(Frozen):
     seen_within: str = ""
     noise: str = ""  # 动静范围（米）：范围内的其他玩家会察觉到有人用了这个技能；空表示悄无声息
     requires: str = ""  # 使用条件（公式），不成立就不能用
-    cast_time: str = ""  # 施放时间（分钟）：不到 1 分钟算瞬发；用这个技能的行动至少要这么久
+    cast_time: str = ""  # 施放时间（分钟，seconds(3) 是 3 秒）：用这个技能的行动至少要这么久；有施放时间的不能当反应
     cooldown: str = ""  # 冷却时间（分钟）：用过之后这么久之内不能再用
     shape: Shape | None = None  # 范围形状
     # 影响谁：all 所有人；allies 友军（自己这一方和结盟的玩家的角色，包括自己）；other_allies 除了自己以外的友军；
@@ -348,7 +348,7 @@ class SkillView(Frozen):
     只能用来应对攻击的不算）。
 
     name 是用的时候写的名字（物品的用途是“物品名/用途名”）。target 是对谁用：single 选一个，self 自己，none 不选。
-    toggle_on 不是 None 时这是一个开关，值是此刻开没开。cast_minutes 是施放时间（分钟，不到 1 算瞬发）。"""
+    toggle_on 不是 None 时这是一个开关，值是此刻开没开。cast_minutes 是施放时间（分钟；0 是瞬发）。"""
 
     entity_id: str
     group: str

@@ -4120,7 +4120,7 @@ class Engine:
     def _reaction_skills(
         self, state: State, pack: RulePack, defender: str
     ) -> list[tuple[str, dict[str, JsonValue], GroupDef]]:
-        """能当反应的技能：所在分组打开了“可以当反应”、瞬发（施放时间不到 1 分钟）、不在冷却。"""
+        """能当反应的技能：所在分组打开了“可以当反应”、瞬发（没有施放时间）、不在冷却。"""
         ent = self._entity(state, defender)
         template = str(ent.get("template", ""))
         tpl = pack.template(template)
@@ -4154,7 +4154,7 @@ class Engine:
                     ).total
                 except ValidationFailed:
                     continue
-                if minutes >= 1:
+                if minutes > 0:
                     continue
             out.append((name, row, g))
         return out
@@ -4406,7 +4406,7 @@ class Engine:
         )
 
     def cast_seconds(self, game_id: str, entity_id: str, entry: str) -> int:
-        """技能的施放时间（秒）：施放时间列按分钟算，不到 1 分钟算瞬发（0）。没有这个技能也是 0。"""
+        """技能的施放时间（秒）：设置里的 cast_time 按分钟写（seconds(3) 是 3 秒），没写或没有这个技能是 0。"""
         pack = self.rulepack(game_id)
         state = self._state(game_id)
         ent = _obj(_obj(state.get("entities")).get(entity_id))
@@ -4442,7 +4442,7 @@ class Engine:
             ).total
         except ValidationFailed:
             return 0
-        return int(minutes * 60) if minutes >= 1 else 0
+        return max(0, round(minutes * 60))
 
     def _vital_ops(self, pack: RulePack, state: State) -> list[PatchOp]:
         """致命运行值（vital）降到 0 或以下的角色：加上死亡状态。"""

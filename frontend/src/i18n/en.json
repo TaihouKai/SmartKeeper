@@ -611,7 +611,7 @@
       "affects": "who it affects: \"all\" (default), \"allies\" (you too), \"other_allies\" (not you), \"enemies\"; filters an area or aura, and a single target must match",
       "aura": "aura: sphere(radius=m). Passive: everyone inside who matches affects (you too) has this entry's bonuses while inside",
       "auto_level": "a fixed level instead of a roll (a formula), e.g. 2 for an automatic hard success",
-      "cast_time": "cast time in minutes; under 1 is instant",
+      "cast_time": "cast (charge) time in minutes, seconds(3) is 3 s; None = instant",
       "check": "the user's check (a check name); best(\"a\", \"b\") rolls several and keeps the best; None / True always hits",
       "cooldown": "cooldown in minutes",
       "destroys_buildings": "The area can destroy buildings: after use, each building in it is destroyed from the lowest point hit upward if the area took at least the rulebook's share of that part",
@@ -631,11 +631,11 @@
       "seen_within": "minutes within which you must have known where the target was (seen, told or located); None = not needed",
       "shape": "area shape, e.g. sphere(radius=5)",
       "sight": "the target must be visible (sight channel), not just sensed, e.g. shooting or mystic eyes",
-      "target": "single needs a target / self only / none",
+      "target": "single needs a target (someone seen, or sensed right now) / self only / none",
       "toggle": "Switch: this entry is an on/off switch (e.g. a stance); write when it is on. Shown as a switch; pressing it uses the entry (the script flips it)",
       "visible": "the target must be perceived (seen or sensed); a placement must be put within line of sight"
     },
-    "hint": "One “name = value” per line tells the engine how this skill is used. Always prefix names in values: self. (you), target. (the target), this. (this entry). The common ones:\n- target: who it is used on. \"single\" picks one, \"self\" only you, \"none\" nobody\n- range: metres; leave out for unlimited\n- cast_time: minutes to prepare; leave out for instant\n- cooldown: minutes before it can be used again\n- noise: metres within which others notice the use\n- requires: when it can be used, e.g. self.mp >= 5\n- check: the check to roll, e.g. \"perception\"\n- reactions: how the target may respond, e.g. [\"dodge\"]\n- shape: an area, e.g. sphere(radius=5) is a 5 m ball",
+    "hint": "One “name = value” per line tells the engine how this skill is used. Always prefix names in values: self. (you), target. (the target), this. (this entry). The common ones:\n- target: who it is used on. \"single\" picks one, \"self\" only you, \"none\" nobody\n- range: metres; leave out for unlimited\n- cast_time: how long to prepare (charge), in minutes; seconds(3) for seconds; leave out for instant\n- cooldown: minutes before it can be used again (or hours(8), days(1))\n- noise: metres within which others notice the use\n- requires: when it can be used, e.g. self.mp >= 5\n- check: the check to roll, e.g. \"perception\"\n- reactions: how the target may respond, e.g. [\"dodge\"]\n- shape: an area, e.g. sphere(radius=5) is a 5 m ball",
     "short": "One 'name = value' per line: who it targets, range, check, area, aura…",
     "title": "Skill settings"
   },
@@ -729,7 +729,7 @@
     },
     "p": {
       "amount_dice": "Amount: a formula, may roll dice, e.g. 2d6 + this.level",
-      "angle": "Opening angle in degrees (a number)",
+      "angle": "Angle between the cone's side and its axis in degrees (a number); the full opening is twice this, e.g. 30 opens 60 degrees",
       "building": "True: the whole building the setter is in becomes the placement (no radius needed)",
       "charges": "How many times it can trigger; unset means unlimited",
       "damage_kind": "damage type, e.g. \"magic\"; defaults to the group's damage type. The one hurt applies their template's damage-taken formula",
@@ -756,13 +756,13 @@
     "s": {
       "bonus": "Always-on bonuses: the same code, always in effect. Only self., may use if and variables, no actions or with minutes; # note at line end; a line with only # note is for the KP",
       "change": "Change a value: = set, += add, -= subtract, *= multiply, /= divide. Runtime values (hp, mana, shield) change directly within their limits; attributes and derived values only for a while, inside with minutes(…):",
-      "minutes": "Timed: the indented lines below wear off after N minutes. Attributes and derived values get a timed modifier; runtime values only += / -=, and what is left is taken back. No actions inside"
+      "minutes": "Timed: the indented lines below wear off after N minutes (for hours write with minutes(hours(2)):). Attributes and derived values get a timed modifier; runtime values only += / -=, and what is left is taken back. No actions inside"
     },
     "shape": {
-      "box": "A box",
-      "capsule": "A strip (beam) from you toward where you aim: length is the full length, width the diameter, flat ends",
-      "cone": "A cone opening from the user toward a direction",
-      "sphere": "A sphere"
+      "box": "A box laid out level from you toward where you aim, length measured from you; half the width on each side and half the height above and below your own height (it does not tilt with the aim point)",
+      "capsule": "A strip (beam) from you toward where you aim (may slant up or down): length is the full length, width the diameter, flat ends. The cross-section is round, so it is as tall as it is wide; use box for a wide, flat one",
+      "cone": "A cone opening from you toward where you aim: length is how far it reaches, angle the half-angle from its axis (degrees)",
+      "sphere": "A sphere centred where you aim"
     },
     "verb": {
       "add": "Old form; now write target.hp += 10 (timed: inside with minutes(…):). Adds to a runtime value, clamped to its limits",
@@ -817,7 +817,7 @@
         "0": "a fixed check level without rolling (1+ succeeds)"
       },
       "cast_time": {
-        "0": "minutes to prepare; under 1 is instant",
+        "0": "how long it takes to prepare (charge) before it takes effect, in minutes; for seconds write seconds(3). The action takes at least this long; a skill with a cast time can't be used as a reaction",
         "1": "instant (default)"
       },
       "check": {
@@ -848,7 +848,7 @@
         "0": "target value, e.g. a skill value; 0 if unused (default)"
       },
       "cooldown": {
-        "0": "minutes before it can be used again",
+        "0": "minutes before it can be used again (hours(8), days(1) work too)",
         "1": "no cooldown (default)"
       },
       "destroys_buildings": {
@@ -912,9 +912,9 @@
       },
       "shape": {
         "0": "ball centred where you aim (or on the target, or on you)",
-        "1": "cone from you toward where you aim",
+        "1": "cone opening from you toward where you aim (angle is the half-angle from its axis)",
         "2": "strip from you toward where you aim; length is the full length, width the diameter (round cross-section, flat ends)",
-        "3": "box from you toward where you aim",
+        "3": "box laid out level from you toward where you aim, its height centred on yours (does not tilt)",
         "4": "single target (default)"
       },
       "sight": {
@@ -922,7 +922,7 @@
         "1": "not needed (default)"
       },
       "target": {
-        "0": "must pick one target (default); only someone your side has seen and knows by a label",
+        "0": "must pick one target (default): someone your side has seen and knows by a label, or someone you sense right now (“presence XX”)",
         "1": "only on yourself",
         "2": "no target (e.g. divination, a ward at your feet)"
       },
@@ -980,10 +980,10 @@
       "affects_other_allies": "Other allies only",
       "aura_sphere": "Aura: {radius} m around you",
       "auto_level": "No roll: check level {x}",
-      "cast_time": "Takes {x} min to use",
+      "cast_time": "Takes {x} to use",
       "check": "To hit: roll {x}",
       "check_best": "To hit: roll {x}, keep the best",
-      "cooldown": "Cooldown {x} min",
+      "cooldown": "Cooldown {x}",
       "destroys_buildings": "Can destroy buildings in the area",
       "difficulty": "Difficulty {x}",
       "enable_fly": "Lets you fly",
@@ -996,7 +996,7 @@
       "placement_any": "Placed object",
       "placement_building": "covers the whole building",
       "placement_charges": "triggers {x} times",
-      "placement_duration": "lasts {x} min",
+      "placement_duration": "lasts {x}",
       "placement_notify": "tells you when triggered",
       "placement_perceive": "spotted at ×{x} distance",
       "range": "Range {x} m",
@@ -1023,8 +1023,10 @@
       "abs": "|{x}|",
       "ceil": "{x} (rounded up)",
       "clamp": "{x} (kept between {lo} and {hi})",
+      "days": "{x} days",
       "floor": "{x} (rounded down)",
       "has": "has the “{x}” status",
+      "hours": "{x} h",
       "inside": "inside your own “{x}”",
       "lookup": "{x} in the {table} table",
       "max": "the larger of {x}",
@@ -1032,6 +1034,7 @@
       "mod": "{a} mod {b}",
       "pow": "{a}^{b}",
       "round": "{x} (rounded)",
+      "seconds": "{x} s",
       "sign": "the sign of {x}",
       "sqrt": "the square root of {x}",
       "toggled": "“{x}” is on",
@@ -1058,7 +1061,7 @@
       "else": "Otherwise:",
       "if": "If {c}:",
       "locate": "You learn where {who} is now",
-      "minutes": ", for {x} min",
+      "minutes": ", for {x}",
       "mul": "{what} ×{x}",
       "negate": "The attack on you does nothing",
       "set": "{what} becomes {x}",
@@ -1069,6 +1072,9 @@
     "self": "yourself",
     "target": "the target",
     "this_of": "{what}",
+    "unit": {
+      "minutes": "{x} min"
+    },
     "v": {
       "ally": "the target is an ally",
       "boost": "effect multiplier",
@@ -1128,10 +1134,12 @@
       "ceil": "Round up",
       "clamp": "Keep x between lo and hi",
       "count": "Count entries in a group: count(group) is how many, count(group.col, value) how many have that value in that column",
+      "days": "x days in minutes, e.g. cooldown = days(1)",
       "dice": "Roll n dice with s sides and add them, same as NdM",
       "floor": "Round down",
       "has": "Whether this status is on you (1 or 0), e.g. has(\"rage\")",
       "highest": "Roll n dice with s sides, add the highest k",
+      "hours": "x hours in minutes, e.g. cooldown = hours(8)",
       "inside": "Whether you stand inside a placement you set with this entry (a circle or a whole building), e.g. inside(\"camp\")",
       "lookup": "Look a value up in one of the pack's tables",
       "lowest": "Roll n dice with s sides, add the lowest k",
@@ -1140,6 +1148,7 @@
       "mod": "Remainder of x / y (same sign as y)",
       "pow": "x to the power y",
       "round": "Round to nearest (.5 away from zero)",
+      "seconds": "x seconds in minutes (durations are written in minutes), e.g. cast_time = seconds(3) is a 3-second charge",
       "sign": "1 if positive, -1 if negative, 0 if zero",
       "sqrt": "Square root",
       "sum": "Sum of one column over all entries of a group",
@@ -1898,7 +1907,7 @@
       "script_empty": "No skill script yet; click to write one in the IDE",
       "script_ok": "Open the skill script in the IDE",
       "skill_col": "Settings & effect",
-      "timing_hint": "Cast time and cooldown are in minutes and may be formulas (24*60 is a day). Under 1 minute is instant; an action using the skill takes at least the cast time. Cooldown: after a use (hit or not) the skill can't be used again for this long.",
+      "timing_hint": "Cast time and cooldown are in minutes and may be formulas; seconds(3) is 3 s, hours(8) is 8 h, days(1) is a day. Cast (charge) time: an action using the skill takes at least this long, and a skill with a cast time can't be used as a reaction; leave it out for instant. Cooldown: after a use (hit or not) the skill can't be used again for this long.",
       "title": "Entry table",
       "when": "Condition"
     },

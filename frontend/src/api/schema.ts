@@ -5252,7 +5252,7 @@ export interface components {
          *     只能用来应对攻击的不算）。
          *
          *     name 是用的时候写的名字（物品的用途是“物品名/用途名”）。target 是对谁用：single 选一个，self 自己，none 不选。
-         *     toggle_on 不是 None 时这是一个开关，值是此刻开没开。cast_minutes 是施放时间（分钟，不到 1 算瞬发）。
+         *     toggle_on 不是 None 时这是一个开关，值是此刻开没开。cast_minutes 是施放时间（分钟；0 是瞬发）。
          */
         SkillView: {
             /**

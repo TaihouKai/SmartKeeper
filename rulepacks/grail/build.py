@@ -1008,6 +1008,7 @@ def beam(name: str, shape: str, desc: str) -> dict[str, Any]:
         visible = True
         noise = 1000
         release = 1                # 解放真名：每次都扣魔力，喊出宝具的名字
+        cast_time = None           # 蓄力：要先蓄力才能放的，写 seconds(秒数)，例如 seconds(3)
         requires = not spirit_form and mp >= cost
         reactions = ["dodge"]
         auto_level = ((3 if distance <= 100 else 2) if this.np_type == "对人" or this.np_type == "对军" else (2 if distance <= 100 else 3))
@@ -1626,7 +1627,7 @@ SERVANT = {
             damage_kind="noble_phantasm",
             max_count=None,
             placements=True,
-            shapes=["capsule", "sphere", "cone"],
+            shapes=["capsule", "box", "sphere", "cone"],
             uses=True,
             use_templates=NP_TEMPLATES,
             # 平时不暴露宝具的名字；解放真名时喊出来，看见的人就知道了宝具的名字和英灵的真名

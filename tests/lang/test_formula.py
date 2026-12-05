@@ -28,6 +28,7 @@ def ev(text: str, **names: float | str) -> float | str:
         ("floor(2.7) + ceil(2.1)", 5),
         ("round(2.5) + round(-2.5)", 0),
         ("min(3, 1, 2) + max(4, 9)", 10),
+        ("seconds(30) + hours(1) + days(1)", 0.5 + 60 + 1440),  # 时长换成分钟
         ("3 > 2", 1),
         ("3 <= 2", 0),
         ("1 < x < 5", 1),

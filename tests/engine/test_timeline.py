@@ -867,7 +867,7 @@ def test_unknown_use_is_rejected() -> None:
 
 
 def timing_pack() -> RulePack:
-    """magic_pack 上加：hp 致命；技能分组有施放时间和冷却；nuke 1000 伤害冷却 1 分钟；ward 施放 2 分钟；bolt 0.5 分钟（瞬发）。"""
+    """magic_pack 上加：hp 致命；技能分组有施放时间和冷却；nuke 1000 伤害冷却 1 分钟；ward 施放 2 分钟；bolt 蓄力 3 秒。"""
     pack = magic_pack()
     tpl = pack.templates[0]
     fields = tuple(
@@ -879,7 +879,7 @@ def timing_pack() -> RulePack:
         if p.name == "ward":
             p = p.model_copy(update={"config": "cast_time = 2"})
         if p.name == "bolt":
-            p = p.model_copy(update={"config": "cast_time = 0.5"})
+            p = p.model_copy(update={"config": "cast_time = seconds(3)"})
         presets.append(p)
     nuke = GroupPreset.model_validate(
         {
@@ -902,7 +902,7 @@ def test_cast_time_cooldown_and_death() -> None:
     p0, p1 = t.players
     e0, e1 = t.entities(p0)[0], t.entities(p1)[0]
     assert e.cast_seconds(g, e0, "ward") == 120
-    assert e.cast_seconds(g, e0, "bolt") == 0  # 不到 1 分钟算瞬发
+    assert e.cast_seconds(g, e0, "bolt") == 3  # 几秒的蓄力也算，不再按瞬发
     assert e.cast_seconds(g, e0, "nothing") == 0
     wait(t, p0, 10)
     wait(t, p1, 10)
@@ -1147,6 +1147,12 @@ def test_reactions_are_chosen_by_the_target() -> None:
             "config": 'target = "self"\ncast_time = 5',
             "script": "self.negate()",
         },
+        {
+            "name": "chargedward",
+            "fields": {"level": 1},
+            "config": 'target = "self"\ncast_time = seconds(2)',
+            "script": "self.negate()",
+        },
     ]
     g0 = g0.model_copy(
         update={
@@ -1183,7 +1189,8 @@ def test_reactions_are_chosen_by_the_target() -> None:
     prompts = {x.seq: x for x in e.reaction_prompts(g, p1)}
     assert prompts[blast.seq].checks == ("limp", "wall")
     skills = {s.entry for s in prompts[blast.seq].skills}
-    assert "parry" in skills and "slowward" not in skills  # 有施放时间的不能当反应
+    # 有施放时间（哪怕只蓄力几秒）的不能当反应
+    assert "parry" in skills and "slowward" not in skills and "chargedward" not in skills
     assert e.reaction_prompts(g, p0) == []
     # 还没应对完，KP 不能裁定这次使用
     with pytest.raises(ValidationFailed) as err:

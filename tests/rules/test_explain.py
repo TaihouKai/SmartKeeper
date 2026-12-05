@@ -12,11 +12,14 @@ WORDS = {
     "ex.this_of": "{what}",
     "ex.c.range": "射程 {x} 米",
     "ex.c.check": "命中：掷{x}检定",
-    "ex.c.cooldown": "冷却 {x} 分钟",
+    "ex.c.cooldown": "冷却 {x}",
+    "ex.c.cast_time": "施放要 {x}",
+    "ex.unit.minutes": "{x} 分钟",
+    "ex.fn.seconds": "{x} 秒",
     "ex.s.damage": "对{who}造成 {x} 点伤害",
     "ex.s.add": "{what}增加 {x}",
     "ex.s.if": "如果{c}：",
-    "ex.s.minutes": "，持续 {x} 分钟",
+    "ex.s.minutes": "，持续 {x}",
     "ex.fn.floor": "{x}（向下取整）",
     "ex.b.line": "常驻：{what}变为 {x}",
     "ex.is_not": "{who}不是{what}",
@@ -87,3 +90,11 @@ def test_params_show_their_values_and_fixed_ones_their_names(rules: RulesService
     assert "使用时可以选：加强（弱／强）" in text  # 写定了的“全力”不再列出
     assert "由 KP 按局面定：宿敌（否／是）" in text
     assert any("加强 + 宿敌" in t for t in text)
+
+
+def test_durations_say_their_own_unit(rules: RulesService) -> None:
+    pack = load_pack("single")
+    entry: JsonValue = {"config": "cast_time = seconds(3)\ncooldown = 10", "script": ""}
+    text = [x.text for x in rules.explain(pack, "person", "skills", entry, WORDS)]
+    assert "施放要 3 秒" in text
+    assert "冷却 10 分钟" in text

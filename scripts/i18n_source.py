@@ -526,8 +526,8 @@ T: dict[str, tuple[str, str]] = {
     ),
     "docs.title": ("语法手册", "Syntax guide"),
     "docs.v.target.0": (
-        "要选一个对象（默认）；只能选你这一方见过、有外号的人",
-        "must pick one target (default); only someone your side has seen and knows by a label",
+        "要选一个对象（默认）：你这一方看见过、有代号的人，或者此刻感到气息的人（“气息XX”）",
+        "must pick one target (default): someone your side has seen and knows by a label, or someone you sense right now (“presence XX”)",
     ),
     "docs.v.target.1": ("只能对自己用", "only on yourself"),
     "docs.v.target.2": (
@@ -582,11 +582,14 @@ T: dict[str, tuple[str, str]] = {
     ),
     "docs.v.noise.1": ("悄无声息（默认）", "silent (default)"),
     "docs.v.cast_time.0": (
-        "要准备多少分钟，不到 1 分钟算瞬发",
-        "minutes to prepare; under 1 is instant",
+        "要准备（蓄力）多久才生效，按分钟写；几秒写 seconds(3)。用这个技能的行动至少要这么久；有施放时间的技能不能当应对",
+        "how long it takes to prepare (charge) before it takes effect, in minutes; for seconds write seconds(3). The action takes at least this long; a skill with a cast time can't be used as a reaction",
     ),
     "docs.v.cast_time.1": ("瞬发（默认）", "instant (default)"),
-    "docs.v.cooldown.0": ("用过以后多少分钟内不能再用", "minutes before it can be used again"),
+    "docs.v.cooldown.0": (
+        "用过以后多少分钟内不能再用（hours(8)、days(1) 也行）",
+        "minutes before it can be used again (hours(8), days(1) work too)",
+    ),
     "docs.v.cooldown.1": ("没有冷却（默认）", "no cooldown (default)"),
     "docs.v.check.0": (
         "你做的检定，决定打没打中（检定名见规则包）",
@@ -625,12 +628,18 @@ T: dict[str, tuple[str, str]] = {
         "球：以瞄准的地方为中心（玩家在地图上瞄；没瞄时以对象、再没有以自己为中心）",
         "ball centred where you aim (or on the target, or on you)",
     ),
-    "docs.v.shape.1": ("扇形：从自己朝瞄准的地方展开", "cone from you toward where you aim"),
+    "docs.v.shape.1": (
+        "锥形：从自己朝瞄准的地方张开（angle 是锥面和中轴的夹角）",
+        "cone opening from you toward where you aim (angle is the half-angle from its axis)",
+    ),
     "docs.v.shape.2": (
-        "长条：从自己朝瞄准的地方，长度是总长、宽度是直径（截面是圆，两头是平的）",
+        "长条：从自己朝瞄准的地方（可以斜），长度是总长、宽度是直径（截面是圆，两头是平的）",
         "strip from you toward where you aim; length is the full length, width the diameter (round cross-section, flat ends)",
     ),
-    "docs.v.shape.3": ("长方体：从自己朝瞄准的地方", "box from you toward where you aim"),
+    "docs.v.shape.3": (
+        "长方体：从自己朝瞄准的方向水平展开，高度以自己的高度为中心（不随瞄准点倾斜）",
+        "box laid out level from you toward where you aim, its height centred on yours (does not tilt)",
+    ),
     "docs.v.shape.4": ("单体（默认）", "single target (default)"),
     "docs.v.affects.0": ("所有人（默认）", "everyone (default)"),
     "docs.v.affects.1": (
@@ -930,6 +939,10 @@ T: dict[str, tuple[str, str]] = {
     "ex.fn.sign": ("{x}的正负", "the sign of {x}"),
     "ex.fn.pow": ("{a}^{b}", "{a}^{b}"),
     "ex.fn.mod": ("{a}除以{b}的余数", "{a} mod {b}"),
+    "ex.fn.seconds": ("{x} 秒", "{x} s"),
+    "ex.fn.hours": ("{x} 小时", "{x} h"),
+    "ex.fn.days": ("{x} 天", "{x} days"),
+    "ex.unit.minutes": ("{x} 分钟", "{x} min"),
     "ex.fn.clamp": ("{x}（限制在 {lo}～{hi}）", "{x} (kept between {lo} and {hi})"),
     "ex.c.target_self": ("只能对自己用", "Only on yourself"),
     "ex.c.target_none": ("不用选对象", "No target"),
@@ -972,7 +985,7 @@ T: dict[str, tuple[str, str]] = {
     "ex.c.placement_any": ("设置物", "Placed object"),
     "ex.c.placement_perceive": ("别人发现它的距离 ×{x}", "spotted at ×{x} distance"),
     "ex.c.placement_charges": ("能触发 {x} 次", "triggers {x} times"),
-    "ex.c.placement_duration": ("持续 {x} 分钟", "lasts {x} min"),
+    "ex.c.placement_duration": ("持续 {x}", "lasts {x}"),
     "ex.c.placement_notify": ("有人触发时通知你", "tells you when triggered"),
     "ex.c.placement_building": ("范围是所在的整栋建筑", "covers the whole building"),
     "ex.c.range": ("射程 {x} 米", "Range {x} m"),
@@ -982,8 +995,8 @@ T: dict[str, tuple[str, str]] = {
     ),
     "ex.c.requires": ("能用的条件：{x}", "Usable when: {x}"),
     "ex.c.noise": ("动静：{x} 米内的人会察觉", "Noise: noticed within {x} m"),
-    "ex.c.cast_time": ("施放要 {x} 分钟", "Takes {x} min to use"),
-    "ex.c.cooldown": ("冷却 {x} 分钟", "Cooldown {x} min"),
+    "ex.c.cast_time": ("施放要 {x}", "Takes {x} to use"),
+    "ex.c.cooldown": ("冷却 {x}", "Cooldown {x}"),
     "ex.c.auto_level": ("不掷骰，检定等级算 {x}", "No roll: check level {x}"),
     "ex.c.difficulty": ("难度 {x}", "Difficulty {x}"),
     "ex.c.hit": ("命中条件：{x}", "Hits when: {x}"),
@@ -1008,7 +1021,7 @@ T: dict[str, tuple[str, str]] = {
     "ex.s.summon": ("召唤 {n} 个{what}", "Summons {n} {what}"),
     "ex.s.teleport": ("{who}瞬间移动到{to}身边", "{who} teleports next to {to}"),
     "ex.s.locate": ("掌握{who}此刻的位置", "You learn where {who} is now"),
-    "ex.s.minutes": ("，持续 {x} 分钟", ", for {x} min"),
+    "ex.s.minutes": ("，持续 {x}", ", for {x}"),
     "ex.b.line": ("常驻：{what}变为 {x}", "Always: {what} becomes {x}"),
     "pdf.effects": ("效果", "Effects"),
     "pdf.alias": ("代号", "Alias"),
@@ -2361,8 +2374,8 @@ T: dict[str, tuple[str, str]] = {
     "rules.gt.instant": ("瞬发", "instant"),
     "rules.gt.no_cd": ("无", "none"),
     "rules.gt.timing_hint": (
-        "施放时间和冷却时间都按分钟，可以写公式（例如 24*60 是一天）。施放时间不到 1 分钟算瞬发；用这个技能的行动至少要这么久。冷却：用过之后（不管有没有生效）这么久之内不能再用。",
-        "Cast time and cooldown are in minutes and may be formulas (24*60 is a day). Under 1 minute is instant; an action using the skill takes at least the cast time. Cooldown: after a use (hit or not) the skill can't be used again for this long.",
+        "施放时间和冷却时间都按分钟，可以写公式；seconds(3) 是 3 秒、hours(8) 是 8 小时、days(1) 是一天。施放时间（蓄力）：用这个技能的行动至少要这么久，有施放时间的技能不能当应对；不写就是瞬发。冷却：用过之后（不管有没有生效）这么久之内不能再用。",
+        "Cast time and cooldown are in minutes and may be formulas; seconds(3) is 3 s, hours(8) is 8 h, days(1) is a day. Cast (charge) time: an action using the skill takes at least this long, and a skill with a cast time can't be used as a reaction; leave it out for instant. Cooldown: after a use (hit or not) the skill can't be used again for this long.",
     ),
     "rules.f.vital": ("致命：降到 0 时角色死亡", "Vital: the character dies when it reaches 0"),
     "rules.g.placements": (
@@ -2400,12 +2413,12 @@ T: dict[str, tuple[str, str]] = {
     "script.title": ("技能脚本（使用时）", "Skill script (on use)"),
     "config.title": ("技能设置", "Skill settings"),
     "config.hint": (
-        '每行写一项“名字 = 值”，告诉引擎这个技能怎么用。值里的名字一律写前缀：self.（你自己）、target.（对象）、this.（这一条）。最常用的几项：\n- target：对谁用。"single" 选一个人，"self" 只对自己，"none" 不用选\n- range：射程（米）；不写就是不限\n- cast_time：要准备多久（分钟）；不写就是瞬发\n- cooldown：用过以后多久不能再用（分钟）\n- noise：多远的人会察觉到你在用（米）\n- requires：什么时候才能用，例如 self.mp >= 5\n- check：要掷的检定，例如 "perception"\n- reactions：对方能怎么应对，例如 ["dodge"]\n- shape：范围，例如 sphere(radius=5) 是半径 5 米的球',
-        'One “name = value” per line tells the engine how this skill is used. Always prefix names in values: self. (you), target. (the target), this. (this entry). The common ones:\n- target: who it is used on. "single" picks one, "self" only you, "none" nobody\n- range: metres; leave out for unlimited\n- cast_time: minutes to prepare; leave out for instant\n- cooldown: minutes before it can be used again\n- noise: metres within which others notice the use\n- requires: when it can be used, e.g. self.mp >= 5\n- check: the check to roll, e.g. "perception"\n- reactions: how the target may respond, e.g. ["dodge"]\n- shape: an area, e.g. sphere(radius=5) is a 5 m ball',
+        '每行写一项“名字 = 值”，告诉引擎这个技能怎么用。值里的名字一律写前缀：self.（你自己）、target.（对象）、this.（这一条）。最常用的几项：\n- target：对谁用。"single" 选一个人，"self" 只对自己，"none" 不用选\n- range：射程（米）；不写就是不限\n- cast_time：要准备（蓄力）多久，按分钟写，几秒写 seconds(3)；不写就是瞬发\n- cooldown：用过以后多久不能再用（分钟；hours(8)、days(1) 也行）\n- noise：多远的人会察觉到你在用（米）\n- requires：什么时候才能用，例如 self.mp >= 5\n- check：要掷的检定，例如 "perception"\n- reactions：对方能怎么应对，例如 ["dodge"]\n- shape：范围，例如 sphere(radius=5) 是半径 5 米的球',
+        'One “name = value” per line tells the engine how this skill is used. Always prefix names in values: self. (you), target. (the target), this. (this entry). The common ones:\n- target: who it is used on. "single" picks one, "self" only you, "none" nobody\n- range: metres; leave out for unlimited\n- cast_time: how long to prepare (charge), in minutes; seconds(3) for seconds; leave out for instant\n- cooldown: minutes before it can be used again (or hours(8), days(1))\n- noise: metres within which others notice the use\n- requires: when it can be used, e.g. self.mp >= 5\n- check: the check to roll, e.g. "perception"\n- reactions: how the target may respond, e.g. ["dodge"]\n- shape: an area, e.g. sphere(radius=5) is a 5 m ball',
     ),
     "config.c.target": (
-        "single 要选对象（只能选见过的人）/ self 只能对自己 / none 没有对象",
-        "single needs a target / self only / none",
+        "single 要选对象（看见过的人或此刻感到气息的人）/ self 只能对自己 / none 没有对象",
+        "single needs a target (someone seen, or sensed right now) / self only / none",
     ),
     "config.c.range": (
         "射程（米），None 表示不限；设置物是放置点离施法者的距离",
@@ -2442,8 +2455,8 @@ T: dict[str, tuple[str, str]] = {
         "noise radius in metres; None = silent",
     ),
     "config.c.cast_time": (
-        "施放时间（分钟），不到 1 算瞬发",
-        "cast time in minutes; under 1 is instant",
+        "施放（蓄力）时间，按分钟写，seconds(3) 是 3 秒；None 表示瞬发",
+        "cast (charge) time in minutes, seconds(3) is 3 s; None = instant",
     ),
     "config.c.cooldown": ("冷却（分钟）", "cooldown in minutes"),
     "config.c.shape": ("范围形状，例如 sphere(radius=5)", "area shape, e.g. sphere(radius=5)"),
@@ -3464,8 +3477,8 @@ T: dict[str, tuple[str, str]] = {
         "Change a value: = set, += add, -= subtract, *= multiply, /= divide. Runtime values (hp, mana, shield) change directly within their limits; attributes and derived values only for a while, inside with minutes(…):",
     ),
     "doc.s.minutes": (
-        "限时：下面缩进的几行 N 分钟后自动恢复。属性、推导值是限时修正；会变动的数值只能 += / -=，到期扣回还剩下的部分。里面不能写伤害、召唤这类动作",
-        "Timed: the indented lines below wear off after N minutes. Attributes and derived values get a timed modifier; runtime values only += / -=, and what is left is taken back. No actions inside",
+        "限时：下面缩进的几行 N 分钟后自动恢复（几小时写 with minutes(hours(2)):）。属性、推导值是限时修正；会变动的数值只能 += / -=，到期扣回还剩下的部分。里面不能写伤害、召唤这类动作",
+        "Timed: the indented lines below wear off after N minutes (for hours write with minutes(hours(2)):). Attributes and derived values get a timed modifier; runtime values only += / -=, and what is left is taken back. No actions inside",
     ),
     "doc.s.bonus": (
         "常驻加成：同一种写法，一直生效。只能改自己（self.），可以有 if 和局部变量，不能写动作和 with minutes；行尾 # 后面是说明，只有 # 说明的一行由 KP 理解",
@@ -3671,16 +3684,22 @@ T: dict[str, tuple[str, str]] = {
         "New value: the derived value's own name is the bearer's value, other names are frozen at use",
     ),
     "doc.p.minutes": ("持续多少分钟", "How many minutes it lasts"),
-    "doc.shape.sphere": ("球形范围", "A sphere"),
+    "doc.shape.sphere": (
+        "球形范围，以瞄准的地方为中心",
+        "A sphere centred where you aim",
+    ),
     "doc.shape.cone": (
-        "扇形（锥形）范围，从施法者朝一个方向张开",
-        "A cone opening from the user toward a direction",
+        "锥形范围：从自己朝瞄准的方向张开，长度是锥的长度，角度是锥面和中轴的夹角（度）",
+        "A cone opening from you toward where you aim: length is how far it reaches, angle the half-angle from its axis (degrees)",
     ),
     "doc.shape.capsule": (
-        "长条范围（光束、射线）：从自己朝瞄准的方向，长度是总长，宽度是直径，两头是平的",
-        "A strip (beam) from you toward where you aim: length is the full length, width the diameter, flat ends",
+        "长条范围（光束、射线）：从自己朝瞄准的方向（可以斜着往上、往下），长度是总长，宽度是直径，两头是平的。截面是圆的，所以宽多少上下也就有多高；要又宽又扁的用 box",
+        "A strip (beam) from you toward where you aim (may slant up or down): length is the full length, width the diameter, flat ends. The cross-section is round, so it is as tall as it is wide; use box for a wide, flat one",
     ),
-    "doc.shape.box": ("长方体范围", "A box"),
+    "doc.shape.box": (
+        "长方体范围：从自己朝瞄准的方向水平展开，长度从自己算起；宽度左右各一半，高度以自己所在的高度为中心上下各一半（不随瞄准点上下倾斜）",
+        "A box laid out level from you toward where you aim, length measured from you; half the width on each side and half the height above and below your own height (it does not tilt with the aim point)",
+    ),
     "doc.placement": (
         "这个技能放下的是设置物（陷阱、结界）：放在地图上，有人进入范围就触发",
         "This skill places a trap or ward: it stays on the map and triggers when someone enters its radius",
@@ -3689,7 +3708,10 @@ T: dict[str, tuple[str, str]] = {
     "doc.p.length_m": ("长度（米），数字", "Length in metres (a number)"),
     "doc.p.width_m": ("宽度（米），数字", "Width in metres (a number)"),
     "doc.p.height_m": ("高度（米），数字", "Height in metres (a number)"),
-    "doc.p.angle": ("张开的角度（度），数字", "Opening angle in degrees (a number)"),
+    "doc.p.angle": (
+        "锥面和中轴的夹角（度），数字；张开的总角度是它的两倍，例如 30 是张开 60 度",
+        "Angle between the cone's side and its axis in degrees (a number); the full opening is twice this, e.g. 30 opens 60 degrees",
+    ),
     "doc.p.placement_radius": (
         "触发范围（米），必填，可以写公式",
         "Trigger radius in metres; required; may be a formula",
@@ -3703,7 +3725,7 @@ T: dict[str, tuple[str, str]] = {
         "How many times it can trigger; unset means unlimited",
     ),
     "doc.p.duration": (
-        "持续多少分钟；不写表示一直存在，直到被移除",
+        "持续多少分钟（几小时、几天写 hours(2)、days(1)）；不写表示一直存在，直到被移除",
         "Minutes it lasts; unset means until removed",
     ),
     "doc.p.present": (
@@ -3796,6 +3818,18 @@ T: dict[str, tuple[str, str]] = {
     "fh.fn.abs": ("绝对值", "Absolute value"),
     "fh.fn.floor": ("向下取整", "Round down"),
     "fh.fn.ceil": ("向上取整", "Round up"),
+    "fh.fn.seconds": (
+        "x 秒换成分钟（时长都按分钟写），例如 cast_time = seconds(3) 是蓄力 3 秒",
+        "x seconds in minutes (durations are written in minutes), e.g. cast_time = seconds(3) is a 3-second charge",
+    ),
+    "fh.fn.hours": (
+        "x 小时换成分钟，例如 cooldown = hours(8)",
+        "x hours in minutes, e.g. cooldown = hours(8)",
+    ),
+    "fh.fn.days": (
+        "x 天换成分钟，例如 cooldown = days(1)",
+        "x days in minutes, e.g. cooldown = days(1)",
+    ),
     "fh.fn.round": ("四舍五入（.5 远离零）", "Round to nearest (.5 away from zero)"),
     "fh.fn.trunc": ("去掉小数部分（向零取整）", "Drop the fraction (toward zero)"),
     "fh.fn.sign": ("正数得 1，负数得 -1，零得 0", "1 if positive, -1 if negative, 0 if zero"),

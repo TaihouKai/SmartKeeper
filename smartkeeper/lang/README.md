@@ -69,6 +69,7 @@
 | `mod(x, y)` | 等于 `x % y` |
 | `min(a, b, …)` `max(a, b, …)` | 最小、最大 |
 | `clamp(x, lo, hi)` | 把 x 限制在 lo..hi |
+| `seconds(x)` `hours(x)` `days(x)` | 时长换成分钟（时长都按分钟写）：`seconds(3)` 是 0.05、`hours(8)` 是 480、`days(1)` 是 1440 |
 | `lookup(表, key)` | 查规则包的表。范围表取“不超过 key 的最大一行”，精确表要求完全相等 |
 | `count(分组)` | 分组里有几条 |
 | `count(分组.列, 值)` | 这一列等于这个值的有几条（数字或文字都行） |
@@ -164,7 +165,7 @@ self.sub(mp, 1)          # 不缩进：不管走哪一支都执行
 1. **KP 规划时声明使用：** 引擎立刻把每一句算好，条件也在这时判断。数量和分钟当场掷骰，点数记进 `entry_used` 事件。`modify` 的新值公式会被“冻结”：除了被修正的推导值自己的名字，其余名字都换成此刻的值。
    - 例如使用者 `str` 是 12，`target.modify(move_speed, move_speed + str, 10)` 存成 `(move_speed + 12)`。之后在带着这条修正的角色身上，用他当时的 `move_speed` 算。
 2. **KP 裁定生效：** 引擎照着算好的数值，一句一句执行。没生效（没打中、被挡住）的话只扣使用时的消耗，冷却照样开始。
-3. 分钟换算成游戏内秒。施放时间、冷却时间和脚本里的持续时间都按分钟。
+3. 分钟换算成游戏内秒。施放时间、冷却时间和脚本里的持续时间都按分钟；几秒、几小时、几天写 `seconds(3)`、`hours(8)`、`days(1)`。
 
 ---
 
@@ -178,7 +179,7 @@ range = 30 + this.level * 5      # 射程（米）；None 表示不限
 visible = True                   # 对象必须在使用者此刻的感知里
 requires = not silenced          # 使用条件，不成立就不能用
 noise = 20                       # 动静范围（米）：范围内的其他玩家会察觉到有人用了它
-cast_time = 0.5                  # 施放时间（分钟），不到 1 算瞬发
+cast_time = seconds(3)           # 施放（蓄力）时间，按分钟写；None 表示瞬发
 cooldown = 60                    # 冷却（分钟）
 shape = cone(length=10, angle=60)
 placement = placement(radius=3, perceive=0.5, charges=1, duration=60, notify=True)
@@ -187,9 +188,10 @@ placement = placement(radius=3, perceive=0.5, charges=1, duration=60, notify=Tru
 - 语法是 Python 的赋值（`lang/config.py` 解析）；值可以是公式（能用 `this.列`），`None` 表示不设，没写的项取默认。
 - 设置和技能脚本可以互相引用名字：设置里能用别的项（`noise = range * 2`）和脚本最外层的变量，脚本里能直接用设置的项（`target.damage(range)`）。不分先后，用的时候换成那一项的公式；绕成圈报 `formula.cycle`。脚本的变量不能和设置项同名（`script.setting_name`）。
 - 有哪些项、值是什么类型在 `rules/skillconfig.py`；公式不能掷骰。
-- 范围形状：`sphere(radius=)`、`cone(length=, angle=)`、`capsule(length=, width=)`、`box(length=, width=, height=)`，参数是数字（米、度）。分组要允许这种形状。
+- 范围形状：`sphere(radius=)`、`cone(length=, angle=)`、`capsule(length=, width=)`、`box(length=, width=, height=)`，参数是数字（米、度）。分组要允许这种形状。球以瞄准点为中心；长条从使用者朝瞄准点（可以斜），截面是圆（宽度是直径）；长方体从使用者水平展开，高度以使用者的高度为中心；锥从使用者张开，angle 是锥面和中轴的夹角。
+- `destroys_buildings = True`：范围扫到的楼按规则包的阈值 `destroy_share` 毁掉（要和 `shape` 一起用）。
 - 设置物：`placement(radius=, perceive=, charges=, duration=, notify=)`，radius 必填；duration 按分钟。分组要打开“可以是设置物”。
-- `cast_time`、`cooldown` 要分组打开“有施放时间和冷却时间”。
+- `cast_time`、`cooldown` 要分组打开“有施放时间和冷却时间”。施放时间（蓄力）：用这个技能的行动至少要这么久，效果在这一步的最后生效；只要大于 0（哪怕几秒）就不能当应对、也不能当场生效。
 - 设置物（陷阱、结界）在 KP 裁定放下时检查：`range` 是放置点离设置者的距离，`visible` 是放置点要在设置者的视线内，`requires` 和冷却照样检查，放下后开始冷却；`noise` 范围内的其他玩家在发布时察觉到。
 - `cast_time` 在解析玩家行动时算（那时还不知道这次填多少），“使用时填写”的列按下限算。
 - 引擎怎么用：KP 声明使用时，引擎按 `target` 定对象（self / none 时不看 KP 给的对象，single 不给对象就拒绝），检查 `requires`、`range`（按地图距离）、`visible`（按感知），不满足就拒绝（`use.requires`、`use.out_of_range`、`use.not_perceived`）；`noise` 范围内其他玩家在回合发布时收到一条 `entry_noticed`（看得见使用者的还知道是谁）。

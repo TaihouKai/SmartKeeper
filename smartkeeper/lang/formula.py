@@ -44,6 +44,10 @@ FUNCTIONS: dict[str, tuple[int, int | None]] = {
     "highest": (3, 3),
     "lowest": (3, 3),
     "dice": (2, 2),
+    # 时间单位：换成分钟（施放时间、冷却、持续时间都按分钟），例如 seconds(3)、hours(8)、days(1)
+    "seconds": (1, 1),
+    "hours": (1, 1),
+    "days": (1, 1),
     # 有没有这个状态（1/0），例如 has("中毒")；inside("营地") 是“站在自己用这个条目放的设置物里”
     "has": (1, 1),
     "inside": (1, 1),
@@ -723,6 +727,12 @@ def _math(fn: str, v: list[float]) -> float:
                 return max(v)
             case "clamp":
                 return min(max(x, v[1]), v[2])
+            case "seconds":
+                return x / 60
+            case "hours":
+                return x * 60
+            case "days":
+                return x * 1440
             case _:
                 raise FormulaError("formula.unknown_function", name=fn)
     except (ValueError, OverflowError) as e:
