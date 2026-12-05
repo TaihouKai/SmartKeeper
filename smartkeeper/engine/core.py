@@ -1658,8 +1658,8 @@ class Engine:
             return False
         return any(p.by_kp for p in self._params_of(pack, found[0], found[1]))
 
-    def _steps_due(self, game_id: str) -> list[tuple[str, Step]]:
-        """本轮之内做完的、用了技能、这次规划里还没用掉的行动步骤（实体, 步骤）。"""
+    def _steps_due(self, game_id: str) -> list[tuple[str, Step, int]]:
+        """本轮之内做完的、用了技能、这次规划里还没用掉的行动步骤（实体, 步骤, 做完的时刻）。"""
         r = self.round(game_id)
         now, end = self.round_window(game_id)
         done = {
@@ -1667,7 +1667,7 @@ class Engine:
             for e in self.current_attempt(game_id, r.no)
             if e.type == "entry_used" and e.payload.get("item")
         }
-        out: list[tuple[str, Step]] = []
+        out: list[tuple[str, Step, int]] = []
         for eid, act in sorted(self.activities(game_id).items()):
             t = act.start
             for st in act.steps:
@@ -1675,13 +1675,14 @@ class Engine:
                 # 这一步在本轮里做完：结束时刻在本轮之内（本轮才开始的零耗时动作也算）
                 in_round = now < t <= end or (t == now and act.start == now)
                 if st.entry and in_round and st.item not in done:
-                    out.append((eid, st))
+                    out.append((eid, st, t))
         return out
 
     def _use_step(
-        self, game_id: str, eid: str, st: Step, params: dict[str, float], reason: str
+        self, game_id: str, eid: str, st: Step, at: int, params: dict[str, float], reason: str
     ) -> dict[str, JsonValue] | None:
-        """按玩家行动里的这一步用技能（对象、瞄的点是这一步的）；用不了返回原因。"""
+        """按玩家行动里的这一步用技能（对象、瞄的点是这一步的）；用不了返回原因。
+        at 是这一步做完、技能放出去的时刻：射程、看不看得见、范围打到谁，都按那一刻各人所在的位置。"""
         assert st.entry is not None
         try:
             self.use_entry(
@@ -1693,6 +1694,7 @@ class Engine:
                 reason,
                 item=st.item,
                 aim=st.aim,
+                at=at,
             )
         except (ValidationFailed, NotFound, IllegalState) as e:
             return {
@@ -1719,10 +1721,10 @@ class Engine:
         参数是玩家选的），不用 KP 再声明。有要 KP 定的参数的技能留给 KP（见 use_declared）。用不了的（冷却、
         条件不满足、射程不够……）返回原因，给 KP 看。"""
         refused: list[dict[str, JsonValue]] = []
-        for eid, st in self._steps_due(game_id):
+        for eid, st, at in self._steps_due(game_id):
             if st.entry is None or self._kp_sets_params(game_id, eid, st.entry):
                 continue
-            no = self._use_step(game_id, eid, st, dict(st.params), "玩家的行动")
+            no = self._use_step(game_id, eid, st, at, dict(st.params), "玩家的行动")
             if no is not None:
                 refused.append(no)
         self._refused(game_id, refused)
@@ -1738,9 +1740,11 @@ class Engine:
     ) -> bool:
         """KP 规划里声明的使用，正是玩家行动里点了、留给 KP 定参数的那一步：对象、瞄的点、玩家选的参数
         都照玩家的，KP 只补他定的参数。是这样的一步返回 True（用不了时记下原因给 KP 看）；不是返回 False。"""
-        for eid, st in self._steps_due(game_id):
+        for eid, st, at in self._steps_due(game_id):
             if eid == source and st.entry == entry:
-                no = self._use_step(game_id, eid, st, {**(kp_params or {}), **st.params}, reason)
+                no = self._use_step(
+                    game_id, eid, st, at, {**(kp_params or {}), **st.params}, reason
+                )
                 self._refused(game_id, [no] if no is not None else [])
                 return True
         return False
@@ -2186,14 +2190,9 @@ class Engine:
         state = self._state(game_id)
         pack = self.rulepack(game_id)
         m = self._map(game_id)
-        ops: list[PatchOp] = []
-        for eid, loc in sorted(self.positions_at_end(game_id).items()):
-            ops.append(
-                PatchOp(op="replace", path=f"/entities/{eid}/pos", value=loc.pos.model_dump())
-            )
-            ops.append(PatchOp(op="replace", path=f"/entities/{eid}/inside", value=loc.inside))
+        after = self._state_at(game_id, state, self.round_window(game_id)[1])
         start = self._space_for(m, state, pack)
-        end = self._space_for(m, self._world.apply(state, ops), pack) if ops else start
+        end = self._space_for(m, after, pack) if after is not state else start
         return start, end
 
     def _round_found(self, game_id: str) -> dict[tuple[str, str], float]:
@@ -2340,7 +2339,10 @@ class Engine:
 
     def positions_at_end(self, game_id: str) -> dict[str, Location]:
         """进行中的行动在本轮结束时刻把各实体带到的位置（KP 没有另行安排时）。"""
-        _, end = self.round_window(game_id)
+        return self.positions_at(game_id, self.round_window(game_id)[1])
+
+    def positions_at(self, game_id: str, t: float) -> dict[str, Location]:
+        """进行中的行动在 t 时刻把各实体带到的位置（只列有行动的实体）。"""
         state = self._state(game_id)
         ents = _obj(state.get("entities"))
         out: dict[str, Location] = {}
@@ -2353,10 +2355,20 @@ class Engine:
                 if pos
                 else None
             )
-            loc = location_at(act, end, here)
+            loc = location_at(act, t, here)
             if loc is not None:
                 out[eid] = loc
         return out
+
+    def _state_at(self, game_id: str, state: State, t: float) -> State:
+        """state 里的各实体换到进行中的行动在 t 时刻把它们带到的位置（只用来算，不写回）。"""
+        ops: list[PatchOp] = []
+        for eid, loc in sorted(self.positions_at(game_id, t).items()):
+            ops.append(
+                PatchOp(op="replace", path=f"/entities/{eid}/pos", value=loc.pos.model_dump())
+            )
+            ops.append(PatchOp(op="replace", path=f"/entities/{eid}/inside", value=loc.inside))
+        return self._world.apply(state, ops) if ops else state
 
     def scenery(self, game_id: str, player_id: str) -> list[str]:
         """写反馈用的景物素材，只作氛围：本轮结束时的钟点；这个玩家每个角色本轮沿途经过的、
@@ -3360,13 +3372,16 @@ class Engine:
         item: str | None = None,
         instant: bool = False,
         aim: Point | None = None,
+        at: int | None = None,
     ) -> Event:
         """KP 规划时声明“谁对谁用了哪个技能”：引擎现在就把数值算好（掷骰、冻结施法者的值），
         记一条 entry_used 事件。裁定时 KP 在 uses 里写它生效了没有，发布时才改世界状态。
 
         item：这是哪个行动条目的使用（行动里用了技能，引擎在结算时自动用的）。
         instant：当场生效的使用（见 instant_use），在收集行动的时候用，不在结算里。
-        aim：范围技能瞄准的那一点（玩家在地图上瞄的），范围朝它展开；这时可以没有对象。"""
+        aim：范围技能瞄准的那一点（玩家在地图上瞄的），范围朝它展开；这时可以没有对象。
+        at：技能放出去的时刻（行动里的一步做完的那一刻）。射程、感知、动静、范围都按那一刻各人的位置；
+        没有时按现在（本轮开始时）的位置。"""
         params = params or {}
         with self._lock:
             if instant:
@@ -3377,6 +3392,8 @@ class Engine:
                 r = self._require(game_id, "roll")
             pack = self.rulepack(game_id)
             state = self._state(game_id)
+            if at is not None:
+                state = self._state_at(game_id, state, at)
             ent = self._entity(state, source)
             template = str(ent.get("template", ""))
             tpl = pack.template(template)

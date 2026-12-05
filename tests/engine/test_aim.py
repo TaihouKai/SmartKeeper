@@ -11,6 +11,7 @@ from smartkeeper.contracts import (
     ComposedAction,
     GroupPreset,
     JsonValue,
+    Location,
     ParamDef,
     PatchOp,
     Point,
@@ -265,3 +266,52 @@ def test_a_cube_is_level_faces_you_and_stays_within_range() -> None:
     with pytest.raises(ValidationFailed) as ex:
         e.use_entry(g, a, "drop", None, {}, "x", aim=Point(x=200, y=Y, z=0))
     assert ex.value.code == "use.out_of_range"
+
+
+def _fire(t: Table, first: list[ComposedAction], second: list[ComposedAction]) -> set[str]:
+    """两个玩家各自交上行动，结算这一轮，返回 a 的光束打到的人。"""
+    e, g = t.engine, t.game_id
+    for pid, acts in zip(t.players, (first, second), strict=True):
+        e.declare_action(pid, "go", e.compose_intent(g, pid, acts))
+    e.close_round(g)
+    e.begin_plan(g)
+    e.auto_uses(g)
+    used = [cast(dict[str, Any], x) for x in e.planned_uses(g)]
+    return {str(x["target"]) for x in used if x.get("target")}
+
+
+def test_a_skill_goes_off_from_where_you_stopped() -> None:
+    """先往北走 100 米再朝东放光束：从走到的地方放，打不到原地东边的 b。
+    以前结算用的是本轮开始时的位置，光束从原地放出去，打中了 b。"""
+    from tests.engine.test_timeline import wait
+
+    t, a, _ = table()
+    north = Location(pos=Point(x=0, y=Y + 100, z=0))
+    east = TargetRef(kind="point", point=Point(x=1000, y=Y + 100, z=0))
+    mine = [
+        ComposedAction(actor=a, destination=north, roads=False),
+        ComposedAction(actor=a, entry="beam", target=east),
+    ]
+    e, g = t.engine, t.game_id
+    e.declare_action(t.players[0], "go", e.compose_intent(g, t.players[0], mine))
+    wait(t, t.players[1], 600)
+    e.close_round(g)
+    e.begin_plan(g)
+    e.auto_uses(g)
+    assert [cast(dict[str, Any], x)["target"] for x in e.planned_uses(g)] == [None]
+
+
+def test_whoever_has_moved_out_of_the_area_by_then_is_not_hit() -> None:
+    """a 原地等 30 秒再朝东放 20 米宽的光束；b 同时往北走，30 秒时已经走出光束：打不到。"""
+    t, a, b = table()
+    east = TargetRef(kind="point", point=Point(x=100, y=Y, z=0))
+    away = Location(pos=Point(x=50, y=Y + 200, z=0))
+    hit = _fire(
+        t,
+        [
+            ComposedAction(actor=a, wait_seconds=30),
+            ComposedAction(actor=a, entry="beam", target=east),
+        ],
+        [ComposedAction(actor=b, destination=away, roads=False)],
+    )
+    assert b not in hit

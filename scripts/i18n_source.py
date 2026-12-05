@@ -2434,8 +2434,8 @@ T: dict[str, tuple[str, str]] = {
         "single needs a target (someone seen, or sensed right now) / self only / none",
     ),
     "config.c.range": (
-        "射程（米），None 表示不限；范围技能是瞄准的地方离施法者最远多远（球、立方体落在哪里就靠它限制）；设置物是放置点离施法者的距离",
-        "range in metres; None = unlimited; for an area skill, how far from the user the aim point may be (this is what limits where a sphere or cube lands); for a placement, how far from the user it may be put",
+        "射程（米），None 表示不限；范围技能是瞄准的地方离施法者最远多远（球、立方体落在哪里就靠它限制）；设置物是放置点离施法者的距离。射程、感知、范围打到谁，都按技能放出去那一刻各人的位置算",
+        "range in metres; None = unlimited; for an area skill, how far from the user the aim point may be (this is what limits where a sphere or cube lands); for a placement, how far from the user it may be put. Range, perception and who an area hits all use where everyone is at the moment the skill goes off",
     ),
     "config.c.visible": (
         "对象必须在施法者的感知里（看得见或感到气息）；设置物要放在施法者看得见的地方",
