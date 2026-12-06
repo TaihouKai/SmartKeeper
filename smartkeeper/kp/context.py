@@ -13,6 +13,7 @@ from pydantic import JsonValue
 
 from smartkeeper.contracts import (
     KP,
+    USE_SEP,
     Adjudication,
     Event,
     Intent,
@@ -42,12 +43,28 @@ LORE_GAME = (
 )
 LORE_ROUND = "资料库：这次提到的背景设定（只是背景；和规则书、剧本、角色卡冲突时以它们为准）"
 STYLE = {
-    "zh": "文风：简洁的第二人称小说体。",
-    "en": "Style: concise second-person prose.",
+    "zh": """文风：第二人称的小说片段，像小说里的一个场景，不是战报或日志。
+- 写画面和动作：用具体的动词和感官细节（光、声音、震动、风、气味），句子有长有短，有节奏。
+- 把规则结果翻译成故事里看得见的样子，不写游戏术语和数字：
+  - 不写“检定”“成功/失败”“闪避成功”“造成 N 点伤害”“本轮”“回合”“移动还在进行中”这类词；
+  - 伤害写成伤势看上去多重（擦伤、踉跄、重创、倒下），骰子和数值玩家另外看得到；
+  - 距离和时间用人的感觉说（“还有两三百米”“转眼间”“几秒后”），不写小数，不精确到个位；
+  - 还没做完的行动写成正在做的样子（“天马仍在夜空里向西掠去”）。
+- 角色用技能、物品时，照“本轮用到的技能和物品的说明”写出它的样子（光芒、声势、形态）；结果里说喊出了名字的，可以写出喊出的名字。这只是描写它本身，不添加说明和结果里没有的效果、伤势和后果。
+- 叙述的事件、结果和人一个不能多、一个不能少，只是写法变成小说。""",
+    "en": """Style: a second-person scene from a novel, not a battle report or a log.
+- Show images and action: concrete verbs and sensory detail (light, sound, tremor, wind, smell); vary sentence length.
+- Turn rule outcomes into what can be seen in the story; no game terms or numbers:
+  - no "check", "success/failure", "dodged successfully", "dealt N damage", "this round", "turn", "movement still in progress";
+  - damage as how bad the wound looks (graze, stagger, grievous, falls); the player sees dice and numbers separately;
+  - distances and times as a person feels them ("two or three hundred metres off", "in a heartbeat", "seconds later"), no decimals;
+  - unfinished actions as things under way ("the winged horse still sweeps west across the night").
+- When a character uses a skill or item, draw its look (light, sound, shape) from "descriptions of skills used this round"; if the results say a name was called out, it may be written. This describes the thing itself only: add no effects, wounds or consequences beyond the description and the results.
+- Narrate exactly the given events, outcomes and people, no more and no fewer; only the telling changes.""",
 }
 NARRATION = {
-    "zh": "氛围描写全文合计最多大约 {n} 字，点到为止。",
-    "en": "Keep all atmosphere together to about {n} characters at most.",
+    "zh": "景物和环境的氛围描写（不是事件本身）全文合计最多大约 {n} 字，点到为止。",
+    "en": "Keep scenery and atmosphere (not the events themselves) together to about {n} characters at most.",
 }
 NO_NARRATION = {
     "zh": "不写氛围描写，只写发生的事。",
@@ -997,6 +1014,10 @@ class Contexts:
                     player_text(dumps(self._own_texts(game_id, player_id)), "sheet"),
                 ),
                 section(
+                    "本轮用到的技能和物品的说明（他自己的角色用的；只用来描写它看起来什么样）",
+                    player_text(dumps(self._used_texts(game_id, player_id)), "sheet"),
+                ),
+                section(
                     "景物素材（取自地图，只作氛围，不是事件；不要从这里编出人或事）",
                     "\n".join(self.e.scenery(game_id, player_id)),
                 ),
@@ -1012,9 +1033,40 @@ class Contexts:
         )
         n = self.e.game(game_id).settings.narration_chars
         table = NARRATION if n > 0 else NO_NARRATION
-        style = STYLE.get(lang, STYLE["en"]) + table.get(lang, table["en"]).format(n=n)
+        style = STYLE.get(lang, STYLE["en"]) + "\n" + table.get(lang, table["en"]).format(n=n)
         system = templates.render("feedback", language=templates.language_name(lang), style=style)
         return Prompt(system, user)
+
+    def _used_texts(self, game_id: str, player_id: str) -> dict[str, str]:
+        """他自己的角色本轮用了的技能、物品（物品的用途连同物品本身）的说明：写反馈时照它描写样子。"""
+        own = set(self.e.controlled(game_id, player_id))
+        r = self.e.round(game_id).no
+        used = {
+            str(x.payload.get("entry") or "")
+            for x in self.e.view_for(game_id, KP)
+            if x.type == "entry_used"
+            and x.round_no == r
+            and x.payload.get("source") in own
+            and x.payload.get("area_of") is None
+        }
+
+        def rows(x: JsonValue) -> list[dict[str, JsonValue]]:
+            return [r for r in x if isinstance(r, dict)] if isinstance(x, list) else []
+
+        texts: dict[str, str] = {}
+        for v in self.e.sheets(game_id, player_id):
+            groups = v.sheet.get("groups")
+            for entries in groups.values() if isinstance(groups, dict) else ():
+                for row in rows(entries):
+                    name, desc = str(row.get("name") or ""), str(row.get("description") or "")
+                    if name in used:
+                        texts[name] = desc
+                    for u in rows(row.get("uses")):
+                        full = f"{name}{USE_SEP}{u.get('name') or ''}"
+                        if full in used:
+                            both = [desc, str(u.get("description") or "")]
+                            texts[full] = "\n".join(x for x in both if x)
+        return {k: v for k, v in texts.items() if v}
 
     def _own_texts(self, game_id: str, player_id: str) -> dict[str, dict[str, str]]:
         """他自己各角色卡上的名字和文字字段（来历、外观之类；不含数值和技能代码）。

@@ -3116,7 +3116,7 @@ export interface components {
             min_round_seconds: number;
             /**
              * Narration Chars
-             * @default 100
+             * @default 200
              */
             narration_chars: number;
             /** Player Webhook */
@@ -3958,7 +3958,7 @@ export interface components {
              *       "llm_profile": "",
              *       "lobby": true,
              *       "min_round_seconds": 0,
-             *       "narration_chars": 100,
+             *       "narration_chars": 200,
              *       "web_search": true
              *     } */
             settings: components["schemas"]["GameSettings"];

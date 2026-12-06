@@ -156,7 +156,7 @@ function NewGame({ onCreated }: { onCreated: (id: string) => void }) {
             // 从存档开始：用存档时的规则版本和地图建局，再把存档加载进去（座位全部新建）
             const version = save ? save.rulepack_version : Number(v);
             const map_id = save ? (save.map_id ?? null) : form.map || null;
-            const g = await call(api.POST("/api/admin/games", { body: { name: form.name, rulepack_id, rulepack_version: version, map_id, scenario: form.scenario, settings: { web_search: true, kp_language: "zh", min_round_seconds: 0, lobby: true, narration_chars: 100, llm_profile: form.profile } } }));
+            const g = await call(api.POST("/api/admin/games", { body: { name: form.name, rulepack_id, rulepack_version: version, map_id, scenario: form.scenario, settings: { web_search: true, kp_language: "zh", min_round_seconds: 0, lobby: true, narration_chars: 200, llm_profile: form.profile } } }));
             if (save) {
               const out = await call(api.POST("/api/admin/games/{game_id}/load", { params: { path: { game_id: g.id } }, body: { save_id: save.id, seats: {} } }));
               setLinks(out.seats);
@@ -194,7 +194,7 @@ function Settings({ game, onSaved }: { game: Schemas["Game"]; onSaved: () => voi
       </label>
       <label>{t("games.min_round")}<input type="number" min={0} value={s.min_round_seconds ?? 0} onChange={(e) => setS({ ...s, min_round_seconds: Math.max(0, Number(e.target.value) || 0) })} /></label>
       <p className="sk-hint">{t("games.min_round_hint")}</p>
-      <label>{t("games.narration_chars")}<input type="number" min={0} value={s.narration_chars ?? 100} onChange={(e) => setS({ ...s, narration_chars: Math.max(0, Number(e.target.value) || 0) })} /></label>
+      <label>{t("games.narration_chars")}<input type="number" min={0} value={s.narration_chars ?? 200} onChange={(e) => setS({ ...s, narration_chars: Math.max(0, Number(e.target.value) || 0) })} /></label>
       <p className="sk-hint">{t("games.narration_chars_hint")}</p>
       <label>{t("games.player_webhook")}<input value={s.player_webhook ?? ""} onChange={(e) => setS({ ...s, player_webhook: e.target.value || null })} /></label>
       <label>{t("games.admin_webhook")}<input value={s.admin_webhook ?? ""} onChange={(e) => setS({ ...s, admin_webhook: e.target.value || null })} /></label>

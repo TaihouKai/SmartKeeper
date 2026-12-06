@@ -220,7 +220,7 @@ def test_feedback_writer_gets_scenery_own_sheet_texts_and_the_length_setting() -
     call = g.llm.by_purpose("feedback")[-1]
     assert "景物素材" in call.prompt and "本轮结束时：第 1 天" in call.prompt
     assert "该玩家自己角色的角色卡文字" in call.prompt
-    assert "氛围描写全文合计最多大约 100 字" in call.system
+    assert "全文合计最多大约 200 字" in call.system
     s = g.engine.game(g.game_id).settings
     g.engine.update_settings(g.game_id, s.model_copy(update={"narration_chars": 0}))
     g.play_round()
@@ -294,3 +294,33 @@ def test_a_json_object_that_closes_early_is_an_output_error() -> None:
     # 代码块的结尾、后面跟几句说明照常
     assert extract_json('```json\n{"a": 1}\n```') == {"a": 1}
     assert extract_json('{"a": 1}\n以上是输出。') == {"a": 1}
+
+
+def test_feedback_writer_gets_the_description_of_what_the_player_used() -> None:
+    """玩家的角色本轮用了技能：写反馈的模型拿到它的说明，照它描写样子；文风要求不写术语和数字。"""
+    from smartkeeper.contracts import GroupPreset
+    from tests.fixtures import load_pack
+
+    pack = load_pack("single")
+    tpl = pack.templates[0]
+    divine = GroupPreset.model_validate(
+        {
+            "name": "divine",
+            "description": "SKILL_LOOK 掌心燃起一簇青白的火",
+            "fields": {"level": 1},
+            "config": 'target = "none"',
+        }
+    )
+    g0 = tpl.groups[0].model_copy(update={"presets": (*tpl.groups[0].presets, divine)})
+    tpl = tpl.model_copy(update={"groups": (g0, *tpl.groups[1:])})
+    pack = pack.model_copy(update={"templates": (tpl, *pack.templates[1:])})
+    g = new_game(2, pack=pack)
+    a = g.ents(g.players[0])[0]
+    use = {"source": a, "entry": "divine", "target": None, "params": {}, "reason": "x"}
+    g.llm.on("plan", lambda c: json.dumps({"checks": [], "uses": [use], "queries": []}))
+    g.play_round()
+    calls = g.llm.by_purpose("feedback")
+    mine = [c for c in calls if "SKILL_LOOK" in c.prompt]
+    assert len(mine) == 1  # 只给用了它的那名玩家
+    assert "本轮用到的技能和物品的说明" in mine[0].prompt
+    assert all("不写游戏术语和数字" in c.system for c in calls)
