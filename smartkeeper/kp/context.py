@@ -51,6 +51,8 @@ STYLE = {
   - 距离和时间用人的感觉说（“还有两三百米”“转眼间”“几秒后”），不写小数，不精确到个位；
   - 还没做完的行动写成正在做的样子（“天马仍在夜空里向西掠去”）。
 - 角色用技能、物品时，照“本轮用到的技能和物品的说明”写出它的样子（光芒、声势、形态）；结果里说喊出了名字的，可以写出喊出的名字。这只是描写它本身，不添加说明和结果里没有的效果、伤势和后果。
+- “结果”“察觉”里的句子是给你的事实摘要，不是范文：不要照抄它的措辞和语序（“指定方向”“路线一侧”“本轮结束时”“仍在途中”），用小说的语言重新讲；可以从最有冲击力的那一刻写起。
+- 外貌、衣着、武器、法术的细节只取自外观、角色卡文字和技能说明，没写的不要补（不凭空加披风、伤口位置、表情）。
 - 叙述的事件、结果和人一个不能多、一个不能少，只是写法变成小说。""",
     "en": """Style: a second-person scene from a novel, not a battle report or a log.
 - Show images and action: concrete verbs and sensory detail (light, sound, tremor, wind, smell); vary sentence length.
@@ -60,6 +62,8 @@ STYLE = {
   - distances and times as a person feels them ("two or three hundred metres off", "in a heartbeat", "seconds later"), no decimals;
   - unfinished actions as things under way ("the winged horse still sweeps west across the night").
 - When a character uses a skill or item, draw its look (light, sound, shape) from "descriptions of skills used this round"; if the results say a name was called out, it may be written. This describes the thing itself only: add no effects, wounds or consequences beyond the description and the results.
+- The "result" and "observations" sentences are a factual summary for you, not a model text: don't copy their wording or order ("the chosen direction", "one side of the route", "at the end of the round", "still on the way"); retell them as fiction, and feel free to open on the most striking moment.
+- Take details of looks, clothing, weapons and powers only from appearances, sheet texts and skill descriptions; don't add what isn't written (no invented cloaks, wound locations, expressions).
 - Narrate exactly the given events, outcomes and people, no more and no fewer; only the telling changes.""",
 }
 NARRATION = {
