@@ -107,6 +107,8 @@ class AreaEffect(Frozen):
 
 
 class MemoryEntryIn(Frozen):
+    """旧局的裁定里 KP 写的记事条目（现在由记账员记故事账本，裁定里不再写；留着是为了读旧事件）。"""
+
     entities: tuple[str, ...] = ()
     features: tuple[str, ...] = ()
     text: str
@@ -196,7 +198,7 @@ class Adjudication(Frozen):
     remove_placements: tuple[str, ...] = ()  # 被拆除、失效的设置物 id
     public_events: tuple[str, ...] = ()
     state_patch: tuple[PatchOp, ...] = ()
-    memory_entries: tuple[MemoryEntryIn, ...] = ()
+    memory_entries: tuple[MemoryEntryIn, ...] = ()  # 只有旧局的裁定里有，见 MemoryEntryIn
     intel: tuple[IntelIn, ...] = ()  # 玩家得知的关于别人的情报
     public_intel: tuple[PublicIntelIn, ...] = ()  # 所有玩家都知道了的（广播里说出的名字、身份）
     tells: tuple[TellIn, ...] = ()  # 谁把谁在哪告诉了谁（技能的 seen_within 按它判）

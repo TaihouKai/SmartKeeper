@@ -17,7 +17,7 @@ forbidden_modules =
     smartkeeper.mapdata
     smartkeeper.spatial
     smartkeeper.handles
-    smartkeeper.memory
+    smartkeeper.chronicle
     smartkeeper.engine
     smartkeeper.chat
     smartkeeper.llm
@@ -40,7 +40,7 @@ forbidden_modules =
     smartkeeper.mapdata
     smartkeeper.spatial
     smartkeeper.handles
-    smartkeeper.memory
+    smartkeeper.chronicle
     smartkeeper.engine
     smartkeeper.chat
     smartkeeper.llm
@@ -61,7 +61,7 @@ forbidden_modules =
     smartkeeper.mapdata
     smartkeeper.spatial
     smartkeeper.handles
-    smartkeeper.memory
+    smartkeeper.chronicle
     smartkeeper.engine
     smartkeeper.chat
     smartkeeper.llm
@@ -82,7 +82,7 @@ forbidden_modules =
     smartkeeper.mapdata
     smartkeeper.spatial
     smartkeeper.handles
-    smartkeeper.memory
+    smartkeeper.chronicle
     smartkeeper.engine
     smartkeeper.chat
     smartkeeper.llm
@@ -102,7 +102,7 @@ forbidden_modules =
     smartkeeper.mapdata
     smartkeeper.spatial
     smartkeeper.handles
-    smartkeeper.memory
+    smartkeeper.chronicle
     smartkeeper.engine
     smartkeeper.chat
     smartkeeper.llm
@@ -123,7 +123,7 @@ forbidden_modules =
     smartkeeper.mapdata
     smartkeeper.spatial
     smartkeeper.handles
-    smartkeeper.memory
+    smartkeeper.chronicle
     smartkeeper.engine
     smartkeeper.chat
     smartkeeper.llm
@@ -144,7 +144,7 @@ forbidden_modules =
     smartkeeper.mapdata
     smartkeeper.spatial
     smartkeeper.handles
-    smartkeeper.memory
+    smartkeeper.chronicle
     smartkeeper.engine
     smartkeeper.chat
     smartkeeper.llm
@@ -165,7 +165,7 @@ forbidden_modules =
     smartkeeper.dice
     smartkeeper.spatial
     smartkeeper.handles
-    smartkeeper.memory
+    smartkeeper.chronicle
     smartkeeper.engine
     smartkeeper.chat
     smartkeeper.llm
@@ -186,7 +186,7 @@ forbidden_modules =
     smartkeeper.dice
     smartkeeper.mapdata
     smartkeeper.handles
-    smartkeeper.memory
+    smartkeeper.chronicle
     smartkeeper.engine
     smartkeeper.chat
     smartkeeper.llm
@@ -207,7 +207,7 @@ forbidden_modules =
     smartkeeper.dice
     smartkeeper.mapdata
     smartkeeper.spatial
-    smartkeeper.memory
+    smartkeeper.chronicle
     smartkeeper.engine
     smartkeeper.chat
     smartkeeper.llm
@@ -216,10 +216,10 @@ forbidden_modules =
     smartkeeper.web
     smartkeeper.copilot
 
-[importlinter:contract:memory]
-name = memory 只依赖 contracts
+[importlinter:contract:chronicle]
+name = chronicle 只依赖 contracts
 type = forbidden
-source_modules = smartkeeper.memory
+source_modules = smartkeeper.chronicle
 forbidden_modules =
     smartkeeper.eventlog
     smartkeeper.rules
@@ -238,7 +238,7 @@ forbidden_modules =
     smartkeeper.copilot
 
 [importlinter:contract:engine]
-name = engine 只依赖 contracts, eventlog, rules, world, rounds, dice, mapdata, spatial, handles, memory
+name = engine 只依赖 contracts, eventlog, rules, world, rounds, dice, mapdata, spatial, handles, chronicle
 type = forbidden
 source_modules = smartkeeper.engine
 forbidden_modules =
@@ -262,7 +262,7 @@ forbidden_modules =
     smartkeeper.mapdata
     smartkeeper.spatial
     smartkeeper.handles
-    smartkeeper.memory
+    smartkeeper.chronicle
     smartkeeper.engine
     smartkeeper.llm
     smartkeeper.kp
@@ -283,7 +283,7 @@ forbidden_modules =
     smartkeeper.mapdata
     smartkeeper.spatial
     smartkeeper.handles
-    smartkeeper.memory
+    smartkeeper.chronicle
     smartkeeper.engine
     smartkeeper.chat
     smartkeeper.kp
@@ -304,7 +304,7 @@ forbidden_modules =
     smartkeeper.mapdata
     smartkeeper.spatial
     smartkeeper.handles
-    smartkeeper.memory
+    smartkeeper.chronicle
     smartkeeper.chat
     smartkeeper.notify
     smartkeeper.web
@@ -323,7 +323,7 @@ forbidden_modules =
     smartkeeper.mapdata
     smartkeeper.spatial
     smartkeeper.handles
-    smartkeeper.memory
+    smartkeeper.chronicle
     smartkeeper.engine
     smartkeeper.chat
     smartkeeper.llm
@@ -345,7 +345,7 @@ forbidden_modules =
     smartkeeper.mapdata
     smartkeeper.spatial
     smartkeeper.handles
-    smartkeeper.memory
+    smartkeeper.chronicle
     smartkeeper.engine
     smartkeeper.chat
     smartkeeper.llm
@@ -366,7 +366,7 @@ source_modules =
     smartkeeper.mapdata
     smartkeeper.spatial
     smartkeeper.handles
-    smartkeeper.memory
+    smartkeeper.chronicle
     smartkeeper.engine
     smartkeeper.kp
     smartkeeper.copilot

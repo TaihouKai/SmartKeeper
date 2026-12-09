@@ -10,7 +10,7 @@ MODULES = [
     "mapdata",
     "spatial",
     "handles",
-    "memory",
+    "chronicle",
     "engine",
     "chat",
     "llm",

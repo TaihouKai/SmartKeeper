@@ -49,6 +49,8 @@ EventType = Literal[
     "charge_noticed",
     # 本轮察觉到蓄力的全部记录（观察者、蓄力的人、那一步）：给 KP 看，也用来不重复通知
     "charges_seen",
+    # 记账员读完一回合的裁定后记进故事账本的条目（kp_only；账本只从这些事件推出来）
+    "ledger_recorded",
 ]
 
 KP = "kp"

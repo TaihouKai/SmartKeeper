@@ -17,10 +17,12 @@ from smartkeeper.contracts import KP as KP_ACTOR
 from smartkeeper.contracts import (
     ActionItem,
     Adjudication,
+    ChronicleError,
     ClaimRef,
     Event,
     IllegalState,
     Intent,
+    LedgerEntry,
     LLMCallLog,
     LLMClient,
     LLMError,
@@ -36,6 +38,7 @@ from smartkeeper.contracts import (
     ValidationFailed,
 )
 from smartkeeper.engine import MAX_TEXT, Engine
+from smartkeeper.kp import recorder
 from smartkeeper.kp.config import KPConfig
 from smartkeeper.kp.context import Contexts, Prompt
 from smartkeeper.kp.render import entity_tokens
@@ -522,12 +525,100 @@ class KP:
             self._retry_later(game_id)
 
     def after_publish(self, game_id: str, round_no: int, adj: Adjudication | None = None) -> None:
-        """发布之后：更新滚动摘要，通知（webhook）。失败都不影响游戏。"""
+        """发布之后：记账员把这一回合（和前面没记上的）记进故事账本，更新滚动摘要，通知（webhook）。
+        失败都不影响游戏：没记上的回合下一回合发布后补记。"""
+        if self.cfg.ledger:
+            with contextlib.suppress(LLMError, SmartKeeperError, ChronicleError):
+                self.record_ledger(game_id)
         if adj is not None and self.cfg.rolling_summary:
             with contextlib.suppress(LLMError, SmartKeeperError):
                 text = self._text("summary", game_id, self.ctx.summary(game_id, adj))
                 self.engine.record_summary(game_id, round_no, text)
         self._hook(self._on_published, game_id, round_no)
+
+    def unrecorded_rounds(self, game_id: str) -> list[int]:
+        """该记账的回合：最近记过的那一回合之后发布了的；一回合都没记过的局（改用记账员以前开的局）只从最新一回合起，
+        更早的回合由旧裁定里的记事条目进账本。"""
+        done = self.engine.ledger_rounds(game_id)
+        published = [r.no for r in self.engine.rounds(game_id) if r.status == "published"]
+        if not published:
+            return []
+        start = max(done) + 1 if done else published[-1]
+        return [n for n in published if n >= start]
+
+    def record_ledger(self, game_id: str) -> None:
+        for no in self.unrecorded_rounds(game_id):
+            self._record_round(game_id, no)
+
+    def _record_round(self, game_id: str, no: int) -> None:
+        e = self.engine
+        evs = [
+            x
+            for x in e.view_for(game_id, KP_ACTOR)
+            if x.type == "adjudication" and x.round_no == no
+        ]
+        if not evs:
+            return
+        adj = Adjudication.model_validate(evs[-1].payload["adjudication"])
+        r = e.round(game_id, no)
+        end = r.ended_second if r.ended_second is not None else r.started_second
+        names = e.ledger_names(game_id)
+        controls = {p.id: e.controlled(game_id, p.id) for p in e.players(game_id)}
+        rt = recorder.round_text(adj, names, controls)
+        clock: list[LedgerEntry] = [{"type": "time", "at": end}]  # 账本的时钟走到回合结束
+        if not rt.text:
+            e.record_ledger(game_id, no, clock)
+            return
+        world, _ = e.ledger(game_id)
+        ents = world.get("entities")
+        people = {
+            str(x.get("id"))
+            for x in (ents if isinstance(ents, list) else [])
+            if isinstance(x, dict) and x.get("kind") == "person"
+        }
+        step = e.ledger_call(
+            game_id,
+            "read.prepare",
+            [
+                {
+                    "text": rt.text,
+                    "idPrefix": f"r{no}",
+                    "tick": "一秒（这段文字说的是到这一刻为止的这一回合）",
+                    "language": self.ctx.language(game_id),
+                }
+            ],
+            clock,
+        )
+        answer = self._ledger_answer(game_id, step)
+        res = _obj(e.ledger_call(game_id, "read.accept", [step, answer], clock))
+        if not res.get("ok") and isinstance(res.get("retry"), list):
+            answer = self._ledger_answer(game_id, {**_obj(step), "messages": res["retry"]})
+            res = _obj(e.ledger_call(game_id, "read.accept", [step, answer], clock))
+        if not res.get("ok"):
+            raise LLMError("ledger.unreadable", str(res.get("problems"))[:500])
+        raw = res.get("entries")
+        entries = [x for x in raw if isinstance(x, dict)] if isinstance(raw, list) else []
+        players = {x for ents in controls.values() for x in ents}
+        kept = recorder.gate(entries, rt, recorder.quotes(answer), names, players, people, end)
+        e.record_ledger(game_id, no, [*clock, *kept])
+
+    def _ledger_answer(self, game_id: str, step: JsonValue) -> str:
+        """内核准备好的那次模型调用（记账员用便宜的模型）。"""
+        st = _obj(step)
+        msgs = st.get("messages")
+        listed = [m for m in (msgs if isinstance(msgs, list) else []) if isinstance(m, dict)]
+        system = "\n\n".join(str(m.get("content")) for m in listed if m.get("role") == "system")
+        rest: list[Message] = [
+            {
+                "role": "assistant" if m.get("role") == "assistant" else "user",
+                "content": str(m.get("content")),
+            }
+            for m in listed
+            if m.get("role") != "system"
+        ]
+        res = self._call("ledger", game_id, Prompt(system, ""), rest, judge=False)
+        self._mark(res, bool(res.text.strip()))
+        return res.text
 
     @staticmethod
     def _hook(hook: RoundHook | None, game_id: str, round_no: int) -> None:
@@ -751,3 +842,7 @@ def mentioned_entities(adj: Adjudication, player_id: str) -> set[str]:
     about = {x.about for x in adj.intel if x.player == player_id}
     about |= {x.about for x in adj.public_intel}
     return about | {eid for t in texts for eid in entity_tokens(t)}
+
+
+def _obj(v: JsonValue) -> dict[str, JsonValue]:
+    return v if isinstance(v, dict) else {}

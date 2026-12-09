@@ -12,10 +12,11 @@ class KPConfig:
     max_retries: int = 2  # JSON 解析或校验失败后的重试次数
     recent_rounds: int = 3  # 裁定上下文里放原文的最近轮数
     history_events: int = 300  # 玩家视图最多放多少条事件
-    memory_budget_chars: int = 20000  # 记事条目展开成原文的长度预算
+    recall_limit: int = 40  # 裁定上下文里从故事账本回想的旧事最多几件
     claim_chunk_events: int = 400  # 声明核对时玩家视图每段的事件数
     leak_check: bool = True  # 每份反馈过模型泄密检查（确定性的检查总是做）
     rolling_summary: bool = True  # 每轮发布后更新滚动摘要
+    ledger: bool = True  # 每轮发布后由记账员把这一回合记进故事账本
     # 资料库（规则包的背景设定）：按剧本和角色卡挑的一层整局不变，放在上下文的固定部分；按本轮的文字挑的一层另算
     lore_game_chars: int = 6000
     lore_round_chars: int = 3000

@@ -1,4 +1,4 @@
-"""LLM 调用与记事条目的数据类型和接口。"""
+"""LLM 调用的数据类型和接口。"""
 
 from __future__ import annotations
 
@@ -91,30 +91,3 @@ class LLMCallLog(Protocol):
     def mark(self, call_id: int, valid: bool) -> None: ...
 
     def list(self, game_id: str | None = None, limit: int = 200) -> list[LLMCallRecord]: ...
-
-
-class MemoryEntry(Frozen):
-    game_id: str
-    round_no: int
-    entities: tuple[str, ...]
-    features: tuple[str, ...]
-    text: str
-    source_seq: int
-
-
-class MemoryStore(Protocol):
-    def add(self, entries: list[MemoryEntry]) -> None: ...
-
-    def recall(
-        self,
-        game_id: str,
-        entity_ids: list[str],
-        actor_ids: list[str],
-        feature_ids: list[str],
-    ) -> list[MemoryEntry]:
-        """同时标了其中任意两个实体的条目，以及标了某个行动者本人和某个相关地物的条目。"""
-        ...
-
-    def all(self, game_id: str) -> list[MemoryEntry]: ...
-
-    def clear(self, game_id: str) -> None: ...

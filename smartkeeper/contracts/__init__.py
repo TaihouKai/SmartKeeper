@@ -37,6 +37,7 @@ from smartkeeper.contracts.adjudication import (
 )
 from smartkeeper.contracts.base import Frozen, JsonDict, JsonValue
 from smartkeeper.contracts.chat import ChatMessage, ChatStore
+from smartkeeper.contracts.chronicle import Chronicle, ChronicleError, LedgerEntry
 from smartkeeper.contracts.copilot import (
     CopilotAnswer,
     CopilotFocus,
@@ -113,8 +114,6 @@ from smartkeeper.contracts.llm import (
     LLMError,
     LLMProfile,
     LLMResult,
-    MemoryEntry,
-    MemoryStore,
     Message,
     SearchRecord,
 )
@@ -247,6 +246,8 @@ __all__ = [
     "CheckDef",
     "CheckResult",
     "CheckSpec",
+    "Chronicle",
+    "ChronicleError",
     "ClaimRef",
     "ComposedAction",
     "CopilotAnswer",
@@ -304,6 +305,7 @@ __all__ = [
     "LLMError",
     "LLMProfile",
     "LLMResult",
+    "LedgerEntry",
     "LibraryCharacter",
     "LibraryCharacterFull",
     "LoadResult",
@@ -319,9 +321,7 @@ __all__ = [
     "MapPlan",
     "MapRow",
     "MapStore",
-    "MemoryEntry",
     "MemoryEntryIn",
-    "MemoryStore",
     "Message",
     "Movement",
     "NameBook",

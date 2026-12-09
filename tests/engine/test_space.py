@@ -243,13 +243,6 @@ def test_unknown_map_change_feature_rejected() -> None:
     assert "state.unknown_feature" in codes(t, state_patch=[bad])
 
 
-def test_memory_feature_must_exist() -> None:
-    t = closed(setup_table("single", 2))
-    assert "adj.memory_unknown_feature" in codes(
-        t, memory_entries=[{"features": ["bldg_nowhere"], "text": "x"}]
-    )
-
-
 def test_state_slice_has_no_hidden_or_foreign_data() -> None:
     t = setup_table("single", 2)
     p0, p1 = t.players

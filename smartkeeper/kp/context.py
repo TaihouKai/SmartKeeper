@@ -15,9 +15,7 @@ from smartkeeper.contracts import (
     KP,
     USE_SEP,
     Adjudication,
-    Event,
     Intent,
-    MemoryEntry,
     Point,
 )
 from smartkeeper.engine import Engine, kp_meta, place_names_in, split_front_matter
@@ -694,6 +692,7 @@ class Contexts:
 
         # 本轮行动
         acting: list[str] = []
+        all_texts: list[str] = []
         actors: set[str] = set()
         targets: set[str] = set()
         features: set[str] = set()
@@ -733,6 +732,7 @@ class Contexts:
                     )
             for text in sorted(x for x in texts if x):
                 lines.append("原文：" + player_text(text, who))
+            all_texts.extend(texts)
             acting.append("\n".join(lines))
         for ev in e.declarations(game_id).values():
             intent = Intent.model_validate(ev.payload["intent"])
@@ -746,8 +746,13 @@ class Contexts:
         recent = [
             x for x in kp_view if recent_from <= x.round_no < r.no and x.type in HISTORY_TYPES
         ]
-        memory = e.recall(game_id, sorted(actors | targets), sorted(features), sorted(actors))
-        memory_text = self._memory_text(memory, kp_view, names)
+        seen = e.perceived_at_end(game_id)
+        around = {
+            x for a in actors for k in ("sight", "presence") for x in seen.get(a, {}).get(k, [])
+        }
+        memory_text = self._ledger_text(
+            game_id, actors | targets | around | features, [x for x in all_texts if x]
+        )
         quoted = [x for x in kp_view if x.seq in quotes]
 
         chat = [x for x in this_round if x.type == "pm_kp"]
@@ -794,7 +799,10 @@ class Contexts:
             ),
             section("滚动摘要（只提供氛围，不能作为事实依据）", e.latest_summary(game_id)),
             section(f"最近 {self.cfg.recent_rounds} 轮的事件原文", render_events(recent, names)),
-            section("按实体检索到的往事（记事条目与原始裁定）", memory_text),
+            section(
+                "故事账本里想起的旧事（和本轮的人、地点、行动有关的，连同起因和后果）与人和地点的状况",
+                memory_text,
+            ),
             section("玩家用引用按钮引用的原文", render_events(quoted, names)),
             section(
                 "本轮的时间段",
@@ -858,30 +866,40 @@ class Contexts:
             parts.append(section("空间查询结果", dumps(queries)))
         return "\n".join(parts)
 
-    def _memory_text(
-        self, memory: Sequence[MemoryEntry], kp_view: Sequence[Event], names: dict[str, str]
-    ) -> str:
-        if not memory:
-            return "（无）"
-        by_seq = {x.seq: x for x in kp_view}
-        budget = self.cfg.memory_budget_chars
+    def _ledger_text(self, game_id: str, about: set[str], texts: Sequence[str]) -> str:
+        """从故事账本回想：按本轮的人、地点和行动文字找旧事（内核顺着因果往两头带出起因和后果），再列这些人和地点
+        记下的状况。"""
+        e = self.e
+        world, _ = e.ledger(game_id)
+        ents = world.get("entities")
+        named = {
+            str(x.get("id")): str(x.get("name"))
+            for x in (ents if isinstance(ents, list) else [])
+            if isinstance(x, dict)
+        }
+        ids = sorted(about & set(named))
+        query: dict[str, JsonValue] = {"limit": self.cfg.recall_limit}
+        if ids:
+            query["about"] = list(ids)
+        if texts:
+            query["text"] = "\n".join(texts)
         lines: list[str] = []
-        expanded: set[int] = set()
-        for m in memory:
-            lines.append(
-                f"- R{m.round_no} [{', '.join(m.entities)}] [{', '.join(m.features)}] {m.text} (来源 #{m.source_seq})"
-            )
-        used = sum(len(x) for x in lines)
-        for m in reversed(memory):
-            src = by_seq.get(m.source_seq)
-            if src is None or m.source_seq in expanded:
-                continue
-            text = render_events([src], names)
-            if used + len(text) > budget:
-                break
-            lines.append(text)
-            expanded.add(m.source_seq)
-            used += len(text)
+        if len(query) > 1:
+            got = e.ledger_call(game_id, "query.recall", [query])
+            for ev in got if isinstance(got, list) else []:
+                if isinstance(ev, dict):
+                    lines.append(_ledger_event(ev, named))
+        states: list[str] = []
+        for i in ids:
+            got = e.ledger_call(game_id, "query.entity", [i])
+            facts = got.get("facts") if isinstance(got, dict) else None
+            for f in facts if isinstance(facts, list) else []:
+                if isinstance(f, dict) and f.get("value") is not None:
+                    states.append(
+                        f"- {named[i]}（{i}）的 {f.get('predicate')}：{f.get('value')}（第 {f.get('since')} 秒起）"
+                    )
+        if states:
+            lines += ["", "状况：", *states]
         return "\n".join(lines)
 
     def plan(self, game_id: str) -> Prompt:
@@ -1238,3 +1256,32 @@ def _compact_query(payload: Mapping[str, JsonValue]) -> JsonValue:
             brief["more"] = f"共 {res.get('total')} 个，只列了前 {len(rows)} 个"
         out["result"] = brief
     return out
+
+
+def _ledger_event(ev: Mapping[str, JsonValue], names: Mapping[str, str]) -> str:
+    def who(v: JsonValue) -> str:
+        return (
+            "、".join(names.get(x, x) for x in v if isinstance(x, str))
+            if isinstance(v, list)
+            else ""
+        )
+
+    at = ev.get("at")
+    when = at.get("from") if isinstance(at, dict) else at
+    bits = [
+        f"{label}：{who(ev.get(k))}"
+        for label, k in (("在场", "actors"), ("受影响", "affected"), ("地点", "places"))
+        if who(ev.get(k))
+    ]
+    causes = ev.get("causes")
+    if isinstance(causes, list) and causes:
+        bits.append("起因：" + "、".join(str(c) for c in causes))
+    known = ev.get("knownTo", "public")
+    bits.append("谁知道：" + ("所有人" if known == "public" else who(known) or "只有主持人"))
+    account = ev.get("account")
+    body = (
+        f"{ev.get('title')}：{account}"
+        if account and account != ev.get("title")
+        else str(ev.get("title"))
+    )
+    return f"- 第 {when} 秒 [{ev.get('id')}] {body}（{'；'.join(bits)}）"

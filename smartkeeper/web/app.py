@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import event
 
 from smartkeeper.chat import SqlChatStore
+from smartkeeper.chronicle import KernelChronicle
 from smartkeeper.contracts import (
     Forbidden,
     IllegalState,
@@ -45,7 +46,6 @@ from smartkeeper.llm import (
     SqlLLMProfiles,
 )
 from smartkeeper.mapdata import FileMapStore, HttpOsm, OsmMapMaker
-from smartkeeper.memory import SqlMemoryStore
 from smartkeeper.notify import WebhookNotifier
 from smartkeeper.rounds import RoundStateMachine
 from smartkeeper.rules import RulesService, SqlRulePackStore
@@ -221,7 +221,7 @@ def build_services(
         maps=maps,
         spatial=ShapelySpatial(),
         handles=SqlHandleStore(db),
-        memory=SqlMemoryStore(db),
+        chronicle=KernelChronicle(),
     )
     log = SqlLLMCallLog(db)
     raw_judge = judge or make_llm(settings.judge_provider, settings)

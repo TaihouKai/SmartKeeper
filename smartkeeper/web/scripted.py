@@ -198,6 +198,7 @@ def install_scripted(llm: FakeLLM, engine: Engine) -> None:
     llm.on("broadcast", lambda c: "（脚本化 KP）公共消息。")
     llm.on("leak_check", lambda c: json.dumps({"leaks": []}))
     llm.on("summary", lambda c: "（脚本化 KP）摘要。")
+    llm.on("ledger", lambda c: json.dumps({"events": []}))
     llm.on(
         "npc_talk",
         lambda c: json.dumps({"text": "（脚本化 NPC）嗯。", "end": False}, ensure_ascii=False),

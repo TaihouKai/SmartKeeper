@@ -7,6 +7,7 @@ import re
 from smartkeeper.contracts import KP
 from smartkeeper.kp import KP as KPClass
 from smartkeeper.kp import Contexts, KPConfig, fixed_models
+from smartkeeper.llm import FakeCall
 from tests.kp.harness import Game, new_game
 
 
@@ -174,13 +175,22 @@ def test_restart_reruns_without_duplicate_feedback() -> None:
         assert len([x for x in g.engine.view_for(g.game_id, p) if x.type == "feedback"]) == 1
 
 
-def test_long_memory_brings_back_old_event() -> None:
+def test_the_ledger_brings_back_an_old_event() -> None:
     g = new_game(2, config=KPConfig(recent_rounds=2))
     p1, p2 = g.players
     a, b = g.ents(p1)[0], g.ents(p2)[0]
-    g.round_hooks[1] = {
-        "memory_entries": [{"entities": [a, b], "text": "A 打了 B 一巴掌 MEMORY_MARK"}]
-    }
+    names = g.engine.ledger_names(g.game_id)
+    slap = f"{names[a]} 打了 {names[b]} 一巴掌 MEMORY_MARK"
+    g.round_hooks[1] = {"public_events": ["{{" + a + "}} 打了 {{" + b + "}} 一巴掌 MEMORY_MARK"]}
+
+    def recorder(call: FakeCall) -> str:
+        text = json.dumps(call.messages, ensure_ascii=False)
+        if "MEMORY_MARK" not in text or "【所有人都知道】" not in text:
+            return json.dumps({"events": []})
+        event = {"title": "一巴掌", "quote": slap, "actors": [a], "affected": [b]}
+        return json.dumps({"events": [event]}, ensure_ascii=False)
+
+    g.llm.on("ledger", recorder)
     for _ in range(5):
         g.play_round()
     # 第 6 轮：让两人站在一起，p1 的行动指向 p2 的实体
@@ -213,12 +223,15 @@ def test_long_memory_brings_back_old_event() -> None:
     g.declare(p1, f"我问 @[x]({ref}) 记不记得那一巴掌")
     g.llm.on("parse_intent", g.llm.handlers["parse_intent"])
     prompt = g.llm.by_purpose("plan")[-1].prompt
-    assert "MEMORY_MARK" in prompt
-    first_adj = next(x for x in g.engine.view_for(g.game_id, KP) if x.type == "adjudication")
-    assert f"[#{first_adj.seq} R1]" in prompt  # 原始裁定事件被展开成全文
-    # 最近原文只有 2 轮：第 1 轮的反馈原文不在“最近”区块里
-    recent = prompt.split("## 最近 2 轮的事件原文")[1].split("## 按实体检索到的往事")[0]
-    assert "R1]" not in recent
+    # 最近原文只有 2 轮：第 1 轮的事不在“最近”区块里，是从故事账本里想起来的
+    recent = prompt.split("## 最近 2 轮的事件原文")[1].split("## 故事账本里想起的旧事")[0]
+    assert "MEMORY_MARK" not in recent
+    remembered = prompt.split("## 故事账本里想起的旧事")[1].split("\n## ")[0]
+    assert "一巴掌" in remembered and "谁知道：所有人" in remembered
+    # 每回合都记了账；第一回合记下了那一巴掌，在场的是两个人
+    assert g.engine.ledger_rounds(g.game_id) == {1, 2, 3, 4, 5}
+    slapped = [x for x in g.engine.ledger(g.game_id)[1] if x.get("title") == "一巴掌"]
+    assert [(x["actors"], x["affected"]) for x in slapped] == [([a], [b])]
 
 
 def test_claim_check_recorded_and_used() -> None:
@@ -268,7 +281,6 @@ def test_round_waits_for_reactions_then_goes_on_without_planning_again() -> None
     import json as _json
 
     from smartkeeper.contracts import CheckDef, GroupPreset, ReactionChoice
-    from smartkeeper.llm import FakeCall
     from tests.fixtures import load_pack
 
     pack = load_pack("single")

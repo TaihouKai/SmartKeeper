@@ -2,7 +2,7 @@
 
 `Engine` 门面：唯一的游戏逻辑入口。HTTP API 和 KP 只经由这里读写对局。
 
-- 依赖：各模块的接口，经构造函数注入（`EventLog`、`RulePackStore`、`Rules`、`World`、`RoundMachine`、`Dice`、`MapStore`、`Spatial`、`HandleStore`）
+- 依赖：各模块的接口，经构造函数注入（`EventLog`、`RulePackStore`、`Rules`、`World`、`RoundMachine`、`Dice`、`MapStore`、`Spatial`、`HandleStore`、`Chronicle`）
 - 自己的表：`game`、`player`、`round`（`repo.py`）
 - 主要方法：建角（`assign_identity`、`submit_character`、`approve_character`/`reject_character`）、`start_game`、行动期（`post_broadcast`、`post_kp_chat`、`declare_action`）、结算（`close_round`、`roll`、`run_check`、`apply_adjudication`、`set_feedback_draft`、`publish_round`、`rerun_round`）、读取（`view_for`、`world_state`、`sheets`、`rulebook`；管理员导出经过用的 `round_rolls`：一轮里玩家和 NPC 掷的骰）
 - 裁定在 `apply_adjudication` 时校验并存为草稿，`publish_round` 时才写入事件；所以重跑和人工修改只替换草稿，日志里不会有作废的状态变更。

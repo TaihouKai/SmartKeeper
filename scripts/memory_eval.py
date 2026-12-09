@@ -1,4 +1,4 @@
-"""对一局跑记忆的回放出题：uv run python scripts/memory_eval.py <game_id> [--db data/smartkeeper.db] [--no-llm]
+"""对一局的故事账本跑回放出题：uv run python scripts/memory_eval.py <game_id> [--db data/smartkeeper.db] [--no-llm]
 
 只算检索召回率不调用模型（--no-llm）；默认还会用当前配置的模型跑声明核对，统计召回率和特异度。
 """

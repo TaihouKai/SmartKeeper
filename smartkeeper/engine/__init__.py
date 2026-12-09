@@ -1,6 +1,7 @@
 """把各模块组合成对外的 `Engine` 门面，做跨模块的校验。"""
 
 from smartkeeper.engine.core import MAX_TEXT, Engine, hash_token
+from smartkeeper.engine.ledger import render as render_ledger_text
 from smartkeeper.engine.places import names_in as place_names_in
 from smartkeeper.engine.repo import metadata as engine_metadata
 from smartkeeper.engine.scenario import (
@@ -23,5 +24,6 @@ __all__ = [
     "kp_meta",
     "place_names_in",
     "public_meta",
+    "render_ledger_text",
     "split_front_matter",
 ]

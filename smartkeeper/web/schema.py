@@ -13,7 +13,6 @@ from smartkeeper.engine import engine_metadata
 from smartkeeper.eventlog import eventlog_metadata
 from smartkeeper.handles import handles_metadata
 from smartkeeper.llm import llm_metadata
-from smartkeeper.memory import memory_metadata
 from smartkeeper.rules import rules_metadata
 
 ALL_METADATA: list[sa.MetaData] = [
@@ -21,7 +20,6 @@ ALL_METADATA: list[sa.MetaData] = [
     engine_metadata,
     eventlog_metadata,
     handles_metadata,
-    memory_metadata,
     llm_metadata,
     chat_metadata,
 ]

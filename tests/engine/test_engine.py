@@ -312,12 +312,6 @@ def test_forced_close_unsubmitted_has_empty_resolves(small: Table) -> None:
     t.engine.apply_adjudication(t.game_id, adj)
 
 
-def test_memory_entry_unknown_entity_rejected(small: Table) -> None:
-    t = closed(small)
-    adj = t.simple_adjudication(memory_entries=[{"entities": ["ghost"], "text": "x"}])
-    assert "adj.memory_unknown_entity" in rejected(t, adj)
-
-
 # ---------------- 重跑、手动修改、发布 ----------------
 
 

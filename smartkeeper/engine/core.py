@@ -39,6 +39,8 @@ from smartkeeper.contracts import (
     BudgetUse,
     ChatMessage,
     CheckResult,
+    Chronicle,
+    ChronicleError,
     ComposedAction,
     Dice,
     DiceResult,
@@ -59,6 +61,8 @@ from smartkeeper.contracts import (
     IllegalState,
     IntelFact,
     Intent,
+    JsonDict,
+    LedgerEntry,
     LibraryCharacter,
     LibraryCharacterFull,
     LoadResult,
@@ -68,8 +72,6 @@ from smartkeeper.contracts import (
     MapFeature,
     MapRow,
     MapStore,
-    MemoryEntry,
-    MemoryStore,
     NameBook,
     NamedPlace,
     NewEvent,
@@ -137,6 +139,7 @@ from smartkeeper.engine import (
     falls,
     intel,
     inventory,
+    ledger,
     library,
     places,
     scenario,
@@ -238,13 +241,13 @@ class Engine:
         maps: MapStore,
         spatial: Spatial,
         handles: HandleStore,
-        memory: MemoryStore,
+        chronicle: Chronicle,
     ) -> None:
         self._repo = Repo(db)
         self._maps = maps
         self._spatial = spatial
         self._handles = handles
-        self._memory = memory
+        self._chronicle = chronicle
         self._events = events
         self._packs = packs
         self._rules = rules
@@ -382,7 +385,6 @@ class Engine:
                 self._events.truncate(game_id, cut.seq)
             self._repo.delete_rounds(game_id)
             self._handles.delete_players([p.id for p in self._repo.players(game_id)])
-            self._memory.clear(game_id)
             self._repo.update_game(game_id, status="characters", current_round=0)
             self._state_cache.pop(game_id, None)
             self._view_cache.clear()
@@ -395,7 +397,6 @@ class Engine:
             if g.status != "ended":
                 raise IllegalState("game.not_ended")
             self._handles.delete_players([p.id for p in self._repo.players(game_id)])
-            self._memory.clear(game_id)
             self._events.delete_game(game_id)
             self._repo.delete_game(game_id)
             self._state_cache.pop(game_id, None)
@@ -430,7 +431,6 @@ class Engine:
                     for e in self._events.view_for(game_id, KP)
                 ],
                 "handles": [h.model_dump() for p in players for h in self._handles.list(p["id"])],
-                "memory": [m.model_dump(exclude={"game_id"}) for m in self._memory.all(game_id)],
                 "chat": [m.model_dump(exclude={"id", "game_id"}) for m in chat],
             }
             started = g.status in ("running", "ended")
@@ -508,7 +508,12 @@ class Engine:
                     mapping[p["id"]] = want
                 else:
                     mapping[p["id"]] = "p" + secrets.token_hex(4)
-            parts = ("rounds", "events", "handles", "memory", "chat")
+            parts = (
+                "rounds",
+                "events",
+                "handles",
+                "chat",
+            )  # 旧存档里的 memory 不再用：账本从事件推出来
             moved = cast(
                 dict[str, Any],
                 json.loads(
@@ -547,10 +552,6 @@ class Engine:
                 [Event.model_validate({**e, "id": 0, "game_id": game_id}) for e in moved["events"]],
             )
             self._repo.restore_rounds(game_id, moved["rounds"])
-            self._memory.clear(game_id)
-            self._memory.add(
-                [MemoryEntry.model_validate({**m, "game_id": game_id}) for m in moved["memory"]]
-            )
             self._repo.update_game(
                 game_id,
                 status=info.status,
@@ -5289,17 +5290,6 @@ class Engine:
         # 死亡和死亡时的脚本碰到的角色：它们的玩家要收到结果
         death_ops = [op for name, ops in groups if name in ("death", "on_death") for op in ops]
         after_entities = set(_obj(cur.get("entities")))
-        problems += adjv.check_memory_entities(adj, after_entities | entities)
-        for i, mem in enumerate(adj.memory_entries):
-            for fid in mem.features:
-                if m.feature(fid) is None:
-                    problems.append(
-                        Problem(
-                            code="adj.memory_unknown_feature",
-                            path=f"memory_entries[{i}]",
-                            params={"id": fid},
-                        )
-                    )
         before = self._space_for(m, cur, pack)
         start_space = self._space_for(m, state, pack)
         sensed = self._remote_sensing(game_id, r.no, adj, controls)
@@ -6167,7 +6157,7 @@ class Engine:
                         payload={"round": r.no + 1, "game_seconds": seconds},
                     )
                 )
-            written = self._events.append(game_id, r.no, evs)
+            self._events.append(game_id, r.no, evs)
             self._repo.update_round(
                 game_id, r.no, status="published", ended_second=seconds, snapshot=final
             )
@@ -6182,8 +6172,6 @@ class Engine:
                 self._auras(game_id, r.no + 1)
                 self._insights(game_id, r.no + 1)
                 self._record_sightings(game_id, r.no + 1)
-            adj_seq = written[0].seq
-            self._memory.add(self._memory_entries(game_id, r.no, adj, adj_seq))
             self.refresh_handles(game_id)
             return self._repo.get_round(game_id, r.no)
 
@@ -7678,44 +7666,86 @@ class Engine:
             )
             return res
 
-    # ================= 长对局记忆与 KP 辅助读取 =================
+    # ================= 故事账本与 KP 辅助读取 =================
 
-    @staticmethod
-    def _memory_entries(
-        game_id: str, round_no: int, adj: Adjudication, seq: int
-    ) -> list[MemoryEntry]:
-        return [
-            MemoryEntry(
-                game_id=game_id,
-                round_no=round_no,
-                entities=m.entities,
-                features=m.features,
-                text=m.text,
-                source_seq=seq,
-            )
-            for m in adj.memory_entries
-        ]
+    def ledger_names(self, game_id: str) -> dict[str, str]:
+        """账本和记账员用的名字（KP 视角，真名）：实体 id → 角色卡上的名字，起了名字的地点 id → 地名。"""
+        state = self._state(game_id)
+        out: dict[str, str] = {}
+        for eid, raw in _obj(state.get("entities")).items():
+            name = _obj(_obj(raw).get("sheet")).get("name")
+            out[eid] = name if isinstance(name, str) and name else eid
+        for pid, raw in _obj(state.get("places")).items():
+            name = _obj(raw).get("name")
+            out[pid] = name if isinstance(name, str) and name else pid
+        return out
 
-    def rebuild_memory(self, game_id: str) -> int:
-        """记事条目只是索引：随时可以从事件日志里的裁定事件重建。"""
-        self._memory.clear(game_id)
-        n = 0
-        for e in self._events.view_for(game_id, KP, types=["adjudication"]):
-            adj = Adjudication.model_validate(e.payload["adjudication"])
-            entries = self._memory_entries(game_id, e.round_no, adj, e.seq)
-            self._memory.add(entries)
-            n += len(entries)
-        return n
+    def _round_end(self, game_id: str, no: int) -> int:
+        r = self._repo.get_round(game_id, no)
+        return r.ended_second if r.ended_second is not None else r.started_second
 
-    def recall(
+    def ledger(self, game_id: str) -> tuple[JsonDict, list[LedgerEntry]]:
+        """故事账本：世界定义和条目，都从事件日志推出来（见 engine/ledger.py）。只给 KP 一侧用。"""
+        evs = self._events.view_for(game_id, KP, types=["adjudication", "ledger_recorded"])
+        names = self.ledger_names(game_id)
+        ends = {no: self._round_end(game_id, no) for no in {e.round_no for e in evs}}
+        entries: list[LedgerEntry] = []
+        for e in evs:
+            if e.type == "adjudication":  # 旧局的记事条目（现在的裁定里没有）
+                entries += ledger.legacy_entries([e], ends, names)
+            elif e.type == "ledger_recorded":
+                raw = e.payload.get("entries")
+                entries += [x for x in raw if isinstance(x, dict)] if isinstance(raw, list) else []
+        state = self._state(game_id)
+        places = set(_obj(state.get("places")))
+        known = {i: (n, "place" if i in places else "person") for i, n in names.items()}
+        m = self._map(game_id)
+        for raw in _obj(state.get("entities")).values():
+            inside = _obj(raw).get("inside")
+            f = m.feature(inside) if isinstance(inside, str) else None
+            if f is not None:
+                known.setdefault(f.id, (f.name or f.id, "place"))
+
+        def name_of(i: str) -> tuple[str, str] | None:
+            f = m.feature(i)
+            return (f.name or f.id, "place") if f is not None else None
+
+        lang = self.game(game_id).settings.kp_language
+        return ledger.world(entries, known, name_of, lang), entries
+
+    def ledger_rounds(self, game_id: str) -> set[int]:
+        """记账员已经记过的回合。"""
+        evs = self._events.view_for(game_id, KP, types=["ledger_recorded"])
+        return {int(cast(int, e.payload.get("round"))) for e in evs}
+
+    def ledger_call(
         self,
         game_id: str,
-        entity_ids: Sequence[str],
-        feature_ids: Sequence[str] = (),
-        actor_ids: Sequence[str] = (),
-    ) -> list[MemoryEntry]:
-        """按实体检索记事条目（kp_only）。"""
-        return self._memory.recall(game_id, list(entity_ids), list(actor_ids), list(feature_ids))
+        op: str,
+        args: Sequence[JsonValue],
+        extra: Sequence[LedgerEntry] = (),
+    ) -> JsonValue:
+        """问账本（`query.*`），或让叙事内核准备、检查一步模型调用（`read.*`、`foresee.*`）。
+        extra：还没写进日志、先接在账本后面的条目（例如这一回合的时钟）。"""
+        world, entries = self.ledger(game_id)
+        return self._chronicle.call(op, world, [*entries, *extra], args)
+
+    def record_ledger(self, game_id: str, round_no: int, entries: Sequence[LedgerEntry]) -> Event:
+        """记账员读完一回合记下的条目（kp_only）。先让内核整本归并一遍，不合格就不写。"""
+        world, old = self.ledger(game_id)
+        try:
+            self._chronicle.call("query.now", world, [*old, *entries], [])
+        except ChronicleError as e:
+            raise ValidationFailed(
+                "ledger.invalid", [Problem(code="ledger.invalid", params={"detail": e.message})]
+            ) from e
+        ev = NewEvent(
+            type="ledger_recorded",
+            actor=KP,
+            visibility=Visibility.kp_only(),
+            payload={"round": round_no, "entries": list(entries)},
+        )
+        return self._events.append(game_id, round_no, [ev])[0]
 
     def record_claim_check(
         self,

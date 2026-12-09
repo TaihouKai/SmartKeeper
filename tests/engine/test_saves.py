@@ -13,7 +13,6 @@ from smartkeeper.contracts import (
     GameConfig,
     IllegalState,
     Intent,
-    MemoryEntry,
     ValidationFailed,
 )
 from smartkeeper.engine.saves import remap_players
@@ -68,18 +67,9 @@ def test_a_save_loaded_into_a_new_game_continues_from_the_same_moment_with_new_s
             created_at="2030-01-01T00:00:00+00:00",
         )
     ]
-    e._memory.add(  # pyright: ignore[reportPrivateUsage]
-        [
-            MemoryEntry(
-                game_id=t.game_id,
-                round_no=1,
-                entities=("npc_1",),
-                features=(),
-                text="note",
-                source_seq=3,
-            )
-        ]
-    )
+    npc = next(i for i in e.ledger_names(t.game_id) if i.startswith("npc_"))
+    note = {"type": "event", "at": 0, "id": "x1", "title": "note", "actors": [npc]}
+    e.record_ledger(t.game_id, 1, [note])
     info = e.save_game(t.game_id, "  round two   start ", chat)
     assert info.name == "round two start"
     assert info.status == "running" and info.current_round == 2
@@ -112,11 +102,11 @@ def test_a_save_loaded_into_a_new_game_continues_from_the_same_moment_with_new_s
         ]
     # 第二轮里玩家 0 已经交的行动还在（换成了新座位）
     assert seats[0].player_id in e.declarations(g2)
-    # 闲聊换成了新座位，记事也带过去了
+    # 闲聊换成了新座位，故事账本（在事件里）也带过去了
     assert [(c.sender, c.recipient, c.text) for c in out.chat] == [
         (seats[0].player_id, seats[1].player_id, "hi")
     ]
-    assert [m.text for m in e._memory.all(g2)] == ["note"]  # pyright: ignore[reportPrivateUsage]
+    assert [x.get("title") for x in e.ledger(g2)[1]] == ["note"]
     # 原来那一局不受影响
     assert e.round(t.game_id).status == "collecting"
     assert e.player_by_token(t.tokens[t.players[0]]) is not None

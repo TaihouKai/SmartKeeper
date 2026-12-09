@@ -135,6 +135,7 @@ def install_handlers(g: Game) -> None:
     llm.on("chat", lambda c: "KP 的回答。")
     llm.on("leak_check", lambda c: '{"leaks": []}')
     llm.on("summary", lambda c: "摘要。")
+    llm.on("ledger", lambda c: json.dumps({"events": []}))
 
 
 def new_game(

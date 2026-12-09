@@ -166,23 +166,6 @@ def check_sources(
     return problems
 
 
-def check_memory_entities(adj: Adjudication, entities: set[str]) -> list[Problem]:
-    problems: list[Problem] = []
-    for i, m in enumerate(adj.memory_entries):
-        for e in m.entities:
-            if e not in entities:
-                problems.append(
-                    Problem(
-                        code="adj.memory_unknown_entity",
-                        path=f"memory_entries[{i}]",
-                        params={"id": e},
-                    )
-                )
-        if not m.text.strip():
-            problems.append(Problem(code="adj.memory_empty", path=f"memory_entries[{i}]"))
-    return problems
-
-
 def check_tells(adj: Adjudication, *, players: set[str], entities: set[str]) -> list[Problem]:
     """转告：告诉的一方是玩家或实体，听的是玩家，说的是存在的实体。"""
     problems: list[Problem] = []

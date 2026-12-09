@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 import sqlalchemy as sa
 from pydantic import JsonValue
 
+from smartkeeper.chronicle import KernelChronicle
 from smartkeeper.contracts import (
     ActionItem,
     Adjudication,
@@ -22,13 +23,15 @@ from smartkeeper.dice import DiceRoller, SeededRandomSource
 from smartkeeper.engine import Engine
 from smartkeeper.eventlog import SqlEventLog
 from smartkeeper.handles import SqlHandleStore
-from smartkeeper.memory import SqlMemoryStore
 from smartkeeper.rounds import RoundStateMachine
 from smartkeeper.rules import RulesService, SqlRulePackStore
 from smartkeeper.spatial import ShapelySpatial
 from smartkeeper.world import WorldService
 from tests.fixtures import load_pack
 from tests.fixtures.maps import roofs_map, small_map
+
+# 叙事内核是纯的：整个测试进程共用一个（每个要起一个 V8）
+CHRONICLE = KernelChronicle()
 
 SCENARIO_PUBLIC = """---
 start_time: "2030-01-01T20:00"
@@ -105,7 +108,7 @@ def make_engine(seed: int = 1, db: sa.Engine | None = None) -> tuple[Engine, Sql
         maps=MemoryMapStore(),
         spatial=ShapelySpatial(),
         handles=SqlHandleStore(db),
-        memory=SqlMemoryStore(db),
+        chronicle=CHRONICLE,
     )
     return engine, packs
 
