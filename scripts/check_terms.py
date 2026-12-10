@@ -10,6 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TERMS_FILE = ROOT / "scripts" / "proper_nouns.txt"
 ALLOWED_PREFIXES = ("rulepacks/", "scenarios/", "docs/")
+# 外部构建、不手改的文件：里面的英文提示词会用到词表里的通用英语词（指仆从、骑手的那种），不是世界观名词
+VENDORED = {"smartkeeper/chronicle/canon_kernel.js"}
 TEXT_SUFFIXES = {
     ".py",
     ".ts",
@@ -63,7 +65,11 @@ def main() -> int:
     errors: list[str] = []
     for rel in tracked_files():
         rel_posix = rel.replace("\\", "/")
-        if rel_posix.startswith(ALLOWED_PREFIXES) or rel_posix == "scripts/proper_nouns.txt":
+        if (
+            rel_posix.startswith(ALLOWED_PREFIXES)
+            or rel_posix == "scripts/proper_nouns.txt"
+            or rel_posix in VENDORED
+        ):
             continue
         path = ROOT / rel_posix
         if path.suffix not in TEXT_SUFFIXES or not path.is_file():

@@ -21438,7 +21438,7 @@ var CanonKernel = (() => {
   }
   validate93.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
   var foresee = validate94;
-  var schema136 = { "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:foresee", "title": "foresee (kernel reasoning): what will come of events", "type": "object", "required": ["consequences"], "properties": { "consequences": { "type": "array", "items": { "type": "object", "required": ["what"], "properties": { "what": { "type": "string" }, "because": { "type": "array", "items": { "type": "string" } }, "by": { "type": "array", "items": { "type": "string" } }, "to": { "type": "array", "items": { "type": "string" } }, "comes_in": { "type": ["number", "null"] }, "lapses_in": { "type": ["number", "null"] }, "hostile": { "type": "boolean" } } } }, "new_entities": { "type": "array", "items": { "type": "object", "required": ["ref", "name"], "properties": { "ref": { "type": "string" }, "name": { "type": "string" }, "kind": { "type": "string" }, "description": { "type": "string" } } } } } };
+  var schema136 = { "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:foresee", "title": "foresee (kernel reasoning): what will come of events", "type": "object", "required": ["consequences"], "properties": { "consequences": { "type": "array", "items": { "type": "object", "required": ["what"], "properties": { "what": { "type": "string" }, "because": { "type": "array", "items": { "type": "string" } }, "by": { "type": "array", "items": { "type": "string" } }, "to": { "type": "array", "items": { "type": "string" } }, "comes_in": { "type": ["number", "null"] }, "lapses_in": { "type": ["number", "null"] }, "hostile": { "type": "boolean" }, "informs": { "type": "array", "items": { "type": "string" } } } } }, "new_entities": { "type": "array", "items": { "type": "object", "required": ["ref", "name"], "properties": { "ref": { "type": "string" }, "name": { "type": "string" }, "kind": { "type": "string" }, "description": { "type": "string" } } } } } };
   function validate94(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
     ;
     let vErrors = null;
@@ -21597,76 +21597,79 @@ var CanonKernel = (() => {
                   errors++;
                 }
               }
+              if (data1.informs !== void 0) {
+                let data12 = data1.informs;
+                if (Array.isArray(data12)) {
+                  const len4 = data12.length;
+                  for (let i4 = 0; i4 < len4; i4++) {
+                    if (typeof data12[i4] !== "string") {
+                      const err12 = { instancePath: instancePath + "/consequences/" + i0 + "/informs/" + i4, schemaPath: "#/properties/consequences/items/properties/informs/items/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                      if (vErrors === null) {
+                        vErrors = [err12];
+                      } else {
+                        vErrors.push(err12);
+                      }
+                      errors++;
+                    }
+                  }
+                } else {
+                  const err13 = { instancePath: instancePath + "/consequences/" + i0 + "/informs", schemaPath: "#/properties/consequences/items/properties/informs/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                  if (vErrors === null) {
+                    vErrors = [err13];
+                  } else {
+                    vErrors.push(err13);
+                  }
+                  errors++;
+                }
+              }
             } else {
-              const err12 = { instancePath: instancePath + "/consequences/" + i0, schemaPath: "#/properties/consequences/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+              const err14 = { instancePath: instancePath + "/consequences/" + i0, schemaPath: "#/properties/consequences/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
               if (vErrors === null) {
-                vErrors = [err12];
+                vErrors = [err14];
               } else {
-                vErrors.push(err12);
+                vErrors.push(err14);
               }
               errors++;
             }
           }
         } else {
-          const err13 = { instancePath: instancePath + "/consequences", schemaPath: "#/properties/consequences/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+          const err15 = { instancePath: instancePath + "/consequences", schemaPath: "#/properties/consequences/type", keyword: "type", params: { type: "array" }, message: "must be array" };
           if (vErrors === null) {
-            vErrors = [err13];
+            vErrors = [err15];
           } else {
-            vErrors.push(err13);
+            vErrors.push(err15);
           }
           errors++;
         }
       }
       if (data.new_entities !== void 0) {
-        let data12 = data.new_entities;
-        if (Array.isArray(data12)) {
-          const len4 = data12.length;
-          for (let i4 = 0; i4 < len4; i4++) {
-            let data13 = data12[i4];
-            if (data13 && typeof data13 == "object" && !Array.isArray(data13)) {
-              if (data13.ref === void 0) {
-                const err14 = { instancePath: instancePath + "/new_entities/" + i4, schemaPath: "#/properties/new_entities/items/required", keyword: "required", params: { missingProperty: "ref" }, message: "must have required property 'ref'" };
+        let data14 = data.new_entities;
+        if (Array.isArray(data14)) {
+          const len5 = data14.length;
+          for (let i5 = 0; i5 < len5; i5++) {
+            let data15 = data14[i5];
+            if (data15 && typeof data15 == "object" && !Array.isArray(data15)) {
+              if (data15.ref === void 0) {
+                const err16 = { instancePath: instancePath + "/new_entities/" + i5, schemaPath: "#/properties/new_entities/items/required", keyword: "required", params: { missingProperty: "ref" }, message: "must have required property 'ref'" };
                 if (vErrors === null) {
-                  vErrors = [err14];
+                  vErrors = [err16];
                 } else {
-                  vErrors.push(err14);
+                  vErrors.push(err16);
                 }
                 errors++;
               }
-              if (data13.name === void 0) {
-                const err15 = { instancePath: instancePath + "/new_entities/" + i4, schemaPath: "#/properties/new_entities/items/required", keyword: "required", params: { missingProperty: "name" }, message: "must have required property 'name'" };
+              if (data15.name === void 0) {
+                const err17 = { instancePath: instancePath + "/new_entities/" + i5, schemaPath: "#/properties/new_entities/items/required", keyword: "required", params: { missingProperty: "name" }, message: "must have required property 'name'" };
                 if (vErrors === null) {
-                  vErrors = [err15];
+                  vErrors = [err17];
                 } else {
-                  vErrors.push(err15);
+                  vErrors.push(err17);
                 }
                 errors++;
               }
-              if (data13.ref !== void 0) {
-                if (typeof data13.ref !== "string") {
-                  const err16 = { instancePath: instancePath + "/new_entities/" + i4 + "/ref", schemaPath: "#/properties/new_entities/items/properties/ref/type", keyword: "type", params: { type: "string" }, message: "must be string" };
-                  if (vErrors === null) {
-                    vErrors = [err16];
-                  } else {
-                    vErrors.push(err16);
-                  }
-                  errors++;
-                }
-              }
-              if (data13.name !== void 0) {
-                if (typeof data13.name !== "string") {
-                  const err17 = { instancePath: instancePath + "/new_entities/" + i4 + "/name", schemaPath: "#/properties/new_entities/items/properties/name/type", keyword: "type", params: { type: "string" }, message: "must be string" };
-                  if (vErrors === null) {
-                    vErrors = [err17];
-                  } else {
-                    vErrors.push(err17);
-                  }
-                  errors++;
-                }
-              }
-              if (data13.kind !== void 0) {
-                if (typeof data13.kind !== "string") {
-                  const err18 = { instancePath: instancePath + "/new_entities/" + i4 + "/kind", schemaPath: "#/properties/new_entities/items/properties/kind/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+              if (data15.ref !== void 0) {
+                if (typeof data15.ref !== "string") {
+                  const err18 = { instancePath: instancePath + "/new_entities/" + i5 + "/ref", schemaPath: "#/properties/new_entities/items/properties/ref/type", keyword: "type", params: { type: "string" }, message: "must be string" };
                   if (vErrors === null) {
                     vErrors = [err18];
                   } else {
@@ -21675,9 +21678,9 @@ var CanonKernel = (() => {
                   errors++;
                 }
               }
-              if (data13.description !== void 0) {
-                if (typeof data13.description !== "string") {
-                  const err19 = { instancePath: instancePath + "/new_entities/" + i4 + "/description", schemaPath: "#/properties/new_entities/items/properties/description/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+              if (data15.name !== void 0) {
+                if (typeof data15.name !== "string") {
+                  const err19 = { instancePath: instancePath + "/new_entities/" + i5 + "/name", schemaPath: "#/properties/new_entities/items/properties/name/type", keyword: "type", params: { type: "string" }, message: "must be string" };
                   if (vErrors === null) {
                     vErrors = [err19];
                   } else {
@@ -21686,32 +21689,54 @@ var CanonKernel = (() => {
                   errors++;
                 }
               }
+              if (data15.kind !== void 0) {
+                if (typeof data15.kind !== "string") {
+                  const err20 = { instancePath: instancePath + "/new_entities/" + i5 + "/kind", schemaPath: "#/properties/new_entities/items/properties/kind/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                  if (vErrors === null) {
+                    vErrors = [err20];
+                  } else {
+                    vErrors.push(err20);
+                  }
+                  errors++;
+                }
+              }
+              if (data15.description !== void 0) {
+                if (typeof data15.description !== "string") {
+                  const err21 = { instancePath: instancePath + "/new_entities/" + i5 + "/description", schemaPath: "#/properties/new_entities/items/properties/description/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                  if (vErrors === null) {
+                    vErrors = [err21];
+                  } else {
+                    vErrors.push(err21);
+                  }
+                  errors++;
+                }
+              }
             } else {
-              const err20 = { instancePath: instancePath + "/new_entities/" + i4, schemaPath: "#/properties/new_entities/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+              const err22 = { instancePath: instancePath + "/new_entities/" + i5, schemaPath: "#/properties/new_entities/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
               if (vErrors === null) {
-                vErrors = [err20];
+                vErrors = [err22];
               } else {
-                vErrors.push(err20);
+                vErrors.push(err22);
               }
               errors++;
             }
           }
         } else {
-          const err21 = { instancePath: instancePath + "/new_entities", schemaPath: "#/properties/new_entities/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+          const err23 = { instancePath: instancePath + "/new_entities", schemaPath: "#/properties/new_entities/type", keyword: "type", params: { type: "array" }, message: "must be array" };
           if (vErrors === null) {
-            vErrors = [err21];
+            vErrors = [err23];
           } else {
-            vErrors.push(err21);
+            vErrors.push(err23);
           }
           errors++;
         }
       }
     } else {
-      const err22 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+      const err24 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
       if (vErrors === null) {
-        vErrors = [err22];
+        vErrors = [err24];
       } else {
-        vErrors.push(err22);
+        vErrors.push(err24);
       }
       errors++;
     }
@@ -31628,7 +31653,7 @@ var CanonKernel = (() => {
   var WorldIndex = _WorldIndex;
 
   // src/core/kernel.ts
-  var API_VERSION = "0.4.0";
+  var API_VERSION = "0.4.1";
   var bad = (m) => {
     throw new EngineError("invalid_input", m);
   };
@@ -31745,7 +31770,7 @@ var CanonKernel = (() => {
         const id = e.id ?? `c${i + 1}`;
         if (e.over) {
           if (!coming2.has(id)) bad(`${where}: no earlier consequence "${id}"`);
-          pending.push({ id, what: "", because: [], by: [], to: [], comes: st.lo, hostile: false, over: true, tick: st.lo });
+          pending.push({ id, what: "", because: [], by: [], to: [], informs: [], comes: st.lo, hostile: false, over: true, tick: st.lo });
         } else {
           if (typeof e.what !== "string" || !e.what.trim()) bad(`${where}: a consequence says what will happen ("what")`);
           if (e.comes !== void 0 && !Number.isInteger(e.comes)) bad(`${where}: "comes" is a whole number of ticks`);
@@ -31758,6 +31783,7 @@ var CanonKernel = (() => {
             because: earlier(e.because, "because", where),
             by: all(e.by, "by", where),
             to: all(e.to, "to", where),
+            informs: all(e.informs, "informs", where),
             comes,
             ...e.lapses !== void 0 ? { lapses: e.lapses } : {},
             hostile: !!e.hostile,
@@ -31863,9 +31889,9 @@ var CanonKernel = (() => {
     const out = [];
     for (const { p, since } of last.values()) {
       if (p.over || p.lapses !== void 0 && at >= p.lapses || p.by.length && p.by.every(dead)) continue;
-      out.push({ id: p.id, kind: "consequence", what: p.what, by: p.by, to: p.to, because: p.because, since, comes: p.comes, ...p.lapses !== void 0 ? { lapses: p.lapses } : {}, hostile: p.hostile, unaware: unaware(p.by, p.because) });
+      out.push({ id: p.id, kind: "consequence", what: p.what, by: p.by, to: p.to, informs: p.informs, because: p.because, since, comes: p.comes, ...p.lapses !== void 0 ? { lapses: p.lapses } : {}, hostile: p.hostile, unaware: unaware(p.by, p.because) });
     }
-    for (const g of grudgesNow(s._state, at)) if (g.target !== null) out.push({ id: g.key ?? "", kind: "grudge", what: g.why, by: [g.holder], to: [g.target], because: g.because || [], since: g.since, comes: g.comes, hostile: true, unaware: unaware([g.holder], g.because || []) });
+    for (const g of grudgesNow(s._state, at)) if (g.target !== null) out.push({ id: g.key ?? "", kind: "grudge", what: g.why, by: [g.holder], to: [g.target], informs: [], because: g.because || [], since: g.since, comes: g.comes, hostile: true, unaware: unaware([g.holder], g.because || []) });
     return out.sort((a, b) => a.comes - b.comes || a.since - b.since || (a.id < b.id ? -1 : 1));
   }
   var query = {
@@ -32479,6 +32505,12 @@ var CanonKernel = (() => {
             },
             hostile: {
               type: "boolean"
+            },
+            informs: {
+              type: "array",
+              items: {
+                type: "string"
+              }
             }
           }
         }
@@ -32529,7 +32561,7 @@ NOW_RULE
 - mentions: the text is the only witness. Someone or something takes part in what you report (who did it, to whom, who knows, who learned, who holds a grudge, whose fact changes) only when the text itself speaks of them. Whoever you refer to whose name from entities does not stand in the text as written: the words of the text that mean them (a pronoun, a title, a description), copied exactly, one entry each. Someone the text does not speak of is left out of everything, however likely it is that they were there: not because they were in recent_events, in state, or in the scene before.
 - events: each thing of consequence that happens in the text, one entry each. One scene is usually one event: what leads up to it, what is said in it and how people react belong in its account, not in events of their own (a threat spoken during a quarrel is part of the quarrel). A second event only for a second thing that happens. title (short), account (one or two sentences: what happened and how it ended), actors (who did it), affected (to whom or what), places, quote (words copied exactly from the text that show it), caused_by (ids from recent_events, or refs of earlier events of this answer, that this one clearly follows from). known_to: null when anyone around could know of it; else the ids of the only ones who know of it besides those who did it (a secret deed; someone it was done to is listed only when they know of it: the victim of an unseen theft is not).
 - changes: the facts the event changes, each with the entity, the predicate, and op: "set" (value: the new value), "clear" (no longer true, nothing in its place), "add"/"drop" (value: ids joining or leaving a set, such as an organization's members). lasts: "lasting" (until something changes it again: a death, a new holder, a new post, a lasting injury) or a number of ticks after which it is over by itself (stunned, a short stay). A value's type follows its predicate: true/false, a number, text, an entity id, or a list of ids.
-- names: words the text uses for someone already in entities that are not among their names ("the tall one" for Kol), when the text makes clear whom they mean.
+- names: a name the text gives someone already in entities that is not among their names and is THEIRS: it will mean them, and only them, wherever it is said again \u2014 a proper name, a nickname, a title only they bear ("the Red Widow" for Ida). Not words for what they are, do or look like, which fit others as well or mean them only in this scene (the washerwoman, the registrar, the priest before him, the tall one, the stranger), and no pronoun: those go in mentions and nowhere else. Never the same words for two.
 - grudges: someone who, in this text, comes to hold something against someone and means to act on it (revenge, a reckoning). The holder must know, in the story, whom they hold it against: an oath to find whoever did something is no grudge yet (you know who did it; they do not), it becomes one in the text where they learn who. holder, target, why, comes_in (ticks from now until they can come, when the text says or implies it; else null), quote. A grudge already in grudges_now is not reported again; a new reason of the same holder against the same target is a grudge of its own. over=true when this text settles what the holder has against the target in grudges_now (acted on, or truly made up).
 - learned: people who in this text come to know of an earlier event of recent_events, the event itself: they are told of it or find it out. Noticing a trace of it (seeing the thing it was about, a mark it left) is not knowing the event. who, event (its id), quote.
 - knows: someone who in this text comes to know something about someone or something that is not an event: a secret, who they really are, where a thing is hidden, what they are able to do. knower, subject (whom or what it is about), about (what they now know, one sentence), events (ids from recent_events, or refs of events of this answer, it comes from; may be empty), quote. Coming to know of an event is learned, not this; nothing that is already in knowledge.
@@ -32718,10 +32750,18 @@ NOW_RULE
           quote: e.quote
         });
       }
+      const namedBy = /* @__PURE__ */ new Map();
+      for (const x of out.names || []) {
+        const id = one(x.entity), k = normalizeName(String(x.words || ""));
+        if (id && k) namedBy.set(k, (namedBy.get(k) || /* @__PURE__ */ new Set()).add(id));
+      }
       for (const x of out.names || []) {
         const id = one(x.entity), words = String(x.words || "").trim();
+        const others = id ? idx.whoIs(words).filter((o) => o !== id) : [];
         if (!id) notes.push(`name "${words}": "${String(x.entity)}" is nobody known, left out`);
         else if (!words || !quoteInText(words, ctx.text)) notes.push(`name "${words}" left out: the words are not in the text`);
+        else if (namedBy.get(normalizeName(words)).size > 1) notes.push(`name "${words}" left out: given for several (${[...namedBy.get(normalizeName(words))].join(", ")}); a name is one person's`);
+        else if (others.length) notes.push(`name "${words}" for ${id} left out: these words mean ${others.join(", ")} already`);
         else if (!idx.allNames(id).some((nm) => normalizeName(nm) === normalizeName(words))) entries.push({ type: "name", at, words, entity: id, quote: words });
       }
       for (const g of out.grudges || []) {
@@ -32771,6 +32811,11 @@ NOW_RULE
         const ev = x.event ? entries.find((e) => e.type === "event" && e.id === evRef.get(String(x.event))) : void 0;
         if (ev && ev.type === "event") ev.causes = [.../* @__PURE__ */ new Set([...ev.causes || [], ...c.because])];
         entries.push({ type: "consequence", at, id: c.id, over: true, quote: x.quote });
+        if (ev) for (const e of c.because) {
+          const told = (id) => query.knowsOf(s, id, e) || entries.some((n2) => n2.type === "learn" && n2.event === e && n2.who.includes(id));
+          const who = c.informs.filter((id) => !told(id) && here(id, `settling of ${c.id}`));
+          if (who.length) entries.push({ type: "learn", at, who, event: e, quote: x.quote });
+        }
       }
       const contradictions = [];
       for (const c of out.claims || []) {
@@ -32867,13 +32912,14 @@ INPUT: now (the story time, in ticks), tick (what one tick is), background (the 
 
 OUTPUT: one JSON object, no other text:
 {"new_entities": [{"ref":"n1","name":"","kind":"person|organization|place|object|other","description":""}],
- "consequences": [{"what":"","because":[],"by":[],"to":[],"comes_in":0,"lapses_in":null,"hostile":false}]}
+ "consequences": [{"what":"","because":[],"by":[],"to":[],"informs":[],"comes_in":0,"lapses_in":null,"hostile":false}]}
 
 RULES
 - A consequence is one thing that will happen because of the events. Someone does it (the reeve sends men after the killer; a witness tells the village what she saw; a priest hands a list on), or it happens with nobody doing it (a poison takes effect; a fire spreads; a wound festers; a debt falls due). Only what follows with good likelihood from the events, the people and the world as given (background says how this world works: who has power over what, what its people do about such things; a consequence that this world in particular would bring is worth more than one any world would); not everything imaginable, and nothing when nothing follows. At most limit, the weightiest first. Nothing that is already in coming.
 - what: one sentence saying what will happen, concrete enough to stage: who does what, to whom or where. Not a mood or an intention alone, and not something that has already happened.
 - because: the ids of the events (from events or earlier_events) it comes of. At least one.
-- by: the ids of those who will do it; empty when nobody does it. Someone acts only on what they know: each one in by must know of every event in because (it is known to everyone, or they did it, or they are among its "known to"). Someone who would act if they knew, and does not know, has no consequence of their own yet: the consequence is the one by which they come to know (the witness tells the reeve), done by one who knows. The same holds for who else knows: someone who saw a deed unseen is not known to have seen it, and nobody acts against a witness they do not know of.
+- by: the ids of those who will do it; empty when nobody does it. Someone acts only on what they know: each one in by must know of every event in because (it is known to everyone, or they did it, or they are among its "known to"). Someone who would act if they knew, and does not know, has no consequence of their own yet: the consequence is the one by which they come to know (the witness tells the reeve), done by one who knows. The same holds for who else knows: someone who saw a deed unseen is not known to have seen it, and nobody acts against a witness they do not know of. An empty by is only for what has no doer at all: a substance working, weather, sickness, a term running out. What a creature, a servant, a spell or a device of someone does is done by that someone, who goes in by.
+- informs: the ids of those who, when it happens, come to know of the events in because themselves (what happened, who did it); empty when nobody does. Knowledge of an event passes only from one who knows of it: a consequence that informs someone has in by one who knows (the witness tells the reeve: by the witness, informs the reeve). Nobody comes to know of an event that is not known to everyone by itself \u2014 not by rumour, by word reaching their ears, or through a watcher the events do not name: who saw an event is as its "known to" says, and no new witness (a passer-by, a familiar, a spy) of something that already happened may be brought in. Finding what an event left behind (a body, an empty chest) is not knowing the event, and informs nobody.
 - to: the ids of whom or what it will reach: people, a group, a place. Empty when nobody in particular.
 - comes_in: ticks from now until the earliest it can happen, by what the events and the world say (a tick is as in tick); 0 when at once. lapses_in: ticks from now after which it can no longer happen, when there is such a time; else null.
 - hostile: true when those in by mean harm to those in to.
@@ -32998,17 +33044,28 @@ RULES
           left(blind.join("; "));
           continue;
         }
+        const informs = [];
+        for (const x of c.informs || []) {
+          const id = who(x);
+          if (!id) notes.push(`"${what.slice(0, 60)}": "${String(x)}" is nobody known, left out of those it informs`);
+          else if (!informs.includes(id) && !by.includes(id)) informs.push(id);
+        }
+        const news = informs.flatMap((p) => because.filter((e) => isNew.has(p) ? s._state.occurrences.get(e).visibility.mode !== "public" : !query.knowsOf(s, p, e)).map((e) => `${p} know of ${e}`));
+        if (news.length && !by.length) {
+          left(`nobody does it, yet it would make ${news.join(", ")}: knowledge of an event passes only through someone who knows of it`);
+          continue;
+        }
         const inTicks = (v) => typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : 0;
         const comes = ctx.now + inTicks(c.comes_in), lapses = ctx.now + inTicks(c.lapses_in);
         have.add(normalizeName(what));
-        for (const id of [...by, ...to]) {
+        for (const id of [...by, ...to, ...informs]) {
           const e = fresh.get(id);
           if (e) {
             entries.push(e);
             fresh.delete(id);
           }
         }
-        entries.push({ type: "consequence", at: ctx.now, id: `${ctx.prefix}.${++n}`, what, because, by, to, comes, ...lapses > comes ? { lapses } : {}, ...c.hostile === true && by.length && to.length ? { hostile: true } : {} });
+        entries.push({ type: "consequence", at: ctx.now, id: `${ctx.prefix}.${++n}`, what, because, by, to, ...informs.length ? { informs } : {}, comes, ...lapses > comes ? { lapses } : {}, ...c.hostile === true && by.length && to.length ? { hostile: true } : {} });
       }
       return { ok: true, entries, notes };
     }

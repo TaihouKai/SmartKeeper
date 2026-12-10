@@ -114,7 +114,11 @@ def gate_consequences(entries: Sequence[LedgerEntry], players: set[str]) -> list
     """后果推演的条目把关：要玩家的角色去做的后果去掉，只被去掉的后果用到的新人物也去掉。"""
     kept = [e for e in entries if not _plans_for(e, players)]
     used = {
-        x for e in kept if e.get("type") != "entity" for k in ("by", "to") for x in _ids(e.get(k))
+        x
+        for e in kept
+        if e.get("type") != "entity"
+        for k in ("by", "to", "informs")
+        for x in _ids(e.get(k))
     }
     out: list[LedgerEntry] = []
     for e in kept:

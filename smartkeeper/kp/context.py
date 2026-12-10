@@ -1398,6 +1398,8 @@ def _consequence_line(
     bits.append("去做的：" + (who(c.get("by")) or "没有人，会自己发生"))
     if who(c.get("to")):
         bits.append("落到：" + who(c.get("to")))
+    if who(c.get("informs")):
+        bits.append("发生时会得知起因的：" + who(c.get("informs")))
     bits.append(f"第 {c.get('comes')} 秒起")
     if c.get("lapses") is not None:
         bits.append(f"过了第 {c.get('lapses')} 秒就不会再发生")

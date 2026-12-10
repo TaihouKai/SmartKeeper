@@ -42,6 +42,7 @@ def test_a_consequence_comes_due_and_the_review_sends_back_a_missed_one() -> Non
             "because": [_event_id(g, "投毒")],
             "by": [],
             "to": [b],
+            "informs": [b],
             "comes_in": 0,
         }
         return json.dumps({"consequences": [c]}, ensure_ascii=False)
@@ -71,6 +72,7 @@ def test_a_consequence_comes_due_and_the_review_sends_back_a_missed_one() -> Non
     prompt = g.llm.by_purpose("adjudicate")[-1].prompt
     due = prompt.split("## 到时候了的后果")[1].split("\n## ")[0]
     assert "DUE_MARK" in due and "没有人，会自己发生" in due and "[" in due
+    assert "发生时会得知起因的" in due
     # 审查判了 missed：裁定被提醒一次（同一次调用的后续消息里带着提醒），第二次判 done 就收下
     assert "consequence.missed" in prompt and "没写毒发" in prompt
     assert len(g.llm.by_purpose("review_consequences")) == 2
