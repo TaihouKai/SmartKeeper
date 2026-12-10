@@ -44,6 +44,7 @@ from smartkeeper.kp.context import Contexts, Prompt
 from smartkeeper.kp.render import entity_tokens
 from smartkeeper.kp.schemas import (
     ClaimCheckOut,
+    ConsequenceReviewOut,
     HandleOut,
     InstantOut,
     IntentOut,
@@ -111,6 +112,7 @@ class KP:
         self._schedule = schedule or _later
         self._failures: dict[str, int] = {}  # 每一局连续出错的次数（发布了就清零）
         self._locks: dict[str, threading.Lock] = {}
+        self._ledger_locks: dict[str, threading.Lock] = {}
         self._locks_guard = threading.Lock()
 
     # ================= 调用的公共部分 =================
@@ -118,6 +120,11 @@ class KP:
     def _lock(self, game_id: str) -> threading.Lock:
         with self._locks_guard:
             return self._locks.setdefault(game_id, threading.Lock())
+
+    def _ledger_lock(self, game_id: str) -> threading.Lock:
+        """记账和推后果一次只跑一份（两回合接连发布时，后一份等前一份记完再看还剩哪些回合）。"""
+        with self._locks_guard:
+            return self._ledger_locks.setdefault(game_id, threading.Lock())
 
     def _client(self, game_id: str, judge: bool) -> tuple[LLMClient, str]:
         return self.models(game_id, judge)
@@ -166,22 +173,25 @@ class KP:
         judge: bool,
         repair: Callable[[object], object] | None = None,
         lint: Callable[[T], list[Problem]] | None = None,
+        lint_rounds: int = 1,
     ) -> R:
         """解析成 model 并交给 apply（通常是 engine 的写入）。解析或校验失败带着错误重试，最多 max_retries 次。
 
-        lint 是只提醒不拦的检查：有问题时先让模型改一次（不占重试次数），改完不管还有没有都收下；
-        改出来的不合格、重试又用尽了，就用提醒之前的那份。"""
+        lint 是只提醒不拦的检查：有问题时让模型改（不占重试次数），最多提醒 lint_rounds 次，之后不管还有没有都收下；
+        改出来的不合格、重试又用尽了，就用最后一次提醒之前的那份。"""
         messages: list[Message] = [{"role": "user", "content": prompt.user}]
         last: Exception | None = None
         fallback: T | None = None
+        reminded = 0
         attempts = 0
         while attempts <= self.cfg.max_retries:
             res = self._call(purpose, game_id, prompt, messages, judge)
             try:
                 out = parse(model, res.text, repair)
-                hints = lint(out) if lint is not None and fallback is None else []
+                hints = lint(out) if lint is not None and reminded < lint_rounds else []
                 if hints:
                     fallback = out
+                    reminded += 1
                     errors = _problems_text(ValidationFailed("reminders", hints))
                 else:
                     attempts += 1
@@ -525,32 +535,70 @@ class KP:
             self._retry_later(game_id)
 
     def after_publish(self, game_id: str, round_no: int, adj: Adjudication | None = None) -> None:
-        """发布之后：记账员把这一回合（和前面没记上的）记进故事账本，更新滚动摘要，通知（webhook）。
-        失败都不影响游戏：没记上的回合下一回合发布后补记。"""
-        if self.cfg.ledger:
-            with contextlib.suppress(LLMError, SmartKeeperError, ChronicleError):
-                self.record_ledger(game_id)
+        """发布之后：记账员把这一回合（和前面没记上的）记进故事账本，后果推演从新记下的事推出后果，
+        更新滚动摘要，通知（webhook）。先通知（记账和推后果要一两分钟，不让玩家等）。失败都不影响游戏：没做的
+        下一回合发布后补上。"""
+        self._hook(self._on_published, game_id, round_no)
         if adj is not None and self.cfg.rolling_summary:
             with contextlib.suppress(LLMError, SmartKeeperError):
                 text = self._text("summary", game_id, self.ctx.summary(game_id, adj))
                 self.engine.record_summary(game_id, round_no, text)
-        self._hook(self._on_published, game_id, round_no)
+        if self.cfg.ledger:
+            with (
+                self._ledger_lock(game_id),
+                contextlib.suppress(LLMError, SmartKeeperError, ChronicleError),
+            ):
+                self.record_ledger(game_id)
 
     def unrecorded_rounds(self, game_id: str) -> list[int]:
-        """该记账的回合：最近记过的那一回合之后发布了的；一回合都没记过的局（改用记账员以前开的局）只从最新一回合起，
-        更早的回合由旧裁定里的记事条目进账本。"""
-        done = self.engine.ledger_rounds(game_id)
-        published = [r.no for r in self.engine.rounds(game_id) if r.status == "published"]
-        if not published:
-            return []
-        start = max(done) + 1 if done else published[-1]
+        """该记账的回合：最近记过的那一回合之后发布了的。一回合都没记过时，从旧裁定里最后一份记事条目（改用记账员
+        以前的回合才有，已经转进账本）之后起。"""
+        e = self.engine
+        done = e.ledger_rounds(game_id)
+        published = [r.no for r in e.rounds(game_id) if r.status == "published"]
+        if done:
+            start = max(done) + 1
+        else:
+            legacy = [
+                x.round_no
+                for x in e.view_for(game_id, KP_ACTOR)
+                if x.type == "adjudication"
+                and _obj(x.payload.get("adjudication")).get("memory_entries")
+            ]
+            start = max(legacy, default=0) + 1
         return [n for n in published if n >= start]
 
     def record_ledger(self, game_id: str) -> None:
-        for no in self.unrecorded_rounds(game_id):
-            self._record_round(game_id, no)
+        """记账，再对记过账、还没推过后果的回合推后果（按回合先后）。
 
-    def _record_round(self, game_id: str, no: int) -> None:
+        每回合有两次机会：发布后一次，下一回合发布后补一次；补也失败的就记成空的跳过，不挡后面的回合
+        （账本的时间只能往前走，后面的回合记上以后它就再也补不进去了）。"""
+        e = self.engine
+        latest = max((r.no for r in e.rounds(game_id) if r.status == "published"), default=0)
+        for no in self.unrecorded_rounds(game_id):
+            try:
+                self._record_round(game_id, no)
+            except (LLMError, SmartKeeperError, ChronicleError):
+                if no >= latest:
+                    raise
+                e.record_ledger(game_id, no, [])
+        if not self.cfg.foresee:
+            return
+        records = e.ledger_records(game_id)
+        foreseen = {no for no, st, _ in records if st == "foresee"}
+        for no, st, entries in records:
+            if st != "read" or no in foreseen:
+                continue
+            events = [str(x["id"]) for x in entries if x.get("type") == "event" and "id" in x]
+            try:
+                self._foresee_round(game_id, no, events)
+            except (LLMError, SmartKeeperError, ChronicleError):
+                if no >= latest:
+                    raise
+                e.record_ledger(game_id, no, [], stage="foresee")
+
+    def _round_text(self, game_id: str, no: int) -> tuple[recorder.RoundText, int] | None:
+        """一回合的裁定拼成的分段文字和回合结束的那一秒；这回合没有裁定就是 None。"""
         e = self.engine
         evs = [
             x
@@ -558,52 +606,90 @@ class KP:
             if x.type == "adjudication" and x.round_no == no
         ]
         if not evs:
-            return
+            return None
         adj = Adjudication.model_validate(evs[-1].payload["adjudication"])
         r = e.round(game_id, no)
         end = r.ended_second if r.ended_second is not None else r.started_second
-        names = e.ledger_names(game_id)
         controls = {p.id: e.controlled(game_id, p.id) for p in e.players(game_id)}
-        rt = recorder.round_text(adj, names, controls)
-        clock: list[LedgerEntry] = [{"type": "time", "at": end}]  # 账本的时钟走到回合结束
-        if not rt.text:
-            e.record_ledger(game_id, no, clock)
+        return recorder.round_text(adj, e.ledger_names(game_id), controls), end
+
+    def _players(self, game_id: str) -> set[str]:
+        e = self.engine
+        return {x for p in e.players(game_id) for x in e.controlled(game_id, p.id)}
+
+    def _record_round(self, game_id: str, no: int) -> None:
+        got = self._round_text(game_id, no)
+        if got is None:
             return
-        world, _ = e.ledger(game_id)
-        ents = world.get("entities")
-        people = {
-            str(x.get("id"))
-            for x in (ents if isinstance(ents, list) else [])
-            if isinstance(x, dict) and x.get("kind") == "person"
-        }
+        rt, end = got
+        e = self.engine
+        if not rt.text:
+            e.record_ledger(game_id, no, [])
+            return
         step = e.ledger_call(
             game_id,
             "read.prepare",
             [
                 {
                     "text": rt.text,
+                    "at": end,
                     "idPrefix": f"r{no}",
-                    "tick": "一秒（这段文字说的是到这一刻为止的这一回合）",
                     "language": self.ctx.language(game_id),
                 }
             ],
-            clock,
         )
-        answer = self._ledger_answer(game_id, step)
-        res = _obj(e.ledger_call(game_id, "read.accept", [step, answer], clock))
-        if not res.get("ok") and isinstance(res.get("retry"), list):
-            answer = self._ledger_answer(game_id, {**_obj(step), "messages": res["retry"]})
-            res = _obj(e.ledger_call(game_id, "read.accept", [step, answer], clock))
-        if not res.get("ok"):
-            raise LLMError("ledger.unreadable", str(res.get("problems"))[:500])
-        raw = res.get("entries")
-        entries = [x for x in raw if isinstance(x, dict)] if isinstance(raw, list) else []
-        players = {x for ents in controls.values() for x in ents}
-        kept = recorder.gate(entries, rt, recorder.quotes(answer), names, players, people, end)
-        e.record_ledger(game_id, no, [*clock, *kept])
+        entries = self._kernel_step(game_id, "ledger", "read", step)
+        e.record_ledger(game_id, no, recorder.gate(entries, rt, self._players(game_id)))
 
-    def _ledger_answer(self, game_id: str, step: JsonValue) -> str:
-        """内核准备好的那次模型调用（记账员用便宜的模型）。"""
+    def _foresee_round(self, game_id: str, no: int, events: list[str]) -> None:
+        """后果推演：从这一回合记下的事推出会引出什么（谁会去做什么、什么会自己发生、什么时候）。"""
+        e = self.engine
+        got = self._round_text(game_id, no) if events else None
+        if got is None:
+            e.record_ledger(game_id, no, [], stage="foresee")
+            return
+        rt, _ = got
+        players = self._players(game_id)
+        names = e.ledger_names(game_id)
+        step = e.ledger_call(
+            game_id,
+            "foresee.prepare",
+            [
+                {
+                    "events": list[JsonValue](events),
+                    "background": self.ctx.foresee_background(game_id, rt.text),
+                    "guidance": self.ctx.foresee_guidance(
+                        game_id, sorted(names.get(x, x) for x in players)
+                    ),
+                    "tick": "一秒",
+                    "idPrefix": f"c{no}",
+                    "language": self.ctx.language(game_id),
+                }
+            ],
+        )
+        entries = self._kernel_step(game_id, "foresee", "foresee", step)
+        e.record_ledger(game_id, no, recorder.gate_consequences(entries, players), stage="foresee")
+
+    def _kernel_step(
+        self, game_id: str, purpose: str, op: str, step: JsonValue
+    ) -> list[LedgerEntry]:
+        """叙事内核准备好的一次模型调用（用写反馈的便宜模型）：调模型，交给内核检查；不合格或被截断就照内核给的
+        重发一次。返回内核收下的条目。"""
+        e = self.engine
+        text, cut = self._kernel_answer(game_id, purpose, step)
+        res = _obj(e.ledger_call(game_id, f"{op}.accept", [step, text, {"cut": cut}]))
+        if not res.get("ok") and isinstance(res.get("retry"), list):
+            text, cut = self._kernel_answer(
+                game_id, purpose, {**_obj(step), "messages": res["retry"]}
+            )
+            res = _obj(e.ledger_call(game_id, f"{op}.accept", [step, text, {"cut": cut}]))
+        if not res.get("ok"):
+            raise LLMError(f"{purpose}.unreadable", str(res.get("problems"))[:500])
+        raw = res.get("entries")
+        return [x for x in raw if isinstance(x, dict)] if isinstance(raw, list) else []
+
+    def _kernel_answer(self, game_id: str, purpose: str, step: JsonValue) -> tuple[str, bool]:
+        """返回答案和“是不是到了输出上限才停的”。"""
         st = _obj(step)
         msgs = st.get("messages")
         listed = [m for m in (msgs if isinstance(msgs, list) else []) if isinstance(m, dict)]
@@ -616,9 +702,9 @@ class KP:
             for m in listed
             if m.get("role") != "system"
         ]
-        res = self._call("ledger", game_id, Prompt(system, ""), rest, judge=False)
+        res = self._call(purpose, game_id, Prompt(system, ""), rest, judge=False)
         self._mark(res, bool(res.text.strip()))
-        return res.text
+        return res.text, res.stop_reason in _CUT
 
     @staticmethod
     def _hook(hook: RoundHook | None, game_id: str, round_no: int) -> None:
@@ -717,13 +803,33 @@ class KP:
             self.engine.apply_adjudication(game_id, adj)
             return adj
 
+        due: list[dict[str, JsonValue]] = []
+        due_text = ""
+        if self.cfg.review_rounds > 0:
+            with contextlib.suppress(ChronicleError, SmartKeeperError):
+                due, due_text = self.ctx.due_consequences(game_id)
+
+        linted = [0]
+        declined: list[str] = []  # 最后一次审查还判“漏了”的后果
+
+        def lint(adj: Adjudication) -> list[Problem]:
+            # 实体记号只提醒一次；后果的审查最多 review_rounds 次
+            linted[0] += 1
+            hints = self.engine.untokened_entities(game_id, adj) if linted[0] == 1 else []
+            if due and linted[0] <= self.cfg.review_rounds:
+                missed = self._review_consequences(game_id, adj, due, due_text)
+                hints += missed
+                if linted[0] == self.cfg.review_rounds:
+                    declined[:] = [str(h.params.get("id")) for h in missed]
+            return hints
+
         try:
             owner = {
                 e: p.id
                 for p in self.engine.players(game_id)
                 for e in self.engine.controlled(game_id, p.id)
             }
-            return self._structured(
+            adj = self._structured(
                 "adjudicate",
                 game_id,
                 self.ctx.adjudicate(game_id),
@@ -731,11 +837,49 @@ class KP:
                 apply,
                 judge=True,
                 repair=lambda raw: repair_adjudication(raw, owner),
-                lint=lambda adj: self.engine.untokened_entities(game_id, adj),
+                lint=lint,
+                lint_rounds=max(1, self.cfg.review_rounds),
             )
         except (OutputError, ValidationFailed) as e:
             self._fail(game_id, e)  # 重试用尽：回合停在“待审核”，等管理员处理
             return None
+        if declined:
+            # 提醒满了裁定还是不演：当成 KP 定了它不发生，了结（否则每回合都挂着、都被提醒）
+            _, end = self.engine.round_window(game_id)
+            closed: list[LedgerEntry] = [
+                {"type": "consequence", "id": x, "over": True, "at": end} for x in declined
+            ]
+            with contextlib.suppress(SmartKeeperError):
+                self.engine.record_ledger(
+                    game_id, self.engine.round(game_id).no, closed, stage="review"
+                )
+        return adj
+
+    def _review_consequences(
+        self, game_id: str, adj: Adjudication, due: list[dict[str, JsonValue]], due_text: str
+    ) -> list[Problem]:
+        """审查：到时候了的后果在裁定里该演没演的，写成给裁定的提醒。审查自己出错就不提醒（不拦裁定）。"""
+        try:
+            out = self._structured(
+                "review_consequences",
+                game_id,
+                self.ctx.review_consequences(game_id, adj, due_text),
+                ConsequenceReviewOut,
+                lambda o: o,
+                judge=False,
+            )
+        except (LLMError, OutputError, ValidationFailed):
+            return []
+        what = {str(c.get("id")): str(c.get("what")) for c in due}
+        return [
+            Problem(
+                code="consequence.missed",
+                path="consequences",
+                params={"id": v.id, "what": what[v.id], "missing": v.reason},
+            )
+            for v in out.verdicts
+            if v.verdict == "missed" and v.id in what
+        ]
 
     def _write_outputs(self, game_id: str, adj: Adjudication) -> bool:
         """各玩家的反馈并行撰写，各自过泄密检查；有公共事件时写广播。全部成功返回 True。
@@ -842,6 +986,10 @@ def mentioned_entities(adj: Adjudication, player_id: str) -> set[str]:
     about = {x.about for x in adj.intel if x.player == player_id}
     about |= {x.about for x in adj.public_intel}
     return about | {eid for t in texts for eid in entity_tokens(t)}
+
+
+# 服务商说“到了输出上限才停”的几种写法
+_CUT = frozenset({"length", "max_tokens", "max_output_tokens"})
 
 
 def _obj(v: JsonValue) -> dict[str, JsonValue]:

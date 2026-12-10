@@ -17,6 +17,9 @@ class KPConfig:
     leak_check: bool = True  # 每份反馈过模型泄密检查（确定性的检查总是做）
     rolling_summary: bool = True  # 每轮发布后更新滚动摘要
     ledger: bool = True  # 每轮发布后由记账员把这一回合记进故事账本
+    foresee: bool = True  # 记账之后由后果推演从新记下的事推出后果
+    # 裁定交上来以后，审查拿它对照这段时间里该发生的后果，该演没演的提醒裁定改，最多几次（之后照收）
+    review_rounds: int = 2
     # 资料库（规则包的背景设定）：按剧本和角色卡挑的一层整局不变，放在上下文的固定部分；按本轮的文字挑的一层另算
     lore_game_chars: int = 6000
     lore_round_chars: int = 3000

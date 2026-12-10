@@ -113,6 +113,18 @@ class LeakOut(_Out):
     leaks: list[LeakItem] = []
 
 
+class ConsequenceVerdict(_Out):
+    id: str
+    verdict: Literal["done", "underway", "cannot", "missed"]
+    reason: str = ""
+
+
+class ConsequenceReviewOut(_Out):
+    """审查：到时候了的后果在这一回合的裁定里各有没有着落。"""
+
+    verdicts: list[ConsequenceVerdict] = []
+
+
 class RollOut(_Out):
     """掷某个实体角色卡上的掷骰公式字段，例如技能的伤害。"""
 

@@ -1,17 +1,16 @@
-"""记账员：读一回合的裁定，记进故事账本（发生的事、起因、谁知道、状况）。
+"""记账员和后果推演：读一回合的裁定，记进故事账本（发生的事、起因、谁知道、状况），再推出这些事会引出什么。
 
-读文字、出条目的是叙事内核准备好的一次模型调用（`read.prepare` / `read.accept`）；这里只做两件代码能做的事：
+读文字、出条目、推后果的都是叙事内核准备好的一次模型调用（`read.*`、`foresee.*`），时间由回合定、文字里没写到的人
+不收，内核自己管。这里只做代码能做、内核不知道的事：
 - 把裁定拼成按受众分段的文字（只有某些角色知道 / 所有人都知道 / 只有主持人知道）；
-- 模型交回来以后把关：时间由回合定；文字里没提名字的人不算在场、不算得知；谁知道一件事按它的原句出现在哪一段
-  由代码定（模型只能再加人）；玩家的角色不会被安排“将要做的事”（玩家自己决定）。
+- 谁知道一件事，按它的原句出现在哪一段由代码定（模型只能再加人）；
+- 玩家的角色不会被安排“将要做的事”（玩家自己决定）。
 """
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import cast
 
 from pydantic import JsonValue
 
@@ -81,23 +80,6 @@ def audience(quote: str, rt: RoundText) -> str | set[str] | None:
     return {x for aud in hits if isinstance(aud, tuple) for x in aud}
 
 
-def quotes(answer: str) -> dict[str, str]:
-    """模型原始答案里每件事的原句（内核交回的条目里不带原句），按标题对上。"""
-    try:
-        raw = cast(JsonValue, json.loads(answer))
-    except ValueError:
-        return {}
-    evs = raw.get("events") if isinstance(raw, dict) else None
-    out: dict[str, str] = {}
-    for e in evs if isinstance(evs, list) else []:
-        if not isinstance(e, dict):
-            continue
-        title, quote = e.get("title"), e.get("quote")
-        if isinstance(title, str) and isinstance(quote, str):
-            out[title] = quote
-    return out
-
-
 def _ids(v: JsonValue) -> list[str]:
     if isinstance(v, str):
         return [v]
@@ -108,46 +90,43 @@ def _js(xs: Iterable[str]) -> JsonValue:
     return list[JsonValue](xs)
 
 
-def gate(
-    entries: Sequence[LedgerEntry],
-    rt: RoundText,
-    said: Mapping[str, str],
-    names: Mapping[str, str],
-    players: set[str],
-    people: set[str],
-    end: int,
-) -> list[LedgerEntry]:
-    """把关（见模块说明）。said：标题 → 原句；players：玩家控制的实体；people：人（地点不查名字，常常是从上下文推断的）。"""
-
-    def named(i: str) -> bool:
-        return i not in people or names.get(i, i) in rt.text
-
+def gate(entries: Sequence[LedgerEntry], rt: RoundText, players: set[str]) -> list[LedgerEntry]:
+    """记账员读出的条目把关（见模块说明）。players：玩家控制的实体。"""
     out: list[LedgerEntry] = []
     for raw in entries:
         e = dict(raw)
         kind = e.get("type")
-        if kind == "time":
-            continue
-        e["at"] = end
         if kind == "event":
-            for f in ("actors", "affected"):
-                if f in e:
-                    e[f] = _js(x for x in _ids(e[f]) if named(x))
-            aud = audience(said.get(str(e.get("title")), ""), rt)
-            model = e.get("knownTo", PUBLIC)
-            if aud is not None and aud != PUBLIC:
+            aud = audience(str(e.get("quote") or ""), rt)
+            if aud == PUBLIC:
+                e["knownTo"] = PUBLIC
+            elif aud is not None:
+                model = e.get("knownTo", PUBLIC)
                 extra = [] if model == PUBLIC else _ids(model)
                 e["knownTo"] = _js(sorted(set(aud) | set(_ids(e.get("actors"))) | set(extra)))
-            if isinstance(e.get("knownTo"), list):
-                e["knownTo"] = _js(x for x in _ids(e["knownTo"]) if named(x) or x in players)
-        elif kind == "learn":
-            who = [x for x in _ids(e.get("who")) if named(x)]
-            if not who:
-                continue
-            e["who"] = _js(who)
-        elif kind in ("consequence", "grudge"):
-            doers = _ids(e.get("by")) + _ids(e.get("holder"))
-            if set(doers) & players:
-                continue
+        elif _plans_for(e, players):
+            continue
         out.append(e)
     return out
+
+
+def gate_consequences(entries: Sequence[LedgerEntry], players: set[str]) -> list[LedgerEntry]:
+    """后果推演的条目把关：要玩家的角色去做的后果去掉，只被去掉的后果用到的新人物也去掉。"""
+    kept = [e for e in entries if not _plans_for(e, players)]
+    used = {
+        x for e in kept if e.get("type") != "entity" for k in ("by", "to") for x in _ids(e.get(k))
+    }
+    out: list[LedgerEntry] = []
+    for e in kept:
+        ent = e.get("entity")
+        if e.get("type") == "entity" and isinstance(ent, dict) and ent.get("id") not in used:
+            continue
+        out.append(e)
+    return out
+
+
+def _plans_for(e: LedgerEntry, players: set[str]) -> bool:
+    """一条还没了结的“将要做的事”（后果、仇）要玩家的角色去做。"""
+    if e.get("type") not in ("consequence", "grudge") or e.get("over"):
+        return False
+    return bool(set(_ids(e.get("by")) + _ids(e.get("holder"))) & players)

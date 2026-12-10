@@ -102,16 +102,20 @@ def world(
     known: Mapping[str, tuple[str, str]],
     name_of: Callable[[str], tuple[str, str] | None],
     language: str,
+    looks: Mapping[str, str] | None = None,
 ) -> JsonDict:
-    """known：现在世界里的人和地点（id → (名字, 种类)）；name_of 给条目里提到、世界里已经没有的 id 找名字（地物等）。"""
+    """known：现在世界里的人和地点（id → (名字, 种类)）；name_of 给条目里提到、世界里已经没有的 id 找名字（地物等）；
+    looks：人的样子（文字只用样子说到某人时，内核靠它认出是谁）。"""
     mine = own_entities(entries)
     ents: dict[str, tuple[str, str]] = dict(known)
     for i in sorted(referenced_ids(entries) - set(ents) - mine):
         ents[i] = name_of(i) or (i, "other")
-    return {
-        "language": language,
-        "predicates": PREDICATES,
-        "entities": [
-            {"id": i, "name": n, "kind": k} for i, (n, k) in ents.items() if i not in mine
-        ],
-    }
+    out: list[JsonValue] = []
+    for i, (n, k) in ents.items():
+        if i in mine:
+            continue
+        ent: dict[str, JsonValue] = {"id": i, "name": n, "kind": k}
+        if looks and looks.get(i):
+            ent["description"] = looks[i]
+        out.append(ent)
+    return {"language": language, "predicates": PREDICATES, "entities": out}

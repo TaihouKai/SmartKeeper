@@ -7710,28 +7710,52 @@ class Engine:
             f = m.feature(i)
             return (f.name or f.id, "place") if f is not None else None
 
+        pack = self.rulepack(game_id)
+        looks = {
+            eid: look.strip()[:200]
+            for eid in _obj(state.get("entities"))
+            if (look := self._appearance(state, pack, eid)).strip()
+        }
         lang = self.game(game_id).settings.kp_language
-        return ledger.world(entries, known, name_of, lang), entries
+        return ledger.world(entries, known, name_of, lang, looks), entries
 
-    def ledger_rounds(self, game_id: str) -> set[int]:
-        """记账员已经记过的回合。"""
-        evs = self._events.view_for(game_id, KP, types=["ledger_recorded"])
-        return {int(cast(int, e.payload.get("round"))) for e in evs}
+    def ledger_records(self, game_id: str) -> list[tuple[int, str, list[LedgerEntry]]]:
+        """记账员、后果推演和审查写下的每一份：(回合, 哪一步, 条目)。哪一步是 `read`（记账员读裁定）、`foresee`
+        （后果推演）或 `review`（审查了结的后果）。"""
+        out: list[tuple[int, str, list[LedgerEntry]]] = []
+        for e in self._events.view_for(game_id, KP, types=["ledger_recorded"]):
+            raw = e.payload.get("entries")
+            entries = [x for x in raw if isinstance(x, dict)] if isinstance(raw, list) else []
+            stage = str(e.payload.get("stage") or "read")
+            out.append((int(cast(int, e.payload.get("round"))), stage, entries))
+        return out
 
-    def ledger_call(
+    def ledger_rounds(self, game_id: str, stage: str = "read") -> set[int]:
+        """这一步已经做过的回合（默认：记账员记过的）。"""
+        return {no for no, st, _ in self.ledger_records(game_id) if st == stage}
+
+    def ledger_call(self, game_id: str, op: str, args: Sequence[JsonValue]) -> JsonValue:
+        """问账本（`query.*`），或让叙事内核准备、检查一步模型调用（`read.*`、`foresee.*`）。"""
+        return self.ledger_calls(game_id, [(op, args)])[0]
+
+    def ledger_calls(
+        self, game_id: str, calls: Sequence[tuple[str, Sequence[JsonValue]]]
+    ) -> list[JsonValue]:
+        """一次拼好账本，问好几个问题（每次拼账本要读事件日志）。"""
+        world, entries = self.ledger(game_id)
+        return [self._chronicle.call(op, world, entries, args) for op, args in calls]
+
+    def record_ledger(
         self,
         game_id: str,
-        op: str,
-        args: Sequence[JsonValue],
-        extra: Sequence[LedgerEntry] = (),
-    ) -> JsonValue:
-        """问账本（`query.*`），或让叙事内核准备、检查一步模型调用（`read.*`、`foresee.*`）。
-        extra：还没写进日志、先接在账本后面的条目（例如这一回合的时钟）。"""
-        world, entries = self.ledger(game_id)
-        return self._chronicle.call(op, world, [*entries, *extra], args)
-
-    def record_ledger(self, game_id: str, round_no: int, entries: Sequence[LedgerEntry]) -> Event:
-        """记账员读完一回合记下的条目（kp_only）。先让内核整本归并一遍，不合格就不写。"""
+        round_no: int,
+        entries: Sequence[LedgerEntry],
+        stage: str = "read",
+    ) -> Event:
+        """记账员（`read`）、后果推演（`foresee`）或审查（`review`：提醒满了裁定还是不演的后果，了结）为一回合写下的
+        条目（kp_only）。先让内核整本归并一遍，不合格就不写。"""
+        if stage not in ("read", "foresee", "review"):
+            raise ValidationFailed("ledger.bad_stage", stage=stage)
         world, old = self.ledger(game_id)
         try:
             self._chronicle.call("query.now", world, [*old, *entries], [])
@@ -7743,7 +7767,7 @@ class Engine:
             type="ledger_recorded",
             actor=KP,
             visibility=Visibility.kp_only(),
-            payload={"round": round_no, "entries": list(entries)},
+            payload={"round": round_no, "stage": stage, "entries": list(entries)},
         )
         return self._events.append(game_id, round_no, [ev])[0]
 

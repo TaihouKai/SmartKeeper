@@ -136,6 +136,8 @@ def install_handlers(g: Game) -> None:
     llm.on("leak_check", lambda c: '{"leaks": []}')
     llm.on("summary", lambda c: "摘要。")
     llm.on("ledger", lambda c: json.dumps({"events": []}))
+    llm.on("foresee", lambda c: json.dumps({"consequences": []}))
+    llm.on("review_consequences", lambda c: json.dumps({"verdicts": []}))
 
 
 def new_game(

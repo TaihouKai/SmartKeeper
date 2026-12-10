@@ -19,7 +19,7 @@ from smartkeeper.contracts import (
     Point,
 )
 from smartkeeper.engine import Engine, kp_meta, place_names_in, split_front_matter
-from smartkeeper.kp import lore, templates
+from smartkeeper.kp import lore, recorder, templates
 from smartkeeper.kp.config import KPConfig
 from smartkeeper.kp.render import (
     dumps,
@@ -750,8 +750,8 @@ class Contexts:
         around = {
             x for a in actors for k in ("sight", "presence") for x in seen.get(a, {}).get(k, [])
         }
-        memory_text = self._ledger_text(
-            game_id, actors | targets | around | features, [x for x in all_texts if x]
+        memory_text, due_text = self._ledger_text(
+            game_id, actors | targets | around | features, [x for x in all_texts if x], end
         )
         quoted = [x for x in kp_view if x.seq in quotes]
 
@@ -802,6 +802,10 @@ class Contexts:
             section(
                 "故事账本里想起的旧事（和本轮的人、地点、行动有关的，连同起因和后果）与人和地点的状况",
                 memory_text,
+            ),
+            section(
+                "到时候了的后果（之前的事引出的、这段时间里该发生的；怎么处理见任务说明）",
+                due_text or "（没有）",
             ),
             section("玩家用引用按钮引用的原文", render_events(quoted, names)),
             section(
@@ -866,41 +870,120 @@ class Contexts:
             parts.append(section("空间查询结果", dumps(queries)))
         return "\n".join(parts)
 
-    def _ledger_text(self, game_id: str, about: set[str], texts: Sequence[str]) -> str:
-        """从故事账本回想：按本轮的人、地点和行动文字找旧事（内核顺着因果往两头带出起因和后果），再列这些人和地点
-        记下的状况。"""
+    def _ledger_text(
+        self, game_id: str, about: set[str], texts: Sequence[str], end: int
+    ) -> tuple[str, str]:
+        """从故事账本回想：按本轮的人、地点和行动文字找旧事（内核顺着因果往两头带出起因和后果），这些人和地点
+        记下的状况，以及他们身上还没到时候的后果。另返回这段时间里到时候了的后果（单独一节）。"""
         e = self.e
-        world, _ = e.ledger(game_id)
-        ents = world.get("entities")
-        named = {
-            str(x.get("id")): str(x.get("name"))
-            for x in (ents if isinstance(ents, list) else [])
-            if isinstance(x, dict)
-        }
+        named = self._ledger_names(game_id)
         ids = sorted(about & set(named))
         query: dict[str, JsonValue] = {"limit": self.cfg.recall_limit}
         if ids:
-            query["about"] = list(ids)
+            query["about"] = list[JsonValue](ids)
         if texts:
             query["text"] = "\n".join(texts)
-        lines: list[str] = []
+        calls: list[tuple[str, Sequence[JsonValue]]] = [("query.consequences", [{"at": end}])]
+        calls += [("query.entity", [i]) for i in ids]
         if len(query) > 1:
-            got = e.ledger_call(game_id, "query.recall", [query])
-            for ev in got if isinstance(got, list) else []:
-                if isinstance(ev, dict):
-                    lines.append(_ledger_event(ev, named))
+            calls.append(("query.recall", [query]))
+        got = e.ledger_calls(game_id, calls)
+        pending = _dicts(got[0])
+        recalled = _dicts(got[-1]) if len(query) > 1 else []
+        lines = [_ledger_event(ev, named) for ev in recalled]
         states: list[str] = []
-        for i in ids:
-            got = e.ledger_call(game_id, "query.entity", [i])
-            facts = got.get("facts") if isinstance(got, dict) else None
-            for f in facts if isinstance(facts, list) else []:
-                if isinstance(f, dict) and f.get("value") is not None:
+        for i, facts in zip(ids, got[1 : 1 + len(ids)], strict=True):
+            for f in _dicts(facts.get("facts") if isinstance(facts, dict) else None):
+                if f.get("value") is not None:
                     states.append(
                         f"- {named[i]}（{i}）的 {f.get('predicate')}：{f.get('value')}（第 {f.get('since')} 秒起）"
                     )
         if states:
             lines += ["", "状况：", *states]
-        return "\n".join(lines)
+        due = [c for c in pending if _due(c, end)]
+        later = [
+            c
+            for c in pending
+            if not _due(c, end) and set(_strs(c.get("by")) + _strs(c.get("to"))) & set(ids)
+        ]
+        titles = self._event_titles(game_id, [*due, *later], recalled)
+        if later:
+            lines += ["", "这些人身上在等的后果（还没到时候）："]
+            lines += [_consequence_line(c, named, titles) for c in later]
+        return "\n".join(lines), "\n".join(_consequence_line(c, named, titles) for c in due)
+
+    def _ledger_names(self, game_id: str) -> dict[str, str]:
+        world, _ = self.e.ledger(game_id)
+        return {str(x.get("id")): str(x.get("name")) for x in _dicts(world.get("entities"))}
+
+    def _event_titles(
+        self,
+        game_id: str,
+        consequences: Sequence[Mapping[str, JsonValue]],
+        known: Sequence[Mapping[str, JsonValue]],
+    ) -> dict[str, str]:
+        """后果的起因事件的标题（回想里已经有的不再问）。"""
+        titles = {str(ev.get("id")): str(ev.get("title")) for ev in known}
+        need = sorted({x for c in consequences for x in _strs(c.get("because"))} - set(titles))
+        if need:
+            got = self.e.ledger_call(
+                game_id, "query.recall", [{"events": list[JsonValue](need), "limit": len(need)}]
+            )
+            titles |= {str(ev.get("id")): str(ev.get("title")) for ev in _dicts(got)}
+        return titles
+
+    def due_consequences(self, game_id: str) -> tuple[list[dict[str, JsonValue]], str]:
+        """这一轮（到本轮结束）到时候了的后果，和写给审查看的文字。去做的人还不知道起因的不算（内核的 unaware）。"""
+        _, end = self.e.round_window(game_id)
+        due = [
+            c
+            for c in _dicts(self.e.ledger_call(game_id, "query.consequences", [{"at": end}]))
+            if _due(c, end)
+        ]
+        named = self._ledger_names(game_id)
+        titles = self._event_titles(game_id, due, [])
+        return due, "\n".join(_consequence_line(c, named, titles) for c in due)
+
+    def foresee_background(self, game_id: str, text: str) -> str:
+        """后果推演用的世界背景：剧本（全部），按剧本和角色卡挑的资料，按这一回合的文字挑的资料。"""
+        game_lore, picked = self._game_lore(game_id)
+        round_lore, _ = self._lore(
+            game_id, [text], LORE_ROUND, self.cfg.lore_round_chars, exclude=picked
+        )
+        return "\n".join(
+            x
+            for x in (
+                section("剧本（全部）", self._scenario(game_id, kp=True)),
+                game_lore,
+                round_lore,
+            )
+            if x
+        )
+
+    def foresee_guidance(self, game_id: str, players: Sequence[str]) -> str:
+        lang = templates.language_name(self.language(game_id))
+        return templates.render("foresee_guidance", players="、".join(players), language=lang)
+
+    def review_consequences(self, game_id: str, adj: Adjudication, due: str) -> Prompt:
+        """审查：拿本轮的裁定对照到时候了的后果。"""
+        e = self.e
+        names = e.ledger_names(game_id)
+        controls = {p.id: e.controlled(game_id, p.id) for p in e.players(game_id)}
+        told = recorder.round_text(adj, names, controls).text
+        moves = [
+            f"- {names.get(m.entity, m.entity)} 移动到 {m.inside or f'({m.to.x:.0f}, {m.to.y:.0f})'}"
+            for m in adj.movements
+        ]
+        now, end = e.round_window(game_id)
+        user = "\n".join(
+            [
+                section("本轮的时间段", f"从游戏内第 {now} 秒到第 {end} 秒"),
+                section("到时候了的后果", due),
+                section("本轮的裁定（按谁知道分段）", told),
+                section("本轮裁定里 NPC 的移动", "\n".join(moves) or "（没有）"),
+            ]
+        )
+        return Prompt(self._system(game_id, "review_consequences"), user)
 
     def plan(self, game_id: str) -> Prompt:
         body = self._round_body(game_id, include_results=False)
@@ -1285,3 +1368,39 @@ def _ledger_event(ev: Mapping[str, JsonValue], names: Mapping[str, str]) -> str:
         else str(ev.get("title"))
     )
     return f"- 第 {when} 秒 [{ev.get('id')}] {body}（{'；'.join(bits)}）"
+
+
+def _dicts(v: JsonValue) -> list[dict[str, JsonValue]]:
+    return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+
+
+def _strs(v: JsonValue) -> list[str]:
+    if isinstance(v, str):
+        return [v]
+    return [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
+
+
+def _due(c: Mapping[str, JsonValue], end: int) -> bool:
+    """到时候了（最早的时刻不晚于本轮结束），且去做的人都知道起因。"""
+    comes = c.get("comes")
+    return isinstance(comes, int | float) and comes <= end and not _strs(c.get("unaware"))
+
+
+def _consequence_line(
+    c: Mapping[str, JsonValue], names: Mapping[str, str], titles: Mapping[str, str]
+) -> str:
+    def who(v: JsonValue) -> str:
+        return "、".join(f"{names.get(x, x)}（{x}）" for x in _strs(v))
+
+    bits = [
+        "起因：" + "、".join(f"[{x}] {titles.get(x, '')}".strip() for x in _strs(c.get("because")))
+    ]
+    bits.append("去做的：" + (who(c.get("by")) or "没有人，会自己发生"))
+    if who(c.get("to")):
+        bits.append("落到：" + who(c.get("to")))
+    bits.append(f"第 {c.get('comes')} 秒起")
+    if c.get("lapses") is not None:
+        bits.append(f"过了第 {c.get('lapses')} 秒就不会再发生")
+    if c.get("hostile"):
+        bits.append("带敌意")
+    return f"- [{c.get('id')}] {c.get('what')}（{'；'.join(bits)}）"

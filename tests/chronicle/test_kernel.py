@@ -42,7 +42,7 @@ LEDGER: list[dict[str, Any]] = [
 
 
 def test_the_api_version_is_known() -> None:
-    assert K.api_version.startswith("0.3")
+    assert K.api_version.startswith("0.4")
 
 
 def test_a_fact_carries_the_event_that_made_it() -> None:
