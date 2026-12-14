@@ -467,8 +467,14 @@ class KP:
             try:
                 # 规划做完了（例如在等应对、或者等完了接着来）就不再重新规划
                 if not self.engine.plan_done(game_id):
-                    self._check_claims(game_id)
-                    self._run_plan(game_id)
+                    steps = self._minds_steps(game_id)
+                    with ThreadPoolExecutor(max_workers=1) as pool:
+                        thinking = pool.submit(self._think, game_id, steps)
+                        self._check_claims(game_id)
+                        self._run_plan(game_id)
+                        thought = thinking.result()
+                    if thought:
+                        self.engine.record_minds(game_id, thought)
                     self.engine.mark_plan_done(game_id)
                 if self.engine.pending_reactions(game_id):
                     return  # 有人被攻击、还没选怎么应对：等他交了再接着裁定（没有时限）
@@ -670,6 +676,43 @@ class KP:
         )
         entries = self._kernel_step(game_id, "foresee", "foresee", step)
         e.record_ledger(game_id, no, recorder.gate_consequences(entries, players), stage="foresee")
+
+    def _minds_steps(self, game_id: str) -> list[JsonValue]:
+        """NPC 先想再动：这回合要先想一想的 NPC 按场景分组，每组一次叙事内核的 `deliberate`。这里只准备请求
+        （读的都是回合开始时的局面，在规划检定改动什么之前）；出错就不想，不挡回合。"""
+        if not self.cfg.deliberate:
+            return []
+        e = self.engine
+        try:
+            leave = sorted(self._players(game_id))
+            steps: list[JsonValue] = []
+            for people in self.ctx.npc_groups(game_id):
+                text, background = self.ctx.deliberate_input(game_id, people)
+                args: dict[str, JsonValue] = {
+                    "people": list[JsonValue](people),
+                    "text": text,
+                    "leave": list[JsonValue](leave),
+                    "background": background,
+                    "rules": [
+                        "这是接下来这一回合（几分钟游戏时间）里的打算：打算做的要是他这段时间里真做得到的",
+                    ],
+                    "language": self.ctx.language(game_id),
+                }
+                steps.append(e.ledger_call(game_id, "deliberate.prepare", [args]))
+            return steps
+        except (ChronicleError, SmartKeeperError):
+            return []
+
+    def _think(self, game_id: str, steps: list[JsonValue]) -> list[JsonValue]:
+        """调模型想（各组依次），交内核检查，返回盘算。哪一组想不出来就跳过那一组。"""
+        out: list[JsonValue] = []
+        for step in steps:
+            try:
+                raw = self._kernel_run(game_id, "deliberate", "deliberate", step).get("minds")
+            except (LLMError, OutputError, SmartKeeperError, ChronicleError):
+                continue
+            out += [x for x in raw if isinstance(x, dict)] if isinstance(raw, list) else []
+        return out
 
     def _kernel_step(
         self, game_id: str, purpose: str, op: str, step: JsonValue

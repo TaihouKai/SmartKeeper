@@ -15,11 +15,13 @@ from smartkeeper.contracts import (
     KP,
     USE_SEP,
     Adjudication,
+    ChronicleError,
     Intent,
     Point,
+    SmartKeeperError,
 )
 from smartkeeper.engine import Engine, kp_meta, place_names_in, split_front_matter
-from smartkeeper.kp import lore, recorder, templates
+from smartkeeper.kp import lore, minds, recorder, templates
 from smartkeeper.kp.config import KPConfig
 from smartkeeper.kp.render import (
     dumps,
@@ -873,6 +875,16 @@ class Contexts:
                 )
             )
             parts.append(section("空间查询结果", dumps(queries)))
+            thought = e.npc_minds(game_id)
+            if thought:
+                parts.append(
+                    section(
+                        "NPC 此刻的盘算（裁定前替他们各自想好的，每个人只按自己知道的事想；不知道玩家这回合要做什么。"
+                        "演 NPC 时照这个：要什么、打算怎么做；看出的事里“会说出口”的可以说，“露在脸上”的只写神色举止，"
+                        "“藏在心里”的不表现出来。玩家的行动改变了局面时，照“别人有反应时”和他的为人去应对）",
+                        minds.minds_text(thought, lambda x: f"{names.get(x, x)}（{x}）"),
+                    )
+                )
         return "\n".join(parts)
 
     def _ledger_text(
@@ -969,6 +981,43 @@ class Contexts:
             )
             if x
         )
+
+    def npc_groups(self, game_id: str) -> list[list[str]]:
+        """这回合要先想一想的 NPC，按场景分组（见 minds.npc_groups）：察觉得到玩家角色的，玩家行动指向的，
+        身上有到时候了的后果要做的。只算账本里有的人。"""
+        e = self.e
+        players = {x for p in e.players(game_id) for x in e.controlled(game_id, p.id)}
+        also = {t for a in e.activities(game_id).values() for st in a.steps for t in st.targets}
+        try:
+            due, _ = self.due_consequences(game_id)
+            also |= {x for c in due for x in _strs(c.get("by"))}
+        except (ChronicleError, SmartKeeperError):
+            pass
+        known = set(self._ledger_names(game_id))
+        seen = {n: s for n, s in e.npc_perception(game_id).items() if n in known}
+        return minds.npc_groups(seen, players, also)
+
+    def deliberate_input(self, game_id: str, people: Sequence[str]) -> tuple[str, str]:
+        """一组 NPC 想的时候给内核的：他们此刻面对的局面（引擎按回合开始时算的，和对话模式里扮演 NPC 的同一份；
+        不含玩家这回合声明的行动：那还没发生），和背景（剧本、挑的资料、这些 NPC 的角色卡）。"""
+        names = self._ledger_names(game_id)
+        know = {n: self.e.npc_knowledge(game_id, n) for n in people}
+        text = minds.moment_text(know, lambda x: names.get(x, x))
+        game_lore, _ = self._game_lore(game_id)
+        ents = self.e.world_state(game_id).get("entities")
+        sheets: dict[str, JsonValue] = {
+            n: ents.get(n) for n in people if isinstance(ents, dict) and n in ents
+        }
+        background = "\n".join(
+            x
+            for x in (
+                section("剧本（全部）", self._scenario(game_id, kp=True)),
+                game_lore,
+                section("这些 NPC 的角色卡和状态", dumps(sheets)),
+            )
+            if x
+        )
+        return text, background
 
     def foresee_guidance(self, game_id: str, players: Sequence[str]) -> str:
         lang = templates.language_name(self.language(game_id))

@@ -2721,6 +2721,37 @@ class Engine:
                 )
             return {"now": clock_text(state, now), "seen": seen, "talks": talks}
 
+    def npc_perception(self, game_id: str) -> dict[str, list[str]]:
+        """每个活着的 NPC 此刻（回合开始时的位置）察觉得到的实体，看得见的和只感到气息的都算（什么也察觉
+        不到的也列，是空的）。给 KP 挑这回合要先想一想的 NPC、按场景分组。"""
+        with self._lock:
+            state = self._state(game_id)
+            space = self._space(game_id)
+            return {
+                e: sorted(sightings.perceived(space, e)) if e in space.bodies else []
+                for e in sorted(space.entities)
+                if e not in space.owner and not self._dead(state, e)
+            }
+
+    def record_minds(self, game_id: str, minds: Sequence[JsonValue]) -> Event:
+        """NPC 这回合先想好的盘算（叙事内核 `deliberate` 收下的，kp_only），记在这一次规划里。"""
+        with self._lock:
+            r = self._require(game_id, "roll")
+            ev = NewEvent(
+                type="npc_minds",
+                actor=KP,
+                visibility=Visibility.kp_only(),
+                payload={"minds": list(minds)},
+            )
+            return self._events.append(game_id, r.no, [ev])[0]
+
+    def npc_minds(self, game_id: str) -> list[JsonValue]:
+        """这一次规划里 NPC 先想好的盘算（没有就是空的）。"""
+        r = self.round(game_id)
+        evs = [x for x in self.current_attempt(game_id, r.no) if x.type == "npc_minds"]
+        raw = evs[-1].payload.get("minds") if evs else None
+        return list(raw) if isinstance(raw, list) else []
+
     def talks(self, game_id: str) -> list[Talk]:
         """全部对话，状态由对话事件推出来。"""
         out: dict[str, Talk] = {}

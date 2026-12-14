@@ -200,6 +200,7 @@ def install_scripted(llm: FakeLLM, engine: Engine) -> None:
     llm.on("summary", lambda c: "（脚本化 KP）摘要。")
     llm.on("ledger", lambda c: json.dumps({"events": []}))
     llm.on("foresee", lambda c: json.dumps({"consequences": []}))
+    llm.on("deliberate", lambda c: json.dumps({"minds": []}))
     llm.on("review_consequences", lambda c: json.dumps({"verdicts": []}))
     llm.on(
         "npc_talk",

@@ -51,6 +51,8 @@ EventType = Literal[
     "charges_seen",
     # 记账员读完一回合的裁定后记进故事账本的条目（kp_only；账本只从这些事件推出来）
     "ledger_recorded",
+    # NPC 在裁定前先想好的盘算（叙事内核的 deliberate；kp_only，记在这一次规划里）
+    "npc_minds",
 ]
 
 KP = "kp"
