@@ -24,6 +24,9 @@ class KPConfig:
     setting_chars: int = 4000
     setting_most: int | None = None
     setting_turns: int = 3
+    # 别的调用按文字取的设定：按剧本和角色卡取的一层整局不变，放在上下文的固定部分；按这次的文字取的一层另算
+    setting_game_chars: int = 6000
+    setting_said_chars: int = 3000
     # 裁定交上来以后，审查拿它对照这段时间里该发生的后果，该演没演的提醒裁定改，最多几次（之后照收）
     review_rounds: int = 2
     # 资料库（规则包的背景设定）：按剧本和角色卡挑的一层整局不变，放在上下文的固定部分；按本轮的文字挑的一层另算

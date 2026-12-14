@@ -170,11 +170,45 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.6; }
 .sk-ref > .sk-md { border-left: 3px solid var(--accent); padding: 2px 10px; margin: 4px 0; background: var(--card); }
 /* 规则书页面 */
 .sk-rulebook { max-width: 900px; }
+.sk-rulebook.sk-wide { max-width: 1400px; }
 .sk-toc { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0 16px; background: var(--card); }
 .sk-toc ul { margin: 4px 0; padding-left: 0; list-style: none; columns: 2 220px; }
 .sk-toc li.lv2 { padding-left: 1em; font-size: 14px; }
 /* 规则书页面的资料库：左边索引、右边正文；手机上上下排 */
 .sk-lore-search { width: 100%; margin: 8px 0; }
+.sk-setting-tools { align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.sk-setting-search { flex: 1 1 240px; }
+.sk-setting-legend { display: flex; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 0.9em; }
+.sk-setting-found { display: flex; gap: 4px 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.sk-setting-body { display: grid; grid-template-columns: 1fr minmax(260px, 380px); gap: 16px; align-items: start; }
+.sk-graph { width: 100%; height: 72vh; border: 1px solid var(--line); border-radius: 8px; background: var(--card); touch-action: none; user-select: none; cursor: grab; }
+.sk-graph marker path { fill: var(--muted); }
+.sk-edge line { stroke: var(--muted); stroke-opacity: 0.45; stroke-width: 1; }
+.sk-edge.on line { stroke: var(--accent); stroke-opacity: 1; stroke-width: 1.6; }
+.sk-edge.dim { opacity: 0.15; }
+.sk-edge text { fill: var(--accent); paint-order: stroke; stroke: var(--card); }
+.sk-node { cursor: pointer; }
+.sk-node circle { stroke: var(--card); stroke-width: 1.5; }
+.sk-node.premise circle { stroke: var(--fg); stroke-dasharray: 2 2; }
+.sk-node.open circle { stroke: var(--fg); stroke-width: 3; stroke-dasharray: none; }
+.sk-node.dim { opacity: 0.18; }
+.sk-node text { fill: var(--fg); paint-order: stroke; stroke: var(--card); pointer-events: none; }
+.sk-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; }
+.sk-dot.premise { border: 1.5px dashed var(--fg); box-sizing: border-box; }
+.k-concept circle, .sk-dot.k-concept { fill: #4c78a8; background: #4c78a8; }
+.k-rule circle, .sk-dot.k-rule { fill: #e45756; background: #e45756; }
+.k-ability circle, .sk-dot.k-ability { fill: #54a24b; background: #54a24b; }
+.k-precedent circle, .sk-dot.k-precedent { fill: #b279a2; background: #b279a2; }
+.k-danger circle, .sk-dot.k-danger { fill: #f58518; background: #f58518; }
+.sk-setting-entry { max-height: 72vh; overflow-y: auto; }
+.sk-setting-entry h2 { margin-top: 0; }
+.sk-setting-premise { border-left: 3px solid var(--warn); padding-left: 8px; }
+.sk-setting-links { padding-left: 18px; }
+@media (max-width: 760px) {
+  .sk-setting-body { grid-template-columns: 1fr; }
+  .sk-graph { height: 55vh; }
+  .sk-setting-entry { max-height: none; }
+}
 .sk-lore-body { display: grid; grid-template-columns: minmax(180px, 260px) 1fr; gap: 16px; align-items: start; }
 .sk-lore-index { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-height: 70vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--card); }
 .sk-lore-index .sk-link { text-align: left; }

@@ -6,7 +6,8 @@ import json
 
 from pydantic import JsonValue
 
-from smartkeeper.contracts import KP, GroupPreset, RulePack, SettingGraph
+from smartkeeper.contracts import KP, ActionItem, GroupPreset, Intent, RulePack, SettingGraph
+from smartkeeper.kp import setting
 from smartkeeper.llm import FakeCall
 from tests.fixtures import load_pack
 from tests.kp.harness import Game, new_game
@@ -134,8 +135,11 @@ def test_the_adjudication_gets_the_setting_its_texts_name_and_it_is_carried() ->
     g.play_round({p: "我运转法力回路，占卜那个包裹的去向"})
     judge = g.llm.by_purpose("adjudicate")[-1].prompt
     assert "BASIS_MARK" in judge
+    # 角色卡上标了魔术师、魔术：这局常用的设定里给了全文，这回合那段只写名字和为什么在场
+    game = judge.split("## 这局常用的设定")[1].split("\n## ")[0]
+    assert "### 魔术（概念；文字提到「魔术」）" in game
     block = judge.split("## 这回合在场的设定")[1].split("\n## ")[0]
-    assert "### 魔术（概念；文字提到「法力回路」）" in block
+    assert "### 魔术（文字提到「法力回路」；全文见上面）" in block
     assert "魔术会留下痕迹" in block  # 魔术受制于它
     assert "前提：那片土地有灵脉。PREMISE_MARK" in block  # 只在某些条件下成立：条件跟着节点给
     assert "### 魔术师" in block  # 他是魔术师
@@ -150,7 +154,42 @@ def test_the_adjudication_gets_the_setting_its_texts_name_and_it_is_carried() ->
     # 下一回合文字不再提：提到过的照样在场
     g.play_round({p: "我四处看看。"})
     block = g.llm.by_purpose("adjudicate")[-1].prompt.split("## 这回合在场的设定")[1]
-    assert "### 魔术（概念；前几回合提到过，还在场）" in block
+    assert "### 魔术（前几回合提到过，还在场；全文见上面）" in block
+
+
+def test_chat_and_instant_actions_get_the_setting_their_texts_name() -> None:
+    g = _game()
+    p = g.players[0]
+    g.play_round()
+    g.engine.post_kp_chat(p, "法力回路是什么？")
+    g.kp.answer_chat(p)
+    chat = g.llm.by_purpose("chat")[-1].prompt
+    block = chat.split("## 这次提到的设定")[1].split("\n## ")[0]
+    assert "### 魔术（概念；文字提到「法力回路」）" in block and "PREMISE_MARK" in block
+
+    me = g.ents(p)[0]
+    g.llm.on("instant", lambda c: json.dumps({"result": "好了。", "state_patch": []}))
+    quick = Intent(items=(ActionItem(actor=me, verb="运转", act_seconds=2),), instant=True)
+    g.kp.instant_action(p, "我运转法力回路", quick)
+    assert "### 魔术（文字提到「法力回路」；全文见上面）" in g.llm.by_purpose("instant")[-1].prompt
+
+
+def test_a_node_given_above_is_only_named() -> None:
+    reading: dict[str, JsonValue] = {
+        "nodes": [
+            {
+                "id": "a",
+                "kind": "concept",
+                "name": "甲",
+                "full": True,
+                "text": "TEXT_A",
+                "gist": "g",
+            },
+            {"id": "b", "kind": "rule", "name": "乙", "full": True, "text": "TEXT_B", "gist": "g"},
+        ]
+    }
+    out = setting.reading_text(reading, lambda x: x, given=["a"])
+    assert "TEXT_A" not in out and "### 甲（；全文见上面）" in out and "TEXT_B" in out
 
 
 def test_without_a_setting_graph_nothing_changes() -> None:

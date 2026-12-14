@@ -525,3 +525,77 @@ def public_lore(pack: RulePack) -> list[LoreOut]:
 
 def lore_count(pack: RulePack) -> int:
     return sum(1 for x in pack.lore if not x.disabled)
+
+
+class SettingPartOut(BaseModel):
+    part: str
+    text: str
+
+
+class SettingNodeOut(BaseModel):
+    """设定图谱的一个节点（规则书页面上翻阅）。premise：只在什么条件下成立（处处成立的是空）。"""
+
+    id: str
+    kind: str
+    name: str
+    aliases: list[str] = []
+    gist: str = ""
+    text: str = ""
+    premise: str = ""
+    parts: list[SettingPartOut] = []
+
+
+class SettingLinkOut(BaseModel):
+    source: str
+    target: str
+    label: str = ""
+
+
+class SettingOut(BaseModel):
+    """规则书页面上能翻的设定图谱：总说明、节点和连线。没有设定图谱的是空的。"""
+
+    basis: str = ""
+    nodes: list[SettingNodeOut] = []
+    links: list[SettingLinkOut] = []
+
+
+def _str(v: object) -> str:
+    return v if isinstance(v, str) else ""
+
+
+def public_setting(pack: RulePack) -> SettingOut:
+    g = pack.setting
+    if g is None:
+        return SettingOut()
+    nodes = [
+        SettingNodeOut(
+            id=_str(n.get("id")),
+            kind=_str(n.get("kind")),
+            name=_str(n.get("name")),
+            aliases=[a for a in a_list if isinstance(a, str)]
+            if isinstance(a_list := n.get("aliases"), list)
+            else [],
+            gist=_str(n.get("gist")),
+            text=_str(n.get("text")),
+            premise=_str(n.get("premise")),
+            parts=[
+                SettingPartOut(part=_str(x.get("part")), text=_str(x.get("text")))
+                for x in p_list
+                if isinstance(x, dict)
+            ]
+            if isinstance(p_list := n.get("parts"), list)
+            else [],
+        )
+        for n in g.nodes
+    ]
+    ids = {n.id for n in nodes}
+    links = [
+        SettingLinkOut(source=a, target=b, label=_str(x.get("label")))
+        for x in g.links
+        if (a := _str(x.get("from"))) in ids and (b := _str(x.get("to"))) in ids
+    ]
+    return SettingOut(basis=g.basis, nodes=nodes, links=links)
+
+
+def setting_count(pack: RulePack) -> int:
+    return len(pack.setting.nodes) if pack.setting else 0

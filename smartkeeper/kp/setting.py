@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 
 from pydantic import JsonValue
 
@@ -38,12 +38,20 @@ def _why(tie: Mapping[str, JsonValue], names: Mapping[str, str], who: Callable[[
     return ""
 
 
-def reading_text(reading: Mapping[str, JsonValue], who: Callable[[str], str]) -> str:
-    """裁定看的设定：每个节点的名字、种类、为什么在场，全文（远一些的只有一句要点）。"""
+def reading_text(
+    reading: Mapping[str, JsonValue], who: Callable[[str], str], given: Collection[str] = ()
+) -> str:
+    """裁定看的设定：每个节点的名字、种类、为什么在场，全文（远一些的只有一句要点）。given：上文已经给过全文的
+    节点，这里只写名字和为什么在场。"""
     nodes = _dicts(reading.get("nodes"))
     names = {str(n.get("id")): str(n.get("name")) for n in nodes}
     out: list[str] = []
     for n in nodes:
+        if str(n.get("id")) in given:
+            tie = n.get("tie")
+            why = _why(tie, names, who) if isinstance(tie, dict) else ""
+            out.append(f"### {n.get('name')}（{why}；全文见上面）")
+            continue
         kind = _KIND.get(str(n.get("kind")), str(n.get("kind")))
         owner = n.get("owner")
         mine = f"，{who(str(owner))}的" if isinstance(owner, str) else ""

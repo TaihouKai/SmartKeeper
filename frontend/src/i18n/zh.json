@@ -2265,6 +2265,28 @@
     "short": "生效时引擎一行一行执行。改数值：target.hp -= 10、self.mp -= this.mp_spent；动作：target.damage(2d6)；限时写在 with minutes(10): 里。",
     "title": "技能脚本（使用时）"
   },
+  "setting": {
+    "aliases": "也叫",
+    "back": "回到规则书",
+    "basis": "总说明",
+    "fit": "看全图",
+    "hint": "这套规则书的世界设定：{n} 个节点，{links} 条连线。KP 判断规则书没写的事时，按回合里提到了什么取其中相关的部分。拖动空白处平移，滚轮或两指缩放，点节点看全文。",
+    "kind": {
+      "ability": "能力",
+      "concept": "概念",
+      "danger": "危险",
+      "precedent": "先例",
+      "rule": "规律"
+    },
+    "links": "连着",
+    "more": "还有 {n} 个，搜得具体一点",
+    "none": "没有找到。",
+    "open": "设定图谱（{n} 个节点）",
+    "pick": "点图上的一个节点，或者搜一下。",
+    "premise": "前提：",
+    "premise_legend": "虚线圈：只在前提成立时适用",
+    "search": "搜名字、别名或正文"
+  },
   "shape": {
     "angle": "半角（度）",
     "box": "长方体",

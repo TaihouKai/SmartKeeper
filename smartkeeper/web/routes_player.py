@@ -56,13 +56,16 @@ from smartkeeper.web.views import (
     LonLatPoint,
     LoreOut,
     SceneOut,
+    SettingOut,
     TalkOut,
     echo,
     event_for_player,
     lonlat,
     lore_count,
     public_lore,
+    public_setting,
     scene,
+    setting_count,
     talk_for_player,
 )
 
@@ -94,6 +97,7 @@ class RulesOut(BaseModel):
     rulebook: str
     handbook: str  # 规则书（Markdown）
     lore_count: int = 0  # 资料库里打开的条目数（有的话规则书页面上能查）
+    setting_count: int = 0  # 设定图谱的节点数（有的话规则书页面上能翻）
     params: list[PackParam]  # 默认参数（各自适用于哪些分组）
     checks: list[str]  # 检定名（自己加参数时可以要求过一个检定）
     default_reactions: list[
@@ -419,6 +423,11 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
         """自己所在的局的资料库（规则书页面上查）。"""
         return public_lore(e.rulepack(p.game_id))
 
+    @r.get("/rules/setting")
+    def rules_setting(p: Annotated[Player, Depends(require_player)]) -> SettingOut:
+        """自己所在的局的设定图谱（规则书页面上翻）。"""
+        return public_setting(e.rulepack(p.game_id))
+
     @r.get("/rules")
     def rules(p: Annotated[Player, Depends(require_player)]) -> RulesOut:
         pack = e.rulepack(p.game_id)
@@ -427,6 +436,7 @@ def build_player_router(s: Services, require_player: Callable[..., Player]) -> A
             rulebook=render_rules(pack, include_hidden=False),
             handbook=pack.handbook,
             lore_count=lore_count(pack),
+            setting_count=setting_count(pack),
             params=list(pack.params),
             checks=[c.name for c in pack.checks],
             default_reactions=list(pack.default_reactions),

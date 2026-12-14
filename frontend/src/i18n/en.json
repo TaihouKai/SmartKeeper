@@ -2265,6 +2265,28 @@
     "short": "Runs line by line. Change values: target.hp -= 10, self.mp -= this.mp_spent; actions: target.damage(2d6); timed changes go in with minutes(10):.",
     "title": "Skill script (on use)"
   },
+  "setting": {
+    "aliases": "Also called",
+    "back": "Back to the rulebook",
+    "basis": "Basis",
+    "fit": "Fit",
+    "hint": "The world's setting for this rulebook: {n} nodes, {links} links. When the keeper judges what the rules don't cover, it reads the part the round's texts touch. Drag the background to pan, wheel or pinch to zoom, click a node to read it.",
+    "kind": {
+      "ability": "Ability",
+      "concept": "Concept",
+      "danger": "Danger",
+      "precedent": "Precedent",
+      "rule": "Rule"
+    },
+    "links": "Links",
+    "more": "{n} more; narrow the search",
+    "none": "Nothing found.",
+    "open": "Setting graph ({n} nodes)",
+    "pick": "Click a node in the graph, or search.",
+    "premise": "Premise: ",
+    "premise_legend": "Dashed ring: holds only where its premise is so",
+    "search": "Search names, other names or text"
+  },
   "shape": {
     "angle": "Half-angle (°)",
     "box": "Box",

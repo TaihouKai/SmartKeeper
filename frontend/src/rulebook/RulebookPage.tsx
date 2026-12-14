@@ -4,9 +4,17 @@ import { useI18n } from "../i18n";
 import { ErrorBox, LangSwitch } from "../ui/components";
 import { headings, Markdown } from "../ui/markdown";
 import { LoreBrowser } from "./LoreBrowser";
+import { SettingBrowser } from "./SettingBrowser";
 
-/** lore：资料库有几条（有的话页面上有按钮能查），以及怎么取。 */
-type Book = { title: string; text: string; lore: number; loadLore: () => Promise<Schemas["LoreOut"][]> };
+/** lore：资料库有几条（有的话页面上有按钮能查），以及怎么取；setting：设定图谱有几个节点，以及怎么取。 */
+type Book = {
+  title: string;
+  text: string;
+  lore: number;
+  loadLore: () => Promise<Schemas["LoreOut"][]>;
+  setting: number;
+  loadSetting: () => Promise<Schemas["SettingOut"]>;
+};
 
 /**
  * /rulebook：规则书；/scenario：剧本的公开部分。两者分开（一套规则书下面有很多剧本）。
@@ -21,14 +29,22 @@ export function RulebookPage({ part }: { part: "handbook" | "scenario" }) {
   const [error, setError] = useState<unknown>(null);
   // 资料库：点了按钮才去取（几百条，平时不用下载）
   const [lore, setLore] = useState<Schemas["LoreOut"][] | null>(null);
-  const [showLore, setShowLore] = useState(false);
+  const [setting, setSetting] = useState<Schemas["SettingOut"] | null>(null);
+  // 正在看的：规则书本身、资料库、设定图谱
+  const [shown, setShown] = useState<"book" | "lore" | "setting">("book");
+  const showLore = shown === "lore";
   const openLore = () => {
-    setShowLore(true);
+    setShown("lore");
     if (lore === null && book) book.loadLore().then(setLore).catch(setError);
+  };
+  const openSetting = () => {
+    setShown("setting");
+    if (setting === null && book) book.loadSetting().then(setSetting).catch(setError);
   };
   useEffect(() => {
     const load = async (): Promise<Book> => {
       const mine = () => call(api.GET("/api/rules/lore"));
+      const mySetting = () => call(api.GET("/api/rules/setting"));
       if (bookId) {
         const b = await call(api.GET("/api/books/{book_id}", { params: { path: { book_id: bookId } } }));
         return {
@@ -36,13 +52,22 @@ export function RulebookPage({ part }: { part: "handbook" | "scenario" }) {
           text: part === "handbook" ? (b.handbook ?? "") : "",
           lore: b.lore_count ?? 0,
           loadLore: () => call(api.GET("/api/books/{book_id}/lore", { params: { path: { book_id: bookId } } })),
+          setting: b.setting_count ?? 0,
+          loadSetting: () => call(api.GET("/api/books/{book_id}/setting", { params: { path: { book_id: bookId } } })),
         };
       }
       if (game) {
         // 自己在这一局里：按座位取（不在房间列表里的局也行）；没加入的从房间列表取
         try {
           const [r, me] = await Promise.all([call(api.GET("/api/rules")), call(api.GET("/api/me"))]);
-          return { title: me.game_name, text: r[part], lore: r.lore_count ?? 0, loadLore: mine };
+          return {
+            title: me.game_name,
+            text: r[part],
+            lore: r.lore_count ?? 0,
+            loadLore: mine,
+            setting: r.setting_count ?? 0,
+            loadSetting: mySetting,
+          };
         } catch {
           const r = await call(api.GET("/api/lobby/{game_id}/rulebook", { params: { path: { game_id: game } } }));
           return {
@@ -50,11 +75,20 @@ export function RulebookPage({ part }: { part: "handbook" | "scenario" }) {
             text: r[part],
             lore: r.lore_count ?? 0,
             loadLore: () => call(api.GET("/api/lobby/{game_id}/lore", { params: { path: { game_id: game } } })),
+            setting: r.setting_count ?? 0,
+            loadSetting: () => call(api.GET("/api/lobby/{game_id}/setting", { params: { path: { game_id: game } } })),
           };
         }
       }
       const [r, me] = await Promise.all([call(api.GET("/api/rules")), call(api.GET("/api/me"))]);
-      return { title: me.game_name, text: r[part], lore: r.lore_count ?? 0, loadLore: mine };
+      return {
+        title: me.game_name,
+        text: r[part],
+        lore: r.lore_count ?? 0,
+        loadLore: mine,
+        setting: r.setting_count ?? 0,
+        loadSetting: mySetting,
+      };
     };
     load()
       .then((b) => {
@@ -77,20 +111,26 @@ export function RulebookPage({ part }: { part: "handbook" | "scenario" }) {
   const toc = headings(book.text).filter((h) => h.level <= 2);
   const empty = part === "handbook" ? "handbook.empty" : "handbook.no_scenario";
   return (
-    <main className="sk-page sk-rulebook">
+    <main className={shown === "setting" ? "sk-page sk-rulebook sk-wide" : "sk-page sk-rulebook"}>
       <header className="sk-top">
         <h1>
           {book.title} · {t(part === "handbook" ? "handbook.title" : "handbook.scenario")}
         </h1>
+        {part === "handbook" && book.setting > 0 && (
+          <button type="button" onClick={() => (shown === "setting" ? setShown("book") : openSetting())}>
+            {shown === "setting" ? t("setting.back") : t("setting.open", { n: String(book.setting) })}
+          </button>
+        )}
         {part === "handbook" && book.lore > 0 && (
-          <button type="button" onClick={() => (showLore ? setShowLore(false) : openLore())}>
+          <button type="button" onClick={() => (showLore ? setShown("book") : openLore())}>
             {showLore ? t("lore.back") : t("lore.open", { n: String(book.lore) })}
           </button>
         )}
         <LangSwitch />
       </header>
       {showLore && (lore ? <LoreBrowser entries={lore} /> : <p>{t("common.loading")}</p>)}
-      {!showLore && toc.length > 1 && (
+      {shown === "setting" && (setting ? <SettingBrowser graph={setting} /> : <p>{t("common.loading")}</p>)}
+      {shown === "book" && toc.length > 1 && (
         <nav className="sk-toc" aria-label={t("handbook.toc")}>
           <strong>{t("handbook.toc")}</strong>
           <ul>
@@ -102,7 +142,7 @@ export function RulebookPage({ part }: { part: "handbook" | "scenario" }) {
           </ul>
         </nav>
       )}
-      {!showLore && (book.text ? <Markdown text={book.text} /> : <p className="sk-hint">{t(empty)}</p>)}
+      {shown === "book" && (book.text ? <Markdown text={book.text} /> : <p className="sk-hint">{t(empty)}</p>)}
     </main>
   );
 }

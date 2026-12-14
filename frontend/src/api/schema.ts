@@ -1142,6 +1142,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/{book_id}/setting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Setting
+         * @description 规则书的设定图谱（规则书页面上翻）。
+         */
+        get: operations["setting_api_books__book_id__setting_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/broadcast": {
         parameters: {
             query?: never;
@@ -1586,6 +1606,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lobby/{game_id}/setting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Setting
+         * @description 房间列表里的局的设定图谱：还没加入也能翻。
+         */
+        get: operations["setting_api_lobby__game_id__setting_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/map": {
         parameters: {
             query?: never;
@@ -1784,6 +1824,26 @@ export interface paths {
          * @description 自己所在的局的资料库（规则书页面上查）。
          */
         get: operations["rules_lore_api_rules_lore_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rules/setting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rules Setting
+         * @description 自己所在的局的设定图谱（规则书页面上翻）。
+         */
+        get: operations["rules_setting_api_rules_setting_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2199,6 +2259,11 @@ export interface components {
              * @default 0
              */
             scenarios: number;
+            /**
+             * Setting Count
+             * @default 0
+             */
+            setting_count: number;
             /** World Name */
             world_name: string;
         };
@@ -4806,6 +4871,11 @@ export interface components {
             lore_count: number;
             /** Scenario */
             scenario: string;
+            /**
+             * Setting Count
+             * @default 0
+             */
+            setting_count: number;
             /** World Name */
             world_name: string;
         };
@@ -4836,6 +4906,11 @@ export interface components {
             rulebook: string;
             /** Scenario */
             scenario: string;
+            /**
+             * Setting Count
+             * @default 0
+             */
+            setting_count: number;
             /** Templates */
             templates: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -5135,6 +5210,83 @@ export interface components {
             nodes: {
                 [key: string]: components["schemas"]["JsonValue"];
             }[];
+        };
+        /** SettingLinkOut */
+        SettingLinkOut: {
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+        };
+        /**
+         * SettingNodeOut
+         * @description 设定图谱的一个节点（规则书页面上翻阅）。premise：只在什么条件下成立（处处成立的是空）。
+         */
+        SettingNodeOut: {
+            /**
+             * Aliases
+             * @default []
+             */
+            aliases: string[];
+            /**
+             * Gist
+             * @default
+             */
+            gist: string;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /**
+             * Parts
+             * @default []
+             */
+            parts: components["schemas"]["SettingPartOut"][];
+            /**
+             * Premise
+             * @default
+             */
+            premise: string;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+        };
+        /**
+         * SettingOut
+         * @description 规则书页面上能翻的设定图谱：总说明、节点和连线。没有设定图谱的是空的。
+         */
+        SettingOut: {
+            /**
+             * Basis
+             * @default
+             */
+            basis: string;
+            /**
+             * Links
+             * @default []
+             */
+            links: components["schemas"]["SettingLinkOut"][];
+            /**
+             * Nodes
+             * @default []
+             */
+            nodes: components["schemas"]["SettingNodeOut"][];
+        };
+        /** SettingPartOut */
+        SettingPartOut: {
+            /** Part */
+            part: string;
+            /** Text */
+            text: string;
         };
         /**
          * ShapeDef
@@ -7985,6 +8137,37 @@ export interface operations {
             };
         };
     };
+    setting_api_books__book_id__setting_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     broadcast_api_broadcast_post: {
         parameters: {
             query?: never;
@@ -8851,6 +9034,37 @@ export interface operations {
             };
         };
     };
+    setting_api_lobby__game_id__setting_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     map__api_map_get: {
         parameters: {
             query?: never;
@@ -9179,6 +9393,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LoreOut"][];
+                };
+            };
+        };
+    };
+    rules_setting_api_rules_setting_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingOut"];
                 };
             };
         };
