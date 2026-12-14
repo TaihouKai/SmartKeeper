@@ -33,7 +33,8 @@ def _why(tie: Mapping[str, JsonValue], names: Mapping[str, str], who: Callable[[
     if how == "link":
         src = names.get(str(tie.get("from")), str(tie.get("from")))
         label = tie.get("label") or "相关"
-        return f"「{src}」{label}它" if not tie.get("inward") else f"它{label}「{src}」"
+        # 连线的标签有动词也有名词（受制于、要害），用箭头写，不拼句子
+        return f"「{src}」—{label}→这条" if not tie.get("inward") else f"这条—{label}→「{src}」"
     return ""
 
 
