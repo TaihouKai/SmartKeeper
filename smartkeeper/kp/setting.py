@@ -50,6 +50,10 @@ def reading_text(reading: Mapping[str, JsonValue], who: Callable[[str], str]) ->
         tie = n.get("tie")
         why = _why(tie, names, who) if isinstance(tie, dict) else ""
         out.append(f"### {n.get('name')}（{kind}{mine}；{why}）")
+        premise = n.get("premise")
+        if isinstance(premise, str) and premise.strip():
+            # 只在某些条件下成立的设定：条件跟着节点走，整条还是只有要点都给
+            out.append(f"前提：{premise.strip()}")
         text = n.get("text") if n.get("full") and n.get("text") else n.get("gist")
         out.append(str(text or "").strip())
         for p in _dicts(n.get("parts")):

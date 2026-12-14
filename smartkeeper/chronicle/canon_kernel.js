@@ -1078,7 +1078,7 @@ var CanonKernel = (() => {
     const nodes = [], cut = [];
     let chars = 0;
     for (const w of list) {
-      const size = (w.full ? w.node.text.length + (w.node.parts || []).reduce((n, p) => n + p.text.length, 0) : w.node.gist.length) + w.node.name.length + 20;
+      const size = (w.full ? w.node.text.length + (w.node.parts || []).reduce((n, p) => n + p.text.length, 0) : w.node.gist.length) + (w.node.premise || "").length + w.node.name.length + 20;
       if (cut.length || chars + size > opts.budgetChars && nodes.length) {
         cut.push(w.node.id);
         continue;
@@ -1872,7 +1872,7 @@ var CanonKernel = (() => {
   }
 
   // src/core/kernel/kernel.ts
-  var API_VERSION = "0.7.6";
+  var API_VERSION = "0.7.7";
   var bad = (m) => {
     throw new EngineError("invalid_input", m);
   };
@@ -2283,7 +2283,7 @@ var CanonKernel = (() => {
       const N = settingNodes(s.world, s._state);
       return {
         basis: s.world.setting.basis,
-        nodes: [...N.values()].map((n) => ({ id: n.id, kind: n.kind, name: n.name, gist: n.gist, text: n.text, ...n.owner ? { owner: n.owner } : {} })),
+        nodes: [...N.values()].map((n) => ({ id: n.id, kind: n.kind, name: n.name, gist: n.gist, text: n.text, ...n.premise ? { premise: n.premise } : {}, ...n.owner ? { owner: n.owner } : {} })),
         links: [...s.world.setting.linksFrom.values()].flat().map((l) => ({ from: l.from, to: l.to, label: l.label }))
       };
     },
@@ -2307,7 +2307,8 @@ var CanonKernel = (() => {
      *  leaves out links that are a guess (source "fill"). The walk `judge` shows its model, for a host's own.
      *  inward: from a start that is a node (true: every such start; or those listed), also the nodes that link to it —
      *  one step, marked `inward`, after everything reached along the links, and never what belongs to one entity: what
-     *  depends on it, what is made of it, what counters it. For reading around what a text names (`named`). */
+     *  depends on it, what is made of it, what counters it. For reading around what a text names (`named`).
+     *  A node that holds only under a condition gives it as `premise`, whole or as a gist. */
     reach(s, o) {
       if (!o || !Array.isArray(o.from) || !o.from.length) throw new EngineError("invalid_input", 'query.reach: "from" is a list of entities or nodes, at least one');
       const N = settingNodes(s.world, s._state);
@@ -2332,6 +2333,7 @@ var CanonKernel = (() => {
           ...x.inward ? { inward: true } : {},
           full: x.full,
           gist: x.node.gist,
+          ...x.node.premise ? { premise: x.node.premise } : {},
           ...x.full ? { text: x.node.text, ...x.node.parts ? { parts: x.node.parts.map((p) => ({ part: p.part, text: p.text })) } : {} } : {},
           ...x.node.who ? { who: x.node.who } : {}
         })),
@@ -2347,7 +2349,9 @@ var CanonKernel = (() => {
      *  play before these texts (the answer of `inPlayAfter` for the reading before): it starts the reading too, without
      *  its name. `chars`: the budget (default 2500; null: no bound); what did not fit is in `left`. `most`: how many
      *  nodes named or carried the reading starts from at most — those the texts name first, then the carried ones, the
-     *  least idle first (default: all). Each node says why it is there (`tie`). Nothing in play: no nodes. */
+     *  least idle first (default: all). Each node says why it is there (`tie`). A node that holds only under a
+     *  condition gives it as `premise`, whole or as a gist: whoever reads the node reads what must be so for it to
+     *  hold. Nothing in play: no nodes. */
     inPlay(s, o) {
       if (!o || !Array.isArray(o.texts) || o.texts.some((x) => typeof x !== "string")) throw new EngineError("invalid_input", 'query.inPlay: "texts" is a list of texts');
       for (const id of [...o.owners || [], ...o.actors || []]) there(s, id, "inPlay");
@@ -2366,6 +2370,7 @@ var CanonKernel = (() => {
           depth: x.depth,
           full: x.full,
           gist: x.node.gist,
+          ...x.node.premise ? { premise: x.node.premise } : {},
           ...x.full ? { text: x.node.text, ...x.node.parts ? { parts: x.node.parts.map((p) => ({ part: p.part, text: p.text })) } : {} } : {},
           tie: x.tie
         })),
@@ -8600,6 +8605,7 @@ SHAPE: {"people":[{"name":"","id":null,"why":""}],"things":[{"seen":1,"id":null,
         ...w.node.owner && w.node.owner !== w.node.id ? { of: name(w.node.owner) } : {},
         ...w.node.of ? { use_of: w.node.of } : {},
         reached: w.viaFrom === w.node.id ? `at work in this fight: ${now.things.find((t) => t.node === w.node.id)?.why || ""}` : w.via,
+        ...w.node.premise ? { premise: w.node.premise } : {},
         ...w.full ? { text: w.node.text, ...w.node.parts ? { parts: w.node.parts.map((p) => ({ part: p.part, text: p.text })) } : {}, ...w.node.who ? { who: w.node.who } : {} } : { gist: w.node.gist }
       })),
       sources: [...sourceText].map(([ref, text]) => ({ ref, text: text.slice(0, 3e3) })),
@@ -8786,7 +8792,7 @@ SHAPE: {"people":[{"name":"","id":null,"why":""}],"things":[{"seen":1,"id":null,
   }
   function judgeTask(o) {
     return `TASK: Judge this turn of a fight \u2014 a confrontation whose result depends on one side's abilities against the other's. ${o.writer}: what happens is yours to decide.
-Input: basis (what this world runs on by default); fighters (id, name, called \u2014 words the story uses for them, as ${o.msg} may: those words mean them \u2014, description, states now, world_now \u2014 what the world's record says of them at this moment: an injury, a condition, a form; hold the fight to it, as to their states \u2014, \u5BF9\u6297\u503E\u5411 \u2014 how they act in a fight \u2014, what they are linked to); nodes (the setting and what the fighters have: concepts, rules, abilities told in parts \u2014 each person's own and ${o.played}'s too \u2014, what an organization or object they belong to or hold is in a fight, precedents \u2014 how such fights went ${o.before}; a node with use_of is a use of that ability: the ability's conditions, cost, limits and counters hold for the use too); ${o.sources}; relations between the fighters; knows (what each fighter knows of the others' abilities: a part not listed for them is unknown to them; of ${o.played}'s powers, each knows what their known_to_all says \u2014 someone famous is known by what they are famous for \u2014 and more only through what the story showed them); ${o.kMessage} ${o.messageIs} and statements (what they establish as happening and what they only attempt); recent (the end of the story so far); time; ${o.kFixed}, when given: what the story brings about later, each only by its event (only_by) \u2014 someone here caught or killed, a thing here destroyed: it does NOT happen in this fight, whatever anyone does. An attempt at it falls short in a way that fits (it misses, is held off or interrupted, the thing survives damaged, they get away), the fight goes on around it, and ${o.anOutcome} that would bring it about is stopped with basis [{"ref": that line's ref}]. Nobody in the story knows of these lines.
+Input: basis (what this world runs on by default); fighters (id, name, called \u2014 words the story uses for them, as ${o.msg} may: those words mean them \u2014, description, states now, world_now \u2014 what the world's record says of them at this moment: an injury, a condition, a form; hold the fight to it, as to their states \u2014, \u5BF9\u6297\u503E\u5411 \u2014 how they act in a fight \u2014, what they are linked to); nodes (the setting and what the fighters have: concepts, rules, abilities told in parts \u2014 each person's own and ${o.played}'s too \u2014, what an organization or object they belong to or hold is in a fight, precedents \u2014 how such fights went ${o.before}; a node with use_of is a use of that ability: the ability's conditions, cost, limits and counters hold for the use too; a node with premise holds in this fight only where what its premise says is so \u2014 as the world stands or as the story has brought it about); ${o.sources}; relations between the fighters; knows (what each fighter knows of the others' abilities: a part not listed for them is unknown to them; of ${o.played}'s powers, each knows what their known_to_all says \u2014 someone famous is known by what they are famous for \u2014 and more only through what the story showed them); ${o.kMessage} ${o.messageIs} and statements (what they establish as happening and what they only attempt); recent (the end of the story so far); time; ${o.kFixed}, when given: what the story brings about later, each only by its event (only_by) \u2014 someone here caught or killed, a thing here destroyed: it does NOT happen in this fight, whatever anyone does. An attempt at it falls short in a way that fits (it misses, is held off or interrupted, the thing survives damaged, they get away), the fight goes on around it, and ${o.anOutcome} that would bring it about is stopped with basis [{"ref": that line's ref}]. Nobody in the story knows of these lines.
 1. Authority: an objective mechanism (a node, a source) > what ${o.msg} establishes > your judgement. What ${o.author} writes their own character does, and what that act physically does \u2014 they pull the trigger and the bullet hits \u2014 happens. What it then does to someone else beyond what ${o.author} wrote is yours to judge by the mechanisms.
    ${o.kOutcomes}: EVERY outcome ${o.msg} states for ${o.played}'s act \u2014 a hit, a cut, a wound, a kill, someone falling, an escape, an object taken \u2014 once each, quote = ${o.author}'s words, verbatim. stands: true when it happens as written; false ONLY when an objective mechanism stops it (a reflection, a precognitive dodge, a body that such a blow cannot harm, what is so of someone now \u2014 an object they do not hold, an arm they no longer have \u2014, a line of ${o.kFixed}): then basis (node ids; a source ref with its words, verbatim) and why. Without such a mechanism it stands, whatever you would judge. [] when the message states no outcome. outcomes_that_stand, when given: these happen as written \u2014 rule the rest around them. not_destroyed, when given: these things are not destroyed this turn (${o.kFixed} keeps them) \u2014 rule again with that: damaged, switched off, out of reach, the fight going on around them.
 2. basis for every exchange: the refs you decided by \u2014 node ids; source refs with quote ${o.ownSource}; a fighter's \u5BF9\u6297\u503E\u5411 as "style:<fighter id>" with its words; what is so of a fighter or someone present now \u2014 a line of their states, holds or world_now \u2014 as "world:<their id>" with its words \u2014 or [{"ref":"judgement"}] with unsupported true when nothing in the input decides it; then judge by the common sense of this world's basis. A node's text is the setting: use it as written, do not invent powers, weaknesses or rules it does not have.

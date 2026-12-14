@@ -35,6 +35,7 @@ NODES: tuple[dict[str, JsonValue], ...] = (
         "name": "魔术会留下痕迹",
         "gist": "用过魔术的地方，懂行的人看得出来。",
         "text": "用过魔术的地方会残留魔力，懂行的人看得出来。TRACE_MARK",
+        "premise": "那片土地有灵脉。PREMISE_MARK",
         "source_refs": [],
     },
 )
@@ -136,6 +137,7 @@ def test_the_adjudication_gets_the_setting_its_texts_name_and_it_is_carried() ->
     block = judge.split("## 这回合在场的设定")[1].split("\n## ")[0]
     assert "### 魔术（概念；文字提到「法力回路」）" in block
     assert "魔术会留下痕迹" in block  # 魔术受制于它
+    assert "前提：那片土地有灵脉。PREMISE_MARK" in block  # 只在某些条件下成立：条件跟着节点给
     assert "### 魔术师" in block  # 他是魔术师
     # 用了的条目里由 KP 判断的部分：没有脚本，条目上写着由 KP 定的那部分
     judged = judge.split("## 本轮用了的条目里由 KP 判断的部分")[1].split("\n## ")[0]
