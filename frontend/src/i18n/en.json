@@ -391,13 +391,6 @@
       "not_listed": "This game is not in the room list",
       "started": "This game has already started"
     },
-    "lore": {
-      "bad_json": "Not valid JSON",
-      "duplicate_title": "Duplicate lore title: {title}",
-      "no_content": "Lore entry without text: {title}",
-      "no_keys": "Lore entry without keywords: {title}",
-      "no_title": "A lore entry has no title"
-    },
     "map": {
       "bad_id": "A map id may only use letters, digits, _ and -: {id}",
       "exists": "A map called {id} already exists; pick another id",
@@ -1458,16 +1451,6 @@
     "as": "As {name}",
     "public": "Public view"
   },
-  "lore": {
-    "back": "Back to the rulebook",
-    "hint": "Background setting for this rulebook, {n} entries. The keeper consults the relevant ones by keyword; rulebook, scenario and cards win over lore.",
-    "index": "Index",
-    "more": "{n} more; search to narrow down",
-    "none": "Nothing found.",
-    "open": "Lore ({n} entries)",
-    "pick": "Pick an entry on the left.",
-    "search": "Search titles, keywords or text"
-  },
   "map": {
     "aim_bar": "Aiming “{skill}”: move the mouse to turn the area, R / F raise and lower the aim point (now {m} m above ground), click the map to confirm; Esc cancels",
     "aim_hits": "Affected in the area (red): {who}",
@@ -1997,23 +1980,6 @@
     },
     "levels_hint": "Checked in order; the first true condition wins. Variables: roll, target, difficulty, opp_roll, opp_target.",
     "locked": "Required by the engine; can't be changed",
-    "lore": {
-      "add": "New entry",
-      "content": "Text",
-      "count": "{n} entries, {on} on",
-      "edit": "Edit",
-      "empty": "No entries yet.",
-      "import_add": "Import World Info (append)",
-      "import_replace": "Import World Info (replace all)",
-      "keys": "Keywords (comma-separated)",
-      "keys_hint": "Any one appearing counts; English matches whole words; /regex/ is a regex. A word common to many entries counts only together with another keyword of this entry.",
-      "more": "{n} more; search to narrow down",
-      "new_title": "New entry",
-      "search": "Search titles or keywords",
-      "title": "Title"
-    },
-    "lore_hint": "Background setting, never always-on: each call the engine picks the entries whose keywords appear in the scenario, the cards or this round's actions, within a size budget. Rulebook, scenario and cards win over lore. Import a SillyTavern World Info JSON to start.",
-    "lore_title": "Lore",
     "missing_template": "{name} (no such template; choose again)",
     "new": "New rule pack",
     "open": "Open",
@@ -2046,7 +2012,6 @@
       "handbook": "Rulebook",
       "insights": "Seen at a glance",
       "levels": "Result level",
-      "lore": "Lore",
       "params": "Default parameters",
       "placement": "Placement",
       "player_entities": "Player entities",
@@ -2269,8 +2234,9 @@
     "aliases": "Also called",
     "back": "Back to the rulebook",
     "basis": "Basis",
+    "cases": "{n} precedents",
     "fit": "Fit",
-    "hint": "The world's setting for this rulebook: {n} nodes, {links} links. When the keeper judges what the rules don't cover, it reads the part the round's texts touch. Drag the background to pan, wheel or pinch to zoom, click a node to read it.",
+    "hint": "The world's setting for this rulebook: {n} nodes, {links} links. When the keeper judges what the rules don't cover, it reads the part the round's texts touch. Drag the background to pan, wheel or pinch to zoom, click a node to read it. Click a kind below to show or hide it in the graph (the many precedents of the original works are hidden at first; search and links still open them).",
     "kind": {
       "ability": "Ability",
       "concept": "Concept",
@@ -2285,7 +2251,8 @@
     "pick": "Click a node in the graph, or search.",
     "premise": "Premise: ",
     "premise_legend": "Dashed ring: holds only where its premise is so",
-    "search": "Search names, other names or text"
+    "search": "Search names, other names or text",
+    "toggle": "Click to show or hide this kind in the graph"
   },
   "shape": {
     "angle": "Half-angle (°)",

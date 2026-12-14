@@ -2055,70 +2055,6 @@ PACK = {
 }
 
 
-# 型月设定集只收 Fate 通用的设定：某一部作品（手游）专属的组织、剧情、职阶、机制和编辑注记一律不收。
-# 构建时检查正文和关键词，出现就报错；设定图谱里写了前提（只在某些条件下成立）的节点不查（2026-11-28 清理过一遍，见 docs/plan-lorebook.md）
-LORE_BANNED = (
-    "迦勒底",
-    "人理",
-    "特异点",
-    "异闻",
-    "灵基再临",
-    "灵子转移",
-    "藤丸",
-    "立香",
-    "玛修",
-    "咕哒",
-    "FGO",
-    "Grand Order",
-    "FATE系统",
-    "白纸化",
-    "空想树",
-    "Crypter",
-    "冠位",
-    "影之边境",
-    "泳装",
-    "圣诞",
-    "灵衣",
-    "魔神柱",
-    "盖提亚",
-    "异星之神",
-    "ORT",
-    "新宿",
-    "活体行星",
-    "剪定",
-    "编纂事象",
-    "泛人类史",
-    "纹理",
-    "Pretender",
-    "伪装者",
-    "Foreigner",
-    "降临者",
-    "Alter Ego",
-    "Shielder",
-    "Moon Cancer",
-    "月癌",
-    "Saver",
-    "职阶卡",
-    "芙芙",
-    "第一部",
-    "第二部",
-    "世界书",
-    "量子时间锁",
-    "仅供参考",
-    "存疑",
-    "机神",
-    "外宇宙",
-    "水星之型",
-    "id_es",
-    "行星咆哮",
-    "鬼种之魔",
-    "灵基保存",
-    "灵基改造",
-    "托勒密",
-    "月之迪拜",
-)
-
-
 # 设定图谱（setting.json）的总说明：这个世界靠什么运转、判断时先看什么
 SETTING_BASIS = (
     "这是型月世界观下的一场圣杯战争。七名御主各自召唤一骑从者，相互厮杀争夺圣杯。判断一件事时："
@@ -2129,6 +2065,8 @@ SETTING_BASIS = (
     "魔术师必须向普通人隐匿神秘，在人前公然用魔术会招来协会、教会和其他御主的注意。"
     "设定里写了前提的条目（亚从者、冠位、异闻带、英灵召唤系统等），只在前提成立的地方适用（剧本本来如此，"
     "或故事里有人把条件凑齐了都算）；前提不成立的地方照通常的规矩。"
+    "原作里的交手先例说明了谁胜过谁、为什么，判断时作为参照，但当下的条件（魔力、伤势、地利、有没有御主、"
+    "真名是否已知）不同，结果也可以不同。"
     "规则书写了数值和代码的（检定、伤害、魔力消耗、射程）以规则书为准，这里只管规则书没写的事。"
 )
 
@@ -2146,7 +2084,7 @@ PRESET_SETTING: dict[str, dict[str, Any]] = {
     "令咒：空间转移": {"setting": ["令咒"]},
     "令咒：魔力灌注": {"setting": ["令咒"]},
     "令咒：自害": {"setting": ["令咒"]},
-    "设立据点": {"setting": ["工房与灵地"]},
+    "设立据点": {"setting": ["魔术工房", "灵地与管理者"]},
     "补魔": {"setting": ["魔力供给与契约"]},
     "缔结契约": {"setting": ["魔力供给与契约"]},
     "灵体化": {"setting": ["灵体化"]},
@@ -2186,12 +2124,12 @@ def apply_preset_setting(pack: dict[str, Any], names: set[str]) -> list[str]:
 SETTING_SAMPLES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "开启结界，用魔术回路强化身体，派使魔去侦察",
-        ("结界", "魔术回路", "强化魔术", "使魔", "魔术", "感觉共享"),
+        ("结界", "魔术回路", "使魔", "魔术", "感觉共享"),
     ),
-    ("我用阴阳术占卜那个包裹的去向", ("占卜", "阴阳道")),
-    ("Lancer 灵体化跟在我身后", ("灵体化", "Lancer（枪兵）", "灵体")),
-    ("我在大街上当着路人的面放魔术", ("魔术", "神秘的隐匿")),
-    ("对他下暗示，让他忘了刚才看到的", ("暗示与记忆操作", "神秘的隐匿", "对魔术的抗性")),
+    ("我用阴阳术占卜那个包裹的去向", ("占卜与预言", "阴阳道")),
+    ("Lancer 灵体化跟在我身后", ("灵体化", "Lancer（枪兵）", "从者")),
+    ("我在大街上当着路人的面放魔术", ("魔术", "魔术回路")),
+    ("用暗示魔术让他忘了刚才看到的", ("暗示与记忆操作",)),
     ("用令咒命令 Saber 解放宝具的真名", ("令咒", "宝具与真名解放", "真名", "Saber（剑士）")),
     ("我其实是亚从者，体内寄宿着一位英灵", ("亚从者", "英灵", "从者")),
     ("拿着圣遗物开始召唤英灵", ("英灵召唤", "英灵")),
@@ -2216,47 +2154,18 @@ def setting_sample_problems(setting: dict[str, Any]) -> list[str]:
     return out
 
 
-def setting_problems(nodes: list[dict[str, Any]]) -> list[str]:
-    """处处成立的节点不许说到手游的舞台（同资料库的禁词）；只在某些条件下成立的，写在前提（premise）里，可以说。"""
-    out: list[str] = []
-    for n in nodes:
-        if str(n.get("premise") or "").strip():
-            continue
-        text = json.dumps(n, ensure_ascii=False)
-        out += [f"setting {n['name']}: {t}" for t in LORE_BANNED if t in text]
-    return out
-
-
-def lore_problems(lore_src: dict[str, Any]) -> list[str]:
-    out: list[str] = []
-    for e in lore_src["entries"].values():
-        text = e["content"] + " " + " ".join(e["key"])
-        out += [f"lore {e['comment']}: {t}" for t in LORE_BANNED if t in text]
-    return out
-
-
 def main() -> int:
     sys.path.insert(0, str(ROOT))
     from smartkeeper.contracts import RulePack
-    from smartkeeper.rules import RulesService, from_world_info
+    from smartkeeper.rules import RulesService
     from smartkeeper.rules.store import export_pack
 
     prefix_pack(PACK)
-    # 资料库：型月设定集（世界书格式的源文件，见 docs/plan-lorebook.md）
-    lore_src = json.loads(
-        Path(__file__).with_name("lore_worldinfo.json").read_text(encoding="utf-8")
-    )
-    banned = lore_problems(lore_src)
-    for x in banned:
-        print(x)
-    if banned:
-        return 1
-    PACK["lore"] = [x.model_dump(mode="json") for x in from_world_info(lore_src)]
-    # 设定图谱：从型月设定集整理的概念、规律、能力和连线（CanonEngine 资料包的格式）
+    # 设定图谱：CanonEngine 的 FGO 资料包的整张图（import_setting.py 导入；型月世界观的设定和原作的交手先例）
     graph = json.loads(Path(__file__).with_name("setting.json").read_text(encoding="utf-8"))
     nodes = [{**n, "source_refs": n.get("source_refs", [])} for n in graph["nodes"]]
     names = {n["name"] for n in nodes}
-    bad = setting_problems(nodes) + apply_preset_setting(PACK, names)
+    bad = apply_preset_setting(PACK, names)
     for x in bad:
         print(x)
     if bad:

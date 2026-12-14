@@ -210,8 +210,12 @@ def parse_import(text: str) -> RulePack:
         raise ValidationFailed("rulepack.import_bad_format")
     if body.get("format_version") != EXPORT_VERSION:
         raise ValidationFailed("rulepack.import_bad_version")
+    pack = body.get("pack")
+    if isinstance(pack, dict):
+        # 资料库 2026-12 删了（设定图谱代替）：以前导出的文件里的丢掉，照样能导入
+        pack = {k: v for k, v in cast(dict[str, object], pack).items() if k != "lore"}
     try:
-        return RulePack.model_validate(body.get("pack"))
+        return RulePack.model_validate(pack)
     except ValidationError as e:
         raise ValidationFailed(
             "rulepack.import_malformed",

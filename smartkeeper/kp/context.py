@@ -21,7 +21,7 @@ from smartkeeper.contracts import (
     SmartKeeperError,
 )
 from smartkeeper.engine import Engine, kp_meta, place_names_in, split_front_matter
-from smartkeeper.kp import lore, minds, recorder, setting, templates
+from smartkeeper.kp import minds, recorder, setting, templates
 from smartkeeper.kp.config import KPConfig
 from smartkeeper.kp.render import (
     dumps,
@@ -38,10 +38,6 @@ from smartkeeper.kp.render import (
 )
 
 UNKNOWN = {"zh": "某人", "en": "someone"}
-LORE_GAME = (
-    "资料库：和剧本、角色卡有关的背景设定（只是背景；和规则书、剧本、角色卡冲突时以它们为准）"
-)
-LORE_ROUND = "资料库：这次提到的背景设定（只是背景；和规则书、剧本、角色卡冲突时以它们为准）"
 SETTING_GAME = (
     "这局常用的设定（规则包的设定图谱里剧本和角色卡提到的部分：提到的节点全文，连着的只有要点。"
     "写了前提的节点只在前提成立时适用；和规则书、剧本、角色卡冲突时以它们为准）"
@@ -160,7 +156,7 @@ class Contexts:
         return f"{pub}\n\n---（以下是 KP 专属部分）---\n\n{g.scenario_kp}"
 
     # 带规则书的调用（审核、开场、聊天、即时结果、检定规划、裁定）拼成同一个顺序，前面的部分逐字相同才吃得到缓存：
-    # system 只有各调用共用的 KP 总则；user 先放不变的（规则书、剧本、按剧本和角色卡挑的资料），再放会变的，
+    # system 只有各调用共用的 KP 总则；user 先放不变的（规则书、剧本、按剧本和角色卡取的设定），再放会变的，
     # 这次调用自己的任务说明放在最后。
 
     def _shared_system(self, game_id: str) -> str:
@@ -175,31 +171,6 @@ class Contexts:
             "这次的任务（照这里的要求做，输出格式也照这里）",
             templates.render(name, common="", language=lang),
         )
-
-    def _lore(
-        self,
-        game_id: str,
-        texts: Sequence[str],
-        title: str,
-        budget: int,
-        exclude: Sequence[str] = (),
-    ) -> tuple[str, list[str]]:
-        """按关键词从资料库挑条目，写成一段；没有命中就不写。返回这一段和挑中的标题。"""
-        cfg = self.cfg
-        hits = lore.pick(
-            self.e.rulepack(game_id).lore, texts, budget, cfg.lore_entry_chars, exclude
-        )
-        if not hits:
-            return "", []
-        return section(title, lore.render(hits, cfg.lore_entry_chars)), [
-            h.entry.title for h in hits
-        ]
-
-    def _game_lore(self, game_id: str) -> tuple[str, list[str]]:
-        """按剧本（含 KP 部分）和全部角色卡的文字挑的资料：整局基本不变，放在固定部分。只给 KP 自己裁定的调用。"""
-        state = self.e.world_state(game_id)
-        texts = [self._scenario(game_id, kp=True), *sheet_texts(state)]
-        return self._lore(game_id, texts, LORE_GAME, self.cfg.lore_game_chars)
 
     def _player_entities(self, game_id: str, player_id: str | None = None) -> set[str]:
         """账本里有的玩家角色（player_id 给了就只要这个玩家的）。"""
@@ -258,20 +229,16 @@ class Contexts:
             self._player_entities(game_id),
         )
 
-    def _judge_prefix(self, game_id: str) -> tuple[list[str], list[str], list[str]]:
-        """裁定类调用共用的开头：规则书、剧本（全部）、按剧本和角色卡挑的资料和取的设定。返回各段、挑中的资料
-        标题、给了全文的设定节点。"""
-        game_lore, picked = self._game_lore(game_id)
+    def _judge_prefix(self, game_id: str) -> tuple[list[str], list[str]]:
+        """裁定类调用共用的开头：规则书、剧本（全部）、按剧本和角色卡取的设定。返回各段和给了全文的设定节点。"""
         game_setting, given = self._game_setting(game_id)
         parts = [
             section("规则书", self.e.rulebook(game_id)),
             section("剧本（全部）", self._scenario(game_id, kp=True)),
         ]
-        if game_lore:
-            parts.append(game_lore)
         if game_setting:
             parts.append(game_setting)
-        return parts, picked, given
+        return parts, given
 
     # ---------------- 建角与开场 ----------------
 
@@ -281,13 +248,7 @@ class Contexts:
         identity = [e for e in self.e.view_for(g, player_id) if e.type == "identity_assigned"]
         subs = [s.model_dump(mode="json") for s in self.e.submitted_character(player_id)]
         syntax = self.syntax_reference(self.language(g)) if self.syntax_reference else ""
-        # 审核只看公开的剧本和交上来的卡，资料也只按它们挑（不按 KP 专属部分挑，免得审核意见里漏出来）
-        review_lore, _ = self._lore(
-            g,
-            [self._scenario(g, kp=False), player_text(dumps(subs), "")],
-            LORE_GAME,
-            self.cfg.lore_game_chars,
-        )
+        # 审核只看公开的剧本和交上来的卡，设定也只按它们取（不按 KP 专属部分取，免得审核意见里漏出来）
         review_setting, _ = self._setting_by(
             g,
             [self._scenario(g, kp=False), dumps(subs)],
@@ -298,7 +259,6 @@ class Contexts:
             [
                 section("规则书", self.e.rulebook(g)),
                 section("剧本（公开部分）", self._scenario(g, kp=False)),
-                *([review_lore] if review_lore else []),
                 *([review_setting] if review_setting else []),
                 section(
                     "玩家的身份",
@@ -434,7 +394,7 @@ class Contexts:
                 }
             )
         m = self.e.map_data(game_id)
-        prefix, _, _ = self._judge_prefix(game_id)
+        prefix, _ = self._judge_prefix(game_id)
         user = "\n".join(
             [
                 *prefix,
@@ -528,13 +488,7 @@ class Contexts:
         view = self.e.view_for(g, player_id)
         sheets = kp_sheets([s.model_dump(mode="json") for s in self.e.sheets(g, player_id)])
         history = render_events(view, self.names(g), self.cfg.history_events)
-        # 聊天的回答给玩家看：资料只按他看得到的东西挑（公开的剧本、他的卡、他看到的历史）
-        chat_lore, _ = self._lore(
-            g,
-            [self._scenario(g, kp=False), *texts_of(sheets), history],
-            LORE_ROUND,
-            self.cfg.lore_round_chars,
-        )
+        # 聊天的回答给玩家看：设定只按他看得到的东西取（公开的剧本、他的卡、他看到的历史）
         chat_setting, _ = self._setting_by(
             g,
             [self._scenario(g, kp=False), *texts_of(sheets), history],
@@ -545,7 +499,6 @@ class Contexts:
         user = "\n".join(
             [
                 section("规则书", self.e.rulebook(g)),
-                *([chat_lore] if chat_lore else []),
                 *([chat_setting] if chat_setting else []),
                 section("该玩家能看到的历史（最近的在后）", history),
                 section("该玩家的角色卡", dumps(sheets)),
@@ -565,8 +518,7 @@ class Contexts:
         g = p.game_id
         view = self.e.view_for(g, player_id)
         sheets = kp_sheets([s.model_dump(mode="json") for s in self.e.sheets(g, player_id)])
-        prefix, picked, given = self._judge_prefix(g)
-        said, _ = self._lore(g, [text], LORE_ROUND, self.cfg.lore_round_chars, exclude=picked)
+        prefix, given = self._judge_prefix(g)
         said_setting, _ = self._setting_by(
             g,
             [text],
@@ -588,7 +540,6 @@ class Contexts:
                 ),
                 section("行动（已解析）", dumps(self._fixed_items(g, player_id, intent))),
                 section("行动原文", player_text(text, p.display_name)),
-                *([said] if said else []),
                 *([said_setting] if said_setting else []),
                 self._task(g, "instant"),
             ]
@@ -888,19 +839,7 @@ class Contexts:
                 ends_at[eid]["left_m"] = round(meters)
                 ends_at[eid]["left_s"] = secs
         claims = [x.payload for x in this_round if x.type == "claim_check"]
-        prefix, picked, given = self._judge_prefix(game_id)
-        said = [
-            str(x.payload.get("text", ""))
-            for x in this_round
-            if x.type in ("action_declared", "pm_kp", "talk_message")
-        ]
-        round_lore, _ = self._lore(
-            game_id,
-            [*said, render_events(recent, names)],
-            LORE_ROUND,
-            self.cfg.lore_round_chars,
-            exclude=picked,
-        )
+        prefix, given = self._judge_prefix(game_id)
         parts = [
             *prefix,
             section(
@@ -930,6 +869,7 @@ class Contexts:
                 due_text or "（没有）",
             ),
             *self._setting_section(game_id, given),
+            *self._alike_section(game_id),
             section(
                 "本轮这些人之间的关系（故事账本记下的：彼此是什么关系、各自怎么看对方、怎么称呼对方。"
                 "NPC 的态度和叫法照这个写；关系变了——结识、亲近、闹翻、改口——就照实写进结果，记账员会记下）",
@@ -982,7 +922,6 @@ class Contexts:
                 dumps(e.known_intel_all(game_id)),
             ),
             section("聊天问答（背景，不是行动）", render_events(chat, names)),
-            *([round_lore] if round_lore else []),
         ]
         if include_results:
             attempt = e.current_attempt(game_id, r.no)
@@ -1098,11 +1037,7 @@ class Contexts:
         return due, "\n".join(_consequence_line(c, named, titles) for c in due)
 
     def foresee_background(self, game_id: str, text: str) -> str:
-        """后果推演用的世界背景：剧本（全部），按剧本和角色卡挑的资料，按这一回合的文字挑的资料。"""
-        game_lore, picked = self._game_lore(game_id)
-        round_lore, _ = self._lore(
-            game_id, [text], LORE_ROUND, self.cfg.lore_round_chars, exclude=picked
-        )
+        """后果推演用的世界背景：剧本（全部），按剧本和角色卡取的设定，按这一回合的文字取的设定。"""
         game_setting, given = self._game_setting(game_id)
         said_setting, _ = self._setting_by(
             game_id,
@@ -1116,8 +1051,6 @@ class Contexts:
             x
             for x in (
                 section("剧本（全部）", self._scenario(game_id, kp=True)),
-                game_lore,
-                round_lore,
                 game_setting,
                 said_setting,
             )
@@ -1193,6 +1126,43 @@ class Contexts:
             ),
         ]
 
+    def _alike_section(self, game_id: str) -> list[str]:
+        """别人的同类交手：本轮行动指向别人的，每组（行动的人和他指向的人）由内核从设定图谱的先例里找这里没有
+        一个人在场、和他们最同类的几条（内核 reach 的 alike：先例是哪些节点的一例，这些人在设定里又是什么）。
+        没有设定图谱、没有指向别人的行动、没找到、或者内核出错，都不写。"""
+        g = self.e.rulepack(game_id).setting
+        if g is None or not g.nodes:
+            return []
+        known = set(self._ledger_names(game_id))
+        groups: list[list[str]] = []
+        for actor, a in sorted(self.e.activities(game_id).items()):
+            who = sorted({actor, *(t for st in a.steps for t in st.targets)} & known)
+            if len(who) >= 2 and who not in groups:
+                groups.append(who)
+        if not groups:
+            return []
+        calls: list[tuple[str, Sequence[JsonValue]]] = [
+            (
+                "query.reach",
+                [{"from": list[JsonValue](w), "maxDepth": 1, "chars": None, "alike": True}],
+            )
+            for w in groups
+        ]
+        try:
+            got = self.e.ledger_calls(game_id, calls)
+        except (ChronicleError, SmartKeeperError):
+            return []
+        body = setting.alike_text(got, {str(n.get("id")): str(n.get("name")) for n in g.nodes})
+        if not body:
+            return []
+        return [
+            section(
+                "别人的同类交手（设定图谱里原作的交手先例：本轮有人对别人出手，这是和他们在设定里最同类的几场。"
+                "当事人没有一个在这里，不是这里任何人的经历，这里的人也不一定知道）",
+                body,
+            )
+        ]
+
     def npc_groups(self, game_id: str) -> list[list[str]]:
         """这回合要先想一想的 NPC，按场景分组（见 minds.npc_groups）：察觉得到玩家角色的，玩家行动指向的，
         身上有到时候了的后果要做的。只算账本里有的人。"""
@@ -1210,11 +1180,10 @@ class Contexts:
 
     def deliberate_input(self, game_id: str, people: Sequence[str]) -> tuple[str, str]:
         """一组 NPC 想的时候给内核的：他们此刻面对的局面（引擎按回合开始时算的，和对话模式里扮演 NPC 的同一份；
-        不含玩家这回合声明的行动：那还没发生），和背景（剧本、挑的资料、这些 NPC 的角色卡）。"""
+        不含玩家这回合声明的行动：那还没发生），和背景（剧本、取的设定、这些 NPC 的角色卡）。"""
         names = self._ledger_names(game_id)
         know = {n: self.e.npc_knowledge(game_id, n) for n in people}
         text = minds.moment_text(know, lambda x: names.get(x, x))
-        game_lore, _ = self._game_lore(game_id)
         game_setting, _ = self._game_setting(game_id)
         ents = self.e.world_state(game_id).get("entities")
         sheets: dict[str, JsonValue] = {
@@ -1224,7 +1193,6 @@ class Contexts:
             x
             for x in (
                 section("剧本（全部）", self._scenario(game_id, kp=True)),
-                game_lore,
                 game_setting,
                 section("这些 NPC 的角色卡和状态", dumps(sheets)),
             )

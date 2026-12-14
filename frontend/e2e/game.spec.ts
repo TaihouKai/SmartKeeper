@@ -540,11 +540,6 @@ test("admin console login and panels render", async ({ page }) => {
   await page.locator(".wb-pack").click();
   await expect(page.locator(".wb-pop option", { hasText: "Draft" }).first()).toBeAttached();
   await page.keyboard.press("Escape");
-  // 资料库：空的规则包里没有条目，可以新建
-  await page.locator(".wb-node", { hasText: "Lore" }).first().click();
-  await expect(page.getByText("No entries yet.")).toBeVisible();
-  await page.getByRole("button", { name: "New entry" }).click();
-  await expect(page.getByText("1 entries, 1 on")).toBeVisible();
   // 公式速查在 IDE 的工具里
   await page.locator(".wb-ide-tooltabs button", { hasText: "Reference" }).click();
   await expect(page.getByText("Roll 4d6 and keep the highest 3")).toBeVisible();

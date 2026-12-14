@@ -41,7 +41,6 @@ export function blankPack(t: T): Pack {
     insights: [],
     handbook: "",
     params: [],
-    lore: [],
     fly_default: "0",
     fly_into_floors: false,
     destroy_share: 0.5,
@@ -183,7 +182,6 @@ export type Sel =
   | { k: "checks" }
   | { k: "text" }
   | { k: "insights" }
-  | { k: "lore" }
   | { k: "setting" }
   | { k: "handbook" }
   | { k: "params" }
@@ -211,7 +209,6 @@ export function selForPath(path: string): Sel {
     checks: { k: "checks" },
     rules_text: { k: "text" },
     insights: { k: "insights" },
-    lore: { k: "lore" },
     setting: { k: "setting" },
     handbook: { k: "handbook" },
     params: { k: "params" },

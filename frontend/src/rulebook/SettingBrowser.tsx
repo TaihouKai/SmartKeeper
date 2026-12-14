@@ -20,6 +20,7 @@ type Edge = SimulationLinkDatum<Dot> & { label: string };
 type View = { x: number; y: number; k: number };
 
 const KINDS = ["concept", "rule", "ability", "precedent", "danger"];
+const HIDDEN = ["precedent"]; // 一开始不画的种类：原作的交手先例很多，每条连着好几个节点，画出来是一团
 const FOUND = 12; // 搜索结果最多列这么多
 const MIN_K = 0.15;
 const MAX_K = 4;
@@ -27,8 +28,11 @@ const MAX_K = 4;
 const radius = (d: Dot) => 5 + Math.min(10, Math.sqrt(d.degree) * 2.2);
 const end = (e: Edge, which: "source" | "target"): Dot => e[which] as Dot;
 
-/** 力导向布局：先在后台跑到大致稳定再画，拖动节点时接着跑。 */
-function layout(g: Graph): { dots: Dot[]; edges: Edge[]; sim: Simulation<Dot, Edge> } {
+/** 力导向布局：先在后台跑到大致稳定再画，拖动节点时接着跑。只画 hidden 以外的种类。 */
+function layout(all: Graph, hidden: ReadonlySet<string>): { dots: Dot[]; edges: Edge[]; sim: Simulation<Dot, Edge> } {
+  const nodes = all.nodes.filter((n) => !hidden.has(n.kind));
+  const ids = new Set(nodes.map((n) => n.id));
+  const g = { nodes, links: all.links.filter((l) => ids.has(l.source) && ids.has(l.target)) };
   const degree = new Map<string, number>();
   for (const l of g.links) {
     degree.set(l.source, (degree.get(l.source) ?? 0) + 1);
@@ -73,11 +77,21 @@ export function search(nodes: Node[], q: string): Node[] {
   return [...exact, ...head, ...body];
 }
 
-/** 设定图谱：节点和连线画成可以拖、可以缩放的图，按名字、别名和正文搜，点一个节点在旁边看全文、前提和连着的节点。 */
+/** 设定图谱：节点和连线画成可以拖、可以缩放的图，按名字、别名和正文搜，点一个节点在旁边看全文、前提和连着的节点。
+ *  图上画哪些种类可以切换；旁边的条目、搜索和连着的节点不管画没画都能打开。 */
 export function SettingBrowser({ graph }: { graph: Graph }) {
   const { t } = useI18n();
-  const world = useMemo(() => layout(graph), [graph]);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set(HIDDEN));
+  const world = useMemo(() => layout(graph, hidden), [graph, hidden]);
   const byId = useMemo(() => new Map(world.dots.map((d) => [d.id, d])), [world]);
+  const nodeById = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph]);
+  const toggle = (k: string) =>
+    setHidden((h) => {
+      const next = new Set(h);
+      if (next.has(k)) next.delete(k);
+      else next.add(k);
+      return next;
+    });
   const svg = useRef<SVGSVGElement>(null);
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
   const viewRef = useRef(view);
@@ -208,9 +222,13 @@ export function SettingBrowser({ graph }: { graph: Graph }) {
   }
   const lit = (id: string) => (open ? near.has(id) : query ? hit.has(id) : true);
   const counts = KINDS.map((k) => [k, graph.nodes.filter((n) => n.kind === k).length] as const).filter(([, n]) => n > 0);
-  const current = open ? byId.get(open)?.node : undefined;
-  const out = open ? world.edges.filter((e) => end(e, "source").id === open) : [];
-  const into = open ? world.edges.filter((e) => end(e, "target").id === open) : [];
+  const current = open ? nodeById.get(open) : undefined;
+  const named = (id: string) => nodeById.get(id)?.name ?? id;
+  const out = open ? graph.links.filter((l) => l.source === open) : [];
+  // 连向它的先例另列（一个概念可能是几百场交手的一例），折起来
+  const isCase = (l: Graph["links"][number]) => nodeById.get(l.source)?.kind === "precedent";
+  const into = open ? graph.links.filter((l) => l.target === open && !isCase(l)) : [];
+  const cases = open ? graph.links.filter((l) => l.target === open && isCase(l)) : [];
   const kindName = (k: string) => (KINDS.includes(k) ? t(`setting.kind.${k}`) : k);
 
   return (
@@ -229,9 +247,16 @@ export function SettingBrowser({ graph }: { graph: Graph }) {
         </button>
         <span className="sk-setting-legend">
           {counts.map(([k, n]) => (
-            <span key={k}>
+            <button
+              key={k}
+              type="button"
+              className={hidden.has(k) ? "sk-setting-kind off" : "sk-setting-kind"}
+              title={t("setting.toggle")}
+              aria-pressed={!hidden.has(k)}
+              onClick={() => toggle(k)}
+            >
               <i className={`sk-dot k-${k}`} /> {kindName(k)} {n}
-            </span>
+            </button>
           ))}
           {graph.nodes.some((n) => n.premise) && (
             <span>
@@ -338,27 +363,41 @@ export function SettingBrowser({ graph }: { graph: Graph }) {
                   ))}
                 </ul>
               )}
-              {out.length + into.length > 0 && (
+              {out.length + into.length + cases.length > 0 && (
                 <>
                   <h3>{t("setting.links")}</h3>
                   <ul className="sk-setting-links">
                     {out.map((e, i) => (
                       <li key={`o${i}`}>
                         {current.name} —{e.label || "·"}→{" "}
-                        <button type="button" className="sk-link" onClick={() => focus(end(e, "target").id)}>
-                          {end(e, "target").node.name}
+                        <button type="button" className="sk-link" onClick={() => focus(e.target)}>
+                          {named(e.target)}
                         </button>
                       </li>
                     ))}
                     {into.map((e, i) => (
                       <li key={`i${i}`}>
-                        <button type="button" className="sk-link" onClick={() => focus(end(e, "source").id)}>
-                          {end(e, "source").node.name}
+                        <button type="button" className="sk-link" onClick={() => focus(e.source)}>
+                          {named(e.source)}
                         </button>{" "}
                         —{e.label || "·"}→ {current.name}
                       </li>
                     ))}
                   </ul>
+                  {cases.length > 0 && (
+                    <details className="sk-setting-cases">
+                      <summary>{t("setting.cases", { n: String(cases.length) })}</summary>
+                      <ul className="sk-setting-links">
+                        {cases.map((e, i) => (
+                          <li key={`c${i}`}>
+                            <button type="button" className="sk-link" onClick={() => focus(e.source)}>
+                              {named(e.source)}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
                 </>
               )}
             </>

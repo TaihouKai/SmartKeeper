@@ -69,6 +69,26 @@ def reading_text(
     return "\n".join(out).strip()
 
 
+def alike_text(reaches: Sequence[JsonValue], names: Mapping[str, str]) -> str:
+    """别人的同类交手：内核 reach（alike）给的先例里，这里没有一个人在场的那些，每条写名字、同类在哪、全文。
+    几组交手找到同一条只写一次。"""
+    out: list[str] = []
+    seen: set[str] = set()
+    for got in reaches:
+        nodes = _dicts(got.get("nodes")) if isinstance(got, dict) else []
+        for n in nodes:
+            shared = n.get("alike")
+            nid = str(n.get("id"))
+            if not isinstance(shared, list) or nid in seen:
+                continue
+            seen.add(nid)
+            like = "、".join(names.get(str(x), str(x)) for x in shared)
+            out.append(f"### {n.get('name')}（同类之处：{like}）")
+            text = n.get("text") if n.get("full") and n.get("text") else n.get("gist")
+            out.append(str(text or "").strip())
+    return "\n".join(out).strip()
+
+
 def given(reading: Mapping[str, JsonValue]) -> list[JsonValue]:
     """记下来的“给了哪些节点”：id、名字、为什么在场。"""
     return [

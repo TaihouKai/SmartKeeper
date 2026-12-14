@@ -435,26 +435,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/lore/from-world-info": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Lore From World Info
-         * @description 世界书（SillyTavern World Info 的 JSON）转成资料库条目，给规则编辑器用（不存，编辑器里保存规则包才算）。
-         */
-        post: operations["lore_from_world_info_api_admin_lore_from_world_info_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/admin/mapgen/job": {
         parameters: {
             query?: never;
@@ -1068,26 +1048,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/books/{book_id}/lore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Lore
-         * @description 规则书的资料库（规则书页面上查）。
-         */
-        get: operations["lore_api_books__book_id__lore_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/books/{book_id}/pdf": {
         parameters: {
             query?: never;
@@ -1566,26 +1526,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/lobby/{game_id}/lore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Lore
-         * @description 房间列表里的局的资料库：还没加入也能查。
-         */
-        get: operations["lore_api_lobby__game_id__lore_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/lobby/{game_id}/rulebook": {
         parameters: {
             query?: never;
@@ -1804,26 +1744,6 @@ export interface paths {
         };
         /** Rules */
         get: operations["rules_api_rules_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/rules/lore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Rules Lore
-         * @description 自己所在的局的资料库（规则书页面上查）。
-         */
-        get: operations["rules_lore_api_rules_lore_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2242,11 +2162,6 @@ export interface components {
             handbook: string;
             /** Id */
             id: string;
-            /**
-             * Lore Count
-             * @default 0
-             */
-            lore_count: number;
             /** Name */
             name: string;
             /**
@@ -3855,60 +3770,6 @@ export interface components {
             /** Z */
             z: number;
         };
-        /**
-         * LoreEntry
-         * @description 资料库的一条：背景设定，按关键词由引擎挑进 KP 的上下文（不常驻，规则书、剧本、角色卡优先）。
-         *
-         *     keys 任一出现在扫描的文字里就算命中；secondary 不空时再按 logic 看次关键词
-         *     （any 任一出现、all 全部出现、not_any 一个都不出现、not_all 不全出现）。
-         *     关键词写成 /正则/ 就按正则；英文和数字的关键词只按整词匹配；case_sensitive 才区分大小写。
-         */
-        LoreEntry: {
-            /**
-             * Case Sensitive
-             * @default false
-             */
-            case_sensitive: boolean;
-            /** Content */
-            content: string;
-            /**
-             * Disabled
-             * @default false
-             */
-            disabled: boolean;
-            /** Keys */
-            keys: string[];
-            /**
-             * Logic
-             * @default any
-             * @enum {string}
-             */
-            logic: "any" | "all" | "not_any" | "not_all";
-            /**
-             * Order
-             * @default 100
-             */
-            order: number;
-            /**
-             * Secondary
-             * @default []
-             */
-            secondary: string[];
-            /** Title */
-            title: string;
-        };
-        /**
-         * LoreOut
-         * @description 规则书页面上能查的资料库条目（关着的不给）。
-         */
-        LoreOut: {
-            /** Content */
-            content: string;
-            /** Keys */
-            keys: string[];
-            /** Title */
-            title: string;
-        };
         /** MapGenIn */
         MapGenIn: {
             /** Map Id */
@@ -4787,11 +4648,6 @@ export interface components {
              */
             insights: components["schemas"]["InsightRule"][];
             /**
-             * Lore
-             * @default []
-             */
-            lore: components["schemas"]["LoreEntry"][];
-            /**
              * Params
              * @default []
              */
@@ -4864,11 +4720,6 @@ export interface components {
             game_name: string;
             /** Handbook */
             handbook: string;
-            /**
-             * Lore Count
-             * @default 0
-             */
-            lore_count: number;
             /** Scenario */
             scenario: string;
             /**
@@ -4891,11 +4742,6 @@ export interface components {
             /** Handbook */
             handbook: string;
             identities: components["schemas"]["IdentityRules"];
-            /**
-             * Lore Count
-             * @default 0
-             */
-            lore_count: number;
             /** Params */
             params: components["schemas"]["PackParam"][];
             /** Player Entities */
@@ -6712,39 +6558,6 @@ export interface operations {
             };
         };
     };
-    lore_from_world_info_api_admin_lore_from_world_info_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TextBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LoreEntry"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     mapgen_job_api_admin_mapgen_job_get: {
         parameters: {
             query?: never;
@@ -8004,37 +7817,6 @@ export interface operations {
             };
         };
     };
-    lore_api_books__book_id__lore_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                book_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LoreOut"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     character_pdf_api_books__book_id__pdf_post: {
         parameters: {
             query?: never;
@@ -8972,37 +8754,6 @@ export interface operations {
             };
         };
     };
-    lore_api_lobby__game_id__lore_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                game_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LoreOut"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     rulebook_api_lobby__game_id__rulebook_get: {
         parameters: {
             query?: never;
@@ -9373,26 +9124,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RulesOut"];
-                };
-            };
-        };
-    };
-    rules_lore_api_rules_lore_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LoreOut"][];
                 };
             };
         };

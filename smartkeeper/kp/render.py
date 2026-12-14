@@ -182,7 +182,7 @@ _NOT_TEXT = {*_CODE_KEYS, "id", "template", "entity_id", "ref"}
 
 
 def texts_of(value: JsonValue) -> list[str]:
-    """一份数据里的文字（只取值，不取字段名、id 和代码）：挑资料用。英文字段名会误命中资料库的英文关键词。"""
+    """一份数据里的文字（只取值，不取字段名、id 和代码）：按文字取设定用。英文字段名会误命中设定的英文名字。"""
     out: list[str] = []
 
     def walk(v: JsonValue) -> None:

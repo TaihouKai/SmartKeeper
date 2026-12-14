@@ -29,9 +29,5 @@ class KPConfig:
     setting_said_chars: int = 3000
     # 裁定交上来以后，审查拿它对照这段时间里该发生的后果，该演没演的提醒裁定改，最多几次（之后照收）
     review_rounds: int = 2
-    # 资料库（规则包的背景设定）：按剧本和角色卡挑的一层整局不变，放在上下文的固定部分；按本轮的文字挑的一层另算
-    lore_game_chars: int = 6000
-    lore_round_chars: int = 3000
-    lore_entry_chars: int = 900  # 单条最长，超过截断
     # 界面翻译表（语言 -> 键 -> 文字）：审核角色卡时把技能代码写成句子用其中的 ex.*；空的话不给效果说明
     messages: Mapping[str, Mapping[str, str]] = field(default_factory=dict[str, Mapping[str, str]])

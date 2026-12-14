@@ -198,3 +198,69 @@ def test_without_a_setting_graph_nothing_changes() -> None:
     judge = g.llm.by_purpose("adjudicate")[-1].prompt
     assert "## 这回合在场的设定" not in judge
     assert not [x for x in g.engine.view_for(g.game_id, KP) if x.type == "setting_read"]
+
+
+DUEL: dict[str, JsonValue] = {
+    "id": "p.duel",
+    "kind": "precedent",
+    "name": "两个魔术师的决斗",
+    "gist": "两个魔术师在桥上决斗。",
+    "text": "两个魔术师在桥上决斗，先用尽魔力的一方输了。DUEL_MARK",
+    "source_refs": [],
+}
+
+
+def test_someone_who_acts_on_another_brings_fights_of_others_of_their_kind() -> None:
+    from smartkeeper.contracts import PatchOp
+
+    pack = _pack()
+    g0 = pack.setting
+    assert g0 is not None
+    graph = g0.model_copy(
+        update={
+            "nodes": (*g0.nodes, DUEL),
+            "links": (*g0.links, {"from": "p.duel", "to": "c.magus", "label": "涉及"}),
+        }
+    )
+    g = new_game(
+        2,
+        pack=pack.model_copy(update={"setting": graph}),
+        handlers={"annotate_character": _annotate},
+    )
+    p1, p2 = g.players
+    a, b = g.ents(p1)[0], g.ents(p2)[0]
+    # 没有人对别人出手：不给
+    g.play_round()
+    assert "## 别人的同类交手" not in g.llm.by_purpose("adjudicate")[-1].prompt
+    # 两个人都是魔术师（标注写的），一个对另一个出手：给原作里两个魔术师的决斗
+    g.engine.admin_patch(
+        g.game_id,
+        [
+            PatchOp(op="replace", path=f"/entities/{a}/pos", value={"x": -50, "y": -60, "z": 0}),
+            PatchOp(op="replace", path=f"/entities/{b}/pos", value={"x": -45, "y": -60, "z": 0}),
+        ],
+    )
+    g.engine.refresh_handles(g.game_id)
+    ref = next(h.ref for h in g.engine.handles(p1) if h.entity_id == b)
+    plain = g.llm.handlers["parse_intent"]
+    g.llm.on(
+        "parse_intent",
+        lambda c: json.dumps(
+            {
+                "items": [
+                    {
+                        "actor": g.own_ref(p1),
+                        "verb": "attack",
+                        "targets": [{"ref": ref}],
+                        "seconds": 600,
+                    }
+                ]
+            }
+        ),
+    )
+    g.declare(p1, f"我攻击 @[x]({ref})")
+    g.llm.on("parse_intent", plain)
+    g.declare(p2, "我四处看看。")
+    judge = g.llm.by_purpose("adjudicate")[-1].prompt
+    block = judge.split("## 别人的同类交手")[1].split("\n## ")[0]
+    assert "### 两个魔术师的决斗（同类之处：魔术师）" in block and "DUEL_MARK" in block
