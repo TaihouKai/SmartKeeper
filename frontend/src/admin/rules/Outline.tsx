@@ -76,6 +76,7 @@ export function Outline({ pack, current, onSelect, problems, onAddTemplate, onAd
         {top("handbook", t("rules.path.handbook"), "handbook")}
         {top("insights", t("rules.path.insights"), "insights")}
         {top("lore", t("rules.path.lore"), "lore")}
+        {top("setting", t("rules.path.setting"), "setting")}
         {top("text", t("rules.outline_text"), "rules_text")}
         {top("samples", t("rules.path.samples"), "samples")}
       </div>

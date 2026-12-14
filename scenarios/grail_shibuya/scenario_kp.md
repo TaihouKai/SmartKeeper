@@ -9,6 +9,7 @@ npcs:
     template: master
     sheet:
       name: 黑川冬弥
+      setting: [御主, 魔术师]
       fields:
         appearance: 三十岁上下的男人，深灰色大衣，戴着金丝边眼镜，左手总是插在口袋里
         background: 魔术师
@@ -27,6 +28,7 @@ npcs:
     sheet:
       name: 赵云（常山赵子龙）
       alias: Lancer
+      setting: [从者, Lancer（枪兵）]
       fields:
         appearance: 银白色铠甲的高大青年，手持一杆亮银长枪，枪缨是白色的
         legend: 三国时代蜀汉的名将，常山真定人。长坂坡单骑救主，在曹军中七进七出。
@@ -83,6 +85,7 @@ npcs:
     public: [name]  # 开场通知里就说了监督者的名字
     sheet:
       name: 神父·朝仓
+      setting: [代行者, 圣杯战争的监督者]
       fields:
         appearance: 穿黑色神父服的中年人，笑容温和，手里总拿着一本旧圣经
         background: 代行者

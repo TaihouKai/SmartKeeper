@@ -6,7 +6,7 @@ import { CopilotButton } from "./Copilot";
 import { useI18n } from "../i18n";
 import { numberOptions, withUnit } from "../ui/choices";
 import { Mover, moved } from "../ui/components";
-import { EntryEditor, FieldInput, fieldLabel, rangeText, type Entry } from "../ui/EntryEditor";
+import { EntryEditor, FieldInput, fieldLabel, rangeText, textWords, wordsText, type Entry } from "../ui/EntryEditor";
 import { translateCode } from "../ui/errors";
 import { Described } from "../ui/markdown";
 
@@ -26,6 +26,8 @@ export type SheetDraft = {
   groups: Record<string, Entry[]>;
   preset_fields?: Record<string, Record<string, Record<string, Value>>>;
   preset_edits?: Record<string, Record<string, PresetEdit>>;
+  /** 这个角色在规则包设定图谱里是什么（节点名字）；审卡通过时没写的会被补上 */
+  setting?: string[];
 };
 const EDITABLE = ["description", "config", "bonus", "script", "params", "uses"] as const;
 
@@ -182,6 +184,9 @@ export function SheetWorkbench({
                 const from = template.alias_from ? value.fields[template.alias_from] : undefined;
                 return <input id={id} value={value.alias ?? ""} placeholder={typeof from === "string" && from ? from : ""} onChange={(e) => onChange({ ...value, alias: e.target.value })} />;
               }}
+            </FieldRow>
+            <FieldRow label={t("character.setting")} desc={t("character.setting_hint")}>
+              {(id) => <input id={id} value={wordsText(value.setting)} onChange={(e) => onChange({ ...value, setting: textWords(e.target.value) })} />}
             </FieldRow>
             {identity.map((f) =>
               f.kind === "boolean" ? (

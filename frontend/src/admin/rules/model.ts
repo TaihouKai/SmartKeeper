@@ -184,6 +184,7 @@ export type Sel =
   | { k: "text" }
   | { k: "insights" }
   | { k: "lore" }
+  | { k: "setting" }
   | { k: "handbook" }
   | { k: "params" }
   | { k: "samples" };
@@ -211,6 +212,7 @@ export function selForPath(path: string): Sel {
     rules_text: { k: "text" },
     insights: { k: "insights" },
     lore: { k: "lore" },
+    setting: { k: "setting" },
     handbook: { k: "handbook" },
     params: { k: "params" },
     samples: { k: "samples" },

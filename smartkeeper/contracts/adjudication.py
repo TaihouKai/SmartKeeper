@@ -186,6 +186,15 @@ class WreckIn(Frozen):
     reason: str
 
 
+class SettingUse(Frozen):
+    """裁定依据设定图谱判断的一件事：依据哪个节点（名字），判断了什么。conflict：设定和引擎算的结果对不上
+    （结果以引擎为准），留给管理员看规则包和设定哪里不一致。"""
+
+    node: str
+    what: str
+    conflict: bool = False
+
+
 class Adjudication(Frozen):
     """一回合的裁定。推进多久由引擎决定（最早结束的行动），KP 只裁定这段时间里发生的事。"""
 
@@ -208,6 +217,7 @@ class Adjudication(Frozen):
     wrecks: tuple[WreckIn, ...] = ()  # 被毁的交通工具
     landings: tuple[str, ...] = ()  # 坠落的实体：引擎把他放到正下方的地面或楼顶
     kp_notes: str | None = None
+    setting_used: tuple[SettingUse, ...] = ()  # 依据设定图谱判断的事（见 SettingUse）
     game_over: bool = False
 
 

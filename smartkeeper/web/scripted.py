@@ -201,6 +201,7 @@ def install_scripted(llm: FakeLLM, engine: Engine) -> None:
     llm.on("ledger", lambda c: json.dumps({"events": []}))
     llm.on("foresee", lambda c: json.dumps({"consequences": []}))
     llm.on("deliberate", lambda c: json.dumps({"minds": []}))
+    llm.on("annotate_character", lambda c: json.dumps({"sheets": []}))
     llm.on("review_consequences", lambda c: json.dumps({"verdicts": []}))
     llm.on(
         "npc_talk",

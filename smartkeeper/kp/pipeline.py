@@ -20,6 +20,7 @@ from smartkeeper.contracts import (
     Adjudication,
     ChronicleError,
     ClaimRef,
+    EntryNote,
     Event,
     IllegalState,
     Intent,
@@ -34,16 +35,18 @@ from smartkeeper.contracts import (
     Opening,
     Problem,
     Round,
+    SheetNote,
     SmartKeeperError,
     TargetRef,
     ValidationFailed,
 )
 from smartkeeper.engine import MAX_TEXT, Engine
-from smartkeeper.kp import recorder
+from smartkeeper.kp import recorder, setting
 from smartkeeper.kp.config import KPConfig
 from smartkeeper.kp.context import Contexts, Prompt
 from smartkeeper.kp.render import entity_tokens
 from smartkeeper.kp.schemas import (
+    AnnotateOut,
     ClaimCheckOut,
     ConsequenceReviewOut,
     HandleOut,
@@ -249,7 +252,52 @@ class KP:
                 self._schedule(RETRY_DELAYS[n], lambda: self._review_again(player_id))
             raise
         self._failures.pop(f"review:{player_id}", None)
+        if out.approved:
+            with contextlib.suppress(LLMError, OutputError, SmartKeeperError):
+                self.annotate_character(player_id)
         return out
+
+    def annotate_character(self, player_id: str) -> None:
+        """给通过了的卡补上标注（由 KP 裁定的部分、别名、设定归属），只填作者没写的栏。单独一次便宜的调用；
+        出错就不标（下一回合发布后再补）。"""
+        game_id = self.engine.player(player_id).game_id
+        if not self.engine.annotation_needed(player_id):
+            return
+
+        def apply(out: AnnotateOut) -> None:
+            notes = [
+                SheetNote(
+                    index=s.index,
+                    setting=tuple(s.setting),
+                    entries=tuple(
+                        EntryNote(
+                            group=x.group,
+                            entry=x.entry,
+                            kp_part=x.kp_part,
+                            aliases=tuple(x.aliases),
+                            setting=tuple(x.setting),
+                        )
+                        for x in s.entries
+                    ),
+                )
+                for s in out.sheets
+            ]
+            self.engine.annotate_character(player_id, notes)
+
+        self._structured(
+            "annotate_character",
+            game_id,
+            self.ctx.annotate(player_id),
+            AnnotateOut,
+            apply,
+            judge=False,
+        )
+
+    def _annotate_pending(self, game_id: str) -> None:
+        """通过了还没标注的卡（改用标注以前通过的、或者标注出错了的）补上。"""
+        for p in self.engine.players(game_id):
+            with contextlib.suppress(LLMError, OutputError, SmartKeeperError):
+                self.annotate_character(p.id)
 
     def _review_again(self, player_id: str) -> None:
         """自动重审：还在等审核（没有撤回、没有重新提交过）才审。"""
@@ -478,7 +526,10 @@ class KP:
                     self.engine.mark_plan_done(game_id)
                 if self.engine.pending_reactions(game_id):
                     return  # 有人被攻击、还没选怎么应对：等他交了再接着裁定（没有时限）
+                read_before = self._setting_before(game_id)
                 adj = self._adjudicate(game_id)
+                if adj is not None and read_before is not None:
+                    self._record_setting(game_id, adj, *read_before)
             except (LLMError, OutputError, SmartKeeperError) as e:
                 self._fail(game_id, e)
                 self._retry_later(game_id)
@@ -546,6 +597,7 @@ class KP:
         更新滚动摘要，通知（webhook）。先通知（记账和推后果要一两分钟，不让玩家等）。失败都不影响游戏：没做的
         下一回合发布后补上。"""
         self._hook(self._on_published, game_id, round_no)
+        self._annotate_pending(game_id)
         if adj is not None and self.cfg.rolling_summary:
             with contextlib.suppress(LLMError, SmartKeeperError):
                 text = self._text("summary", game_id, self.ctx.summary(game_id, adj))
@@ -676,6 +728,54 @@ class KP:
         )
         entries = self._kernel_step(game_id, "foresee", "foresee", step)
         e.record_ledger(game_id, no, recorder.gate_consequences(entries, players), stage="foresee")
+
+    def _setting_before(
+        self, game_id: str
+    ) -> tuple[dict[str, JsonValue], dict[str, JsonValue] | None] | None:
+        """裁定前取设定：(参数, 内核 inPlay 的答案)；规则包没有设定图谱就是 None。"""
+        try:
+            args = self.ctx.setting_input(game_id)
+            return (args, self.ctx.setting_reading(game_id)) if args is not None else None
+        except (ChronicleError, SmartKeeperError):
+            return None
+
+    def _record_setting(
+        self,
+        game_id: str,
+        adj: Adjudication,
+        args: dict[str, JsonValue],
+        reading: dict[str, JsonValue] | None,
+    ) -> None:
+        """记下这回合给了裁定哪些设定，和下一回合还算数的节点（内核 inPlayAfter：裁定又提到的延续的重新算起，
+        裁定新提到的下一回合在场）。出错就不记（下一回合从头按文字取）。"""
+        e = self.engine
+        try:
+            controls = {p.id: e.controlled(game_id, p.id) for p in e.players(game_id)}
+            text = recorder.round_text(adj, e.ledger_names(game_id), controls).text
+            got = e.ledger_call(game_id, "query.named", [{"text": text, "owners": args["owners"]}])
+            named = (
+                [str(x.get("node")) for x in got if isinstance(x, dict)]
+                if isinstance(got, list)
+                else []
+            )
+            base: dict[str, JsonValue] = reading or {
+                "nodes": [],
+                "named": [],
+                "carried": args["carried"],
+            }
+            after = e.ledger_call(
+                game_id,
+                "query.inPlayAfter",
+                [setting.after_args(base, named, self.cfg.setting_turns)],
+            )
+            e.record_setting_read(
+                game_id,
+                e.round(game_id).no,
+                setting.given(base),
+                list(after) if isinstance(after, list) else [],
+            )
+        except (ChronicleError, SmartKeeperError):
+            return
 
     def _minds_steps(self, game_id: str) -> list[JsonValue]:
         """NPC 先想再动：这回合要先想一想的 NPC 按场景分组，每组一次叙事内核的 `deliberate`。这里只准备请求

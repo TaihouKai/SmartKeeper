@@ -3231,6 +3231,11 @@ export interface components {
         /** GroupEntry */
         GroupEntry: {
             /**
+             * Aliases
+             * @default []
+             */
+            aliases: string[];
+            /**
              * Bonus
              * @default
              */
@@ -3262,6 +3267,11 @@ export interface components {
              * @default
              */
             id: string;
+            /**
+             * Kp Part
+             * @default
+             */
+            kp_part: string;
             /** Name */
             name: string;
             /**
@@ -3274,6 +3284,11 @@ export interface components {
              * @default
              */
             script: string;
+            /**
+             * Setting
+             * @default []
+             */
+            setting: string[];
             /**
              * Uses
              * @default []
@@ -3288,6 +3303,11 @@ export interface components {
          */
         GroupPreset: {
             /**
+             * Aliases
+             * @default []
+             */
+            aliases: string[];
+            /**
              * Bonus
              * @default
              */
@@ -3319,6 +3339,11 @@ export interface components {
              * @default
              */
             id: string;
+            /**
+             * Kp Part
+             * @default
+             */
+            kp_part: string;
             /** Name */
             name: string;
             /**
@@ -3331,6 +3356,11 @@ export interface components {
              * @default
              */
             script: string;
+            /**
+             * Setting
+             * @default []
+             */
+            setting: string[];
             /**
              * Uses
              * @default []
@@ -4713,6 +4743,7 @@ export interface components {
              * @default []
              */
             samples: components["schemas"]["SampleSheet"][];
+            setting?: components["schemas"]["SettingGraph"] | null;
             /**
              * Tables
              * @default []
@@ -5078,6 +5109,34 @@ export interface components {
             ref: string;
         };
         /**
+         * SettingGraph
+         * @description 设定图谱：这个世界的设定本身（概念、规律、能力、先例和它们之间的连线），格式就是 CanonEngine 资料包的
+         *     `setting` 一节（包格式 3.0）。KP 按回合里的文字提到了什么取一段，作为判断“规则书代码不管的事”的依据。
+         *
+         *     basis：这个世界靠什么运转的总说明（一段话）。nodes、links 原样交给叙事内核，由它检查。
+         */
+        SettingGraph: {
+            /**
+             * Basis
+             * @default
+             */
+            basis: string;
+            /**
+             * Links
+             * @default []
+             */
+            links: {
+                [key: string]: components["schemas"]["JsonValue"];
+            }[];
+            /**
+             * Nodes
+             * @default []
+             */
+            nodes: {
+                [key: string]: components["schemas"]["JsonValue"];
+            }[];
+        };
+        /**
          * ShapeDef
          * @description 可重复分组的条目是否带范围形状参数（供空间查询使用）。
          */
@@ -5136,6 +5195,11 @@ export interface components {
                     };
                 };
             };
+            /**
+             * Setting
+             * @default []
+             */
+            setting: string[];
             /**
              * Statuses
              * @default []

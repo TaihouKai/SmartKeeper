@@ -138,6 +138,7 @@ def install_handlers(g: Game) -> None:
     llm.on("ledger", lambda c: json.dumps({"events": []}))
     llm.on("foresee", lambda c: json.dumps({"consequences": []}))
     llm.on("deliberate", lambda c: json.dumps({"minds": []}))
+    llm.on("annotate_character", lambda c: json.dumps({"sheets": []}))
     llm.on("review_consequences", lambda c: json.dumps({"verdicts": []}))
 
 
@@ -150,6 +151,7 @@ def new_game(
     engine: Engine | None = None,
     pack: RulePack | None = None,
     start: bool = True,
+    handlers: dict[str, Callable[[FakeCall], str]] | None = None,
 ) -> Game:
     from smartkeeper.contracts import GameConfig
 
@@ -182,6 +184,8 @@ def new_game(
     )
     g = Game(engine, kp, llm, game.id, [], scheduled=scheduled)
     install_handlers(g)
+    for purpose, fn in (handlers or {}).items():  # 开局前就要用到的（例如标注）
+        llm.on(purpose, fn)
     for i in range(n_players):
         p, _ = engine.add_player(game.id, f"玩家{i}")
         g.players.append(p.id)

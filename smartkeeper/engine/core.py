@@ -110,6 +110,7 @@ from smartkeeper.contracts import (
     ScriptStep,
     SeenEntry,
     Shape,
+    SheetNote,
     SheetSubmission,
     SheetView,
     SkillConfig,
@@ -770,8 +771,11 @@ class Engine:
         }[evs[-1].type]
 
     def submitted_character(self, player_id: str) -> list[SheetSubmission]:
+        """交上来的卡；通过以后 KP 补上了标注的（见 annotate_character），是补上以后的样子。"""
         p = self.player(player_id)
-        evs = self._events.view_for(p.game_id, player_id, types=["character_submitted"])
+        evs = self._events.view_for(
+            p.game_id, player_id, types=["character_submitted", "character_annotated"]
+        )
         if not evs:
             raise NotFound("character.not_submitted")
         raw = evs[-1].payload.get("sheets")
@@ -1092,6 +1096,58 @@ class Engine:
         }
         raw = json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def annotation_needed(self, player_id: str) -> bool:
+        """卡通过了、这次通过以后还没标注过（由 KP 裁定的部分、别名、设定归属）。"""
+        p = self.player(player_id)
+        evs = self._events.view_for(
+            p.game_id,
+            player_id,
+            types=["character_submitted", "character_approved", "character_annotated"],
+        )
+        return bool(evs) and evs[-1].type == "character_approved"
+
+    def annotate_character(self, player_id: str, notes: Sequence[SheetNote]) -> Event:
+        """KP 给通过了的卡补上标注：只填作者没写的栏（作者写了的不动），写进世界状态里的卡；整套卡另记一份给
+        作者看（建角页面上能看到，开局前改了重交就是他确认过的）。找不到的卡和条目跳过。"""
+        with self._lock:
+            p = self.player(player_id)
+            g = self.game(p.game_id)
+            if not self.annotation_needed(player_id):
+                raise IllegalState("character.not_annotatable")
+            state = self._state(g.id)
+            ids = [str(x) for x in _list(_obj(state.get("controls")).get(player_id))]
+            subs = self.submitted_character(player_id)
+            by_index = {n.index: n for n in notes}
+            ops: list[PatchOp] = []
+            sheets: list[JsonValue] = []
+            for i, sub in enumerate(subs):
+                note = by_index.get(i)
+                eid = ids[i] if i < len(ids) else None
+                ent = _obj(_obj(state.get("entities")).get(eid)) if eid else {}
+                if note is not None and eid and ent:
+                    merged = _annotated(_obj(ent.get("sheet")), note)
+                    ops.append(PatchOp(op="replace", path=f"/entities/{eid}/sheet", value=merged))
+                raw = sub.sheet.model_dump(mode="json")
+                sheets.append(
+                    {
+                        "template": sub.template,
+                        "sheet": _annotated(raw, note) if note is not None else raw,
+                    }
+                )
+            evs: list[NewEvent] = []
+            if ops:
+                self._validated(g.id, state, ops)
+                evs.append(self._patch_event(ops, cause="character_annotated", actor=KP))
+            evs.append(
+                NewEvent(
+                    type="character_annotated",
+                    actor=KP,
+                    visibility=Visibility.to(player_id),
+                    payload={"sheets": sheets},
+                )
+            )
+            return self._events.append(g.id, 0, evs)[-1]
 
     def character_review_needed(self, player_id: str) -> bool:
         """交上来的卡还在等 KP 审（之前通过过的一模一样的卡已经直接通过了）。"""
@@ -4874,6 +4930,81 @@ class Engine:
             out.append(item)
         return out
 
+    def kp_judged_uses(self, game_id: str) -> list[JsonValue]:
+        """本轮用了的条目里由 KP 判断的部分（代码认得出来的）：没有脚本（检定以外的结果全由 KP 定）、交给 KP 的
+        参数（by_kp）、只有说明的修正，以及条目上写的“由 KP 裁定的部分”。都没有的不列。"""
+        pack = self.rulepack(game_id)
+        state = self._state(game_id)
+        out: list[JsonValue] = []
+        for u in self.planned_uses(game_id):
+            use = _obj(u)
+            source, entry = use.get("source"), use.get("entry")
+            if use.get("refused") or not isinstance(source, str) or not isinstance(entry, str):
+                continue
+            ent = _obj(_obj(state.get("entities")).get(source))
+            if not ent:
+                continue
+            template = str(ent.get("template", ""))
+            try:
+                sheet = _obj(
+                    self._rules.full_sheet(
+                        pack, template, ent.get("sheet"), peers_of(state, source)
+                    )
+                )
+            except (ValidationFailed, NotFound):
+                continue
+            found = entry_refs.find(sheet, entry)
+            if found is None:
+                continue
+            gname, row, _ = found
+            by_kp = [
+                str(_obj(p).get("label") or _obj(p).get("name"))
+                for p in _list(row.get("params"))
+                if _obj(p).get("by_kp")
+            ] + [p.label or p.name for p in pack.params if p.by_kp and gname in p.groups]
+            conceptual = [
+                str(_obj(x).get("description"))
+                for x in _list(row.get("effects"))
+                if _obj(x).get("description")
+                and not (_obj(x).get("target") and _obj(x).get("formula"))
+            ]
+            item: dict[str, JsonValue] = {"seq": use.get("seq"), "source": source, "entry": entry}
+            if not str(row.get("script") or "").strip():
+                item["no_script"] = True
+            if by_kp:
+                item["by_kp_params"] = list[JsonValue](by_kp)
+            if conceptual:
+                item["conceptual_effects"] = list[JsonValue](conceptual)
+            if str(row.get("kp_part") or "").strip():
+                item["kp_part"] = str(row.get("kp_part")).strip()
+            if len(item) > 3:
+                out.append(item)
+        return out
+
+    def record_setting_read(
+        self, game_id: str, round_no: int, given: Sequence[JsonValue], carried: Sequence[JsonValue]
+    ) -> Event:
+        """一回合给裁定的设定节点（叙事内核 inPlay 取到的，带为什么在场）和下一回合还算数的节点（inPlayAfter），
+        kp_only。下一回合的“延续”从这里接着算；也是“给了哪些设定”的记录。"""
+        ev = NewEvent(
+            type="setting_read",
+            actor=KP,
+            visibility=Visibility.kp_only(),
+            payload={"round": round_no, "given": list(given), "carried": list(carried)},
+        )
+        return self._events.append(game_id, round_no, [ev])[0]
+
+    def setting_carried(self, game_id: str) -> list[JsonValue]:
+        """上一回合（之前最近记下的）留下的、这回合还算数的设定节点 [{node, idle}]。"""
+        r = self.round(game_id)
+        evs = [
+            e
+            for e in self._events.view_for(game_id, KP, types=["setting_read"])
+            if e.round_no < r.no
+        ]
+        raw = evs[-1].payload.get("carried") if evs else None
+        return list(raw) if isinstance(raw, list) else []
+
     def _spend_ops(self, game_id: str, round_no: int, state: State) -> list[PatchOp]:
         """本轮（最近一次规划里）掷骰时用掉的资源：从角色卡上扣掉。"""
         total: dict[tuple[str, str], float] = {}
@@ -7748,7 +7879,40 @@ class Engine:
             if (look := self._appearance(state, pack, eid)).strip()
         }
         lang = self.game(game_id).settings.kp_language
-        return ledger.world(entries, known, name_of, lang, looks), entries
+        setting, aspects = self._setting_world(game_id, pack, state)
+        return ledger.world(entries, known, name_of, lang, looks, setting, aspects), entries
+
+    def _setting_world(
+        self, game_id: str, pack: RulePack, state: State
+    ) -> tuple[JsonDict | None, dict[str, JsonDict]]:
+        """规则包的设定图谱（内核的 setting）和各人在设定里是什么、有哪些能力（角色卡和条目上写的设定归属、
+        别名；规则书给的固定条目也算）。规则包没有设定图谱就都没有。"""
+        g = pack.setting
+        if g is None or not g.nodes:
+            return None, {}
+        setting: JsonDict = {
+            "basis": g.basis,
+            "nodes": list[JsonValue](g.nodes),
+            "links": list[JsonValue](g.links),
+        }
+        find = ledger.node_finder(g.nodes)
+        aspects: dict[str, JsonDict] = {}
+        for eid, raw in _obj(state.get("entities")).items():
+            ent = _obj(raw)
+            sheet = _obj(ent.get("sheet"))
+            try:
+                full = _obj(
+                    self._rules.full_sheet(
+                        pack, str(ent.get("template", "")), sheet, peers_of(state, eid)
+                    )
+                )
+            except (ValidationFailed, NotFound):
+                full = sheet
+            entries = [_obj(x) for group in _obj(full.get("groups")).values() for x in _list(group)]
+            got = ledger.setting_aspects(eid, sheet, entries, find)
+            if got:
+                aspects[eid] = got
+        return setting, aspects
 
     def ledger_records(self, game_id: str) -> list[tuple[int, str, list[LedgerEntry]]]:
         """记账员、后果推演和审查写下的每一份：(回合, 哪一步, 条目)。哪一步是 `read`（记账员读裁定）、`foresee`
@@ -8202,3 +8366,24 @@ def _affects(affects: str, source: str, other: str, ally: bool) -> bool:
 
 def _list(v: JsonValue | None) -> list[JsonValue]:
     return cast(list[JsonValue], v) if isinstance(v, list) else []
+
+
+def _annotated(sheet: dict[str, JsonValue], note: SheetNote) -> dict[str, JsonValue]:
+    """卡（dict）补上标注：只填空着的栏。"""
+    out = dict(sheet)
+    if note.setting and not _list(out.get("setting")):
+        out["setting"] = list[JsonValue](note.setting)
+    groups = {k: [dict(_obj(x)) for x in _list(v)] for k, v in _obj(out.get("groups")).items()}
+    for n in note.entries:
+        for e in groups.get(n.group, []):
+            if e.get("name") != n.entry:
+                continue
+            if n.kp_part.strip() and not str(e.get("kp_part") or "").strip():
+                e["kp_part"] = n.kp_part.strip()
+            if n.aliases and not _list(e.get("aliases")):
+                e["aliases"] = list[JsonValue](n.aliases)
+            if n.setting and not _list(e.get("setting")):
+                e["setting"] = list[JsonValue](n.setting)
+    if groups:
+        out["groups"] = {k: list[JsonValue](v) for k, v in groups.items()}
+    return out

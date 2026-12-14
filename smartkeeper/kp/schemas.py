@@ -28,6 +28,26 @@ class ReviewOut(_Out):
     comments: str = ""
 
 
+class EntryNoteOut(_Out):
+    group: str
+    entry: str
+    kp_part: str = ""
+    aliases: list[str] = []
+    setting: list[str] = []
+
+
+class SheetNoteOut(_Out):
+    index: int
+    setting: list[str] = []
+    entries: list[EntryNoteOut] = []
+
+
+class AnnotateOut(_Out):
+    """角色卡的标注：由 KP 裁定的部分、别名、设定归属（见 contracts 的 SheetNote）。"""
+
+    sheets: list[SheetNoteOut] = []
+
+
 class OpeningOut(_Out):
     broadcast: str
     messages: dict[str, str]

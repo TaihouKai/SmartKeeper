@@ -180,6 +180,13 @@ class GroupEntry(Frozen):
     uses: tuple[EntryUse, ...] = ()
     # 这个条目加的参数（物品的话所有用途共用），加在规则包的默认参数后面
     params: tuple[ParamDef, ...] = ()
+    # 由 KP 裁定的部分：说明里写了、代码（设置、脚本、常驻加成）不做的那部分效果，用的时候由 KP 判断。
+    # 作者可以自己写；没写的，审卡通过时由标注替他补上（见 kp 的 annotate_character）
+    kp_part: str = ""
+    # 故事里对这一条的别的叫法（文字里出现任何一个，都算提到了它；设定图谱按它认出这一条）
+    aliases: tuple[str, ...] = ()
+    # 这一条属于规则包设定图谱里的哪些节点（节点名字），例如“法术”“召唤”
+    setting: tuple[str, ...] = ()
 
 
 class SkillConfig(Frozen):
@@ -289,6 +296,27 @@ class Sheet(Frozen):
     toggles: dict[str, bool] = {}
     statuses: tuple[Status, ...] = ()
     items: tuple[Item, ...] = ()
+    # 这个角色在规则包设定图谱里是什么（节点名字），例如“骑士”“巫师”“亡灵”。
+    # 作者可以自己写；没写的，审卡通过时由标注补上
+    setting: tuple[str, ...] = ()
+
+
+class EntryNote(Frozen):
+    """标注一个条目（见 GroupEntry 的 kp_part、aliases、setting）。"""
+
+    group: str
+    entry: str  # 条目名
+    kp_part: str = ""
+    aliases: tuple[str, ...] = ()
+    setting: tuple[str, ...] = ()
+
+
+class SheetNote(Frozen):
+    """标注一张卡：index 是这名玩家的第几张卡（从 0 起，按提交的顺序）。"""
+
+    index: int
+    setting: tuple[str, ...] = ()
+    entries: tuple[EntryNote, ...] = ()
 
 
 class SheetSubmission(Frozen):

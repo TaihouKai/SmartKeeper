@@ -230,6 +230,9 @@ def preset(
         "when": kw.pop("when", ""),
         "uses": kw.pop("uses", []),
         "params": kw.pop("params", []),
+        "kp_part": kw.pop("kp_part", ""),
+        "aliases": kw.pop("aliases", []),
+        "setting": kw.pop("setting", []),
     }
 
 
@@ -2116,6 +2119,107 @@ LORE_BANNED = (
 )
 
 
+# 设定图谱（setting.json）的总说明：这个世界靠什么运转、判断时先看什么
+SETTING_BASIS = (
+    "这是型月世界观下的一场圣杯战争。七名御主各自召唤一骑从者，相互厮杀争夺圣杯。判断一件事时："
+    "先看双方是什么（从者、御主、魔术师、代行者、普通人，还是死徒、神灵这类别的存在），同是从者再看职阶、"
+    "参数与技能；再看宝具的效果、条件与代价，以及传说带来的相性和弱点（真名一旦暴露，生前的死因就是要害）。"
+    "从者靠御主的魔力存在，灵核被毁或魔力耗尽就会消灭，所以御主是从者的要害，令咒是御主手里的王牌。"
+    "魔术是有代价的技术：靠魔术回路把魔力转成效果，等价交换，更强、更古老的神秘压倒更弱的；"
+    "魔术师必须向普通人隐匿神秘，在人前公然用魔术会招来协会、教会和其他御主的注意。"
+    "规则书写了数值和代码的（检定、伤害、魔力消耗、射程）以规则书为准，这里只管规则书没写的事。"
+)
+
+# 规则书给的固定条目在设定里属于什么（节点名字）；说明里写着由 KP 定的，把那部分写进 kp_part
+PRESET_SETTING: dict[str, dict[str, Any]] = {
+    "攻击魔术": {"setting": ["魔术"]},
+    "治疗魔术": {"setting": ["治愈魔术"]},
+    "防护魔术": {"setting": ["魔术"]},
+    "警戒结界": {"setting": ["结界"]},
+    "补魔魔术": {"setting": ["魔力供给与契约"]},
+    "暗示": {"setting": ["暗示与记忆操作"], "kp_part": "危险或复杂的命令对方会不会执行、难度多高"},
+    "使魔": {"setting": ["使魔", "感觉共享"]},
+    "强化": {"setting": ["强化魔术"], "kp_part": "强化以后的效果"},
+    "令咒：绝对命令": {"setting": ["令咒"], "kp_part": "命令让英灵做到的事和效果"},
+    "令咒：空间转移": {"setting": ["令咒"]},
+    "令咒：魔力灌注": {"setting": ["令咒"]},
+    "令咒：自害": {"setting": ["令咒"]},
+    "设立据点": {"setting": ["工房与灵地"]},
+    "补魔": {"setting": ["魔力供给与契约"]},
+    "缔结契约": {"setting": ["魔力供给与契约"]},
+    "灵体化": {"setting": ["灵体化"]},
+    "骑上 / 跳下坐骑": {"setting": ["骑乘"]},
+    "骑乘": {"setting": ["骑乘"]},
+    "对魔力": {"setting": ["对魔力"]},
+    "单独行动": {"setting": ["单独行动"]},
+    "气息遮蔽": {"setting": ["气息遮断"]},
+    "阵地作成": {"setting": ["阵地建造"]},
+    "道具作成": {"setting": ["道具作成"], "kp_part": "做出什么道具、效果多强"},
+    "狂化": {"setting": ["狂化"]},
+    "Caster远程魔术": {"setting": ["魔术"]},
+    "咏唱攻击魔术": {"setting": ["魔术", "咏唱"]},
+    "治疗": {"setting": ["治愈魔术"]},
+    "傀儡兵": {"setting": ["魔像术"]},
+    "飞行": {"setting": ["魔术"]},
+    "瞬间移动": {"setting": ["魔术"], "kp_part": "能移到哪里"},
+    "交涉": {"kp_part": "对方的立场和你开的条件够不够让他照做"},
+    "急救": {"kp_part": "具体恢复多少"},
+}
+
+
+def apply_preset_setting(pack: dict[str, Any], names: set[str]) -> list[str]:
+    """把 PRESET_SETTING 写进各分组的固定条目；返回写错的节点名字（构建时报错）。"""
+    bad: list[str] = []
+    for tpl in pack["templates"]:
+        for g in tpl["groups"]:
+            for p in g.get("presets", []):
+                extra = PRESET_SETTING.get(p["name"])
+                if extra:
+                    p.update(extra)
+                    bad += [f"{p['name']}: {n}" for n in extra.get("setting", []) if n not in names]
+    return bad
+
+
+# 构建时用叙事内核按这些话取设定，取不到后面的节点就报错（设定图谱的名字、别名和连线写坏了的话）
+SETTING_SAMPLES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "开启结界，用魔术回路强化身体，派使魔去侦察",
+        ("结界", "魔术回路", "强化魔术", "使魔", "魔术", "感觉共享"),
+    ),
+    ("我用阴阳术占卜那个包裹的去向", ("占卜", "阴阳道")),
+    ("Lancer 灵体化跟在我身后", ("灵体化", "Lancer（枪兵）", "灵体")),
+    ("我在大街上当着路人的面放魔术", ("魔术", "神秘的隐匿")),
+    ("对他下暗示，让他忘了刚才看到的", ("暗示与记忆操作", "神秘的隐匿", "对魔术的抗性")),
+    ("用令咒命令 Saber 解放宝具的真名", ("令咒", "宝具与真名解放", "真名", "Saber（剑士）")),
+)
+
+
+def setting_sample_problems(setting: dict[str, Any]) -> list[str]:
+    from smartkeeper.chronicle import KernelChronicle
+
+    world: dict[str, Any] = {
+        "entities": [],
+        "places": [],
+        "language": "zh",
+        "setting": setting,
+    }
+    kernel = KernelChronicle()
+    out: list[str] = []
+    for text, want in SETTING_SAMPLES:
+        got = kernel.call("query.inPlay", world, [], [{"texts": [text], "chars": None}])
+        names = {str(n["name"]) for n in got["nodes"]}  # type: ignore[index,union-attr]
+        out += [f"setting sample {text!r}: 没有取到 {w}" for w in want if w not in names]
+    return out
+
+
+def setting_problems(nodes: list[dict[str, Any]]) -> list[str]:
+    out: list[str] = []
+    for n in nodes:
+        text = json.dumps(n, ensure_ascii=False)
+        out += [f"setting {n['name']}: {t}" for t in LORE_BANNED if t in text]
+    return out
+
+
 def lore_problems(lore_src: dict[str, Any]) -> list[str]:
     out: list[str] = []
     for e in lore_src["entries"].values():
@@ -2141,6 +2245,21 @@ def main() -> int:
     if banned:
         return 1
     PACK["lore"] = [x.model_dump(mode="json") for x in from_world_info(lore_src)]
+    # 设定图谱：从型月设定集整理的概念、规律、能力和连线（CanonEngine 资料包的格式）
+    graph = json.loads(Path(__file__).with_name("setting.json").read_text(encoding="utf-8"))
+    nodes = [{**n, "source_refs": n.get("source_refs", [])} for n in graph["nodes"]]
+    names = {n["name"] for n in nodes}
+    bad = setting_problems(nodes) + apply_preset_setting(PACK, names)
+    for x in bad:
+        print(x)
+    if bad:
+        return 1
+    PACK["setting"] = {"basis": SETTING_BASIS, "nodes": nodes, "links": graph["links"]}
+    bad = setting_sample_problems(PACK["setting"])
+    for x in bad:
+        print(x)
+    if bad:
+        return 1
     pack = RulePack.model_validate(PACK)
     problems = RulesService().validate_pack(pack)
     for p in problems:

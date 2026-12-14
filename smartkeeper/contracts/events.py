@@ -53,6 +53,10 @@ EventType = Literal[
     "ledger_recorded",
     # NPC 在裁定前先想好的盘算（叙事内核的 deliberate；kp_only，记在这一次规划里）
     "npc_minds",
+    # 审卡通过时由 KP 补上的角色卡标注（由 KP 裁定的部分、别名、设定归属）：整套卡，给作者看
+    "character_annotated",
+    # 一回合给裁定的设定（叙事内核 inPlay 取到的节点）和下一回合还算数的节点（inPlayAfter）；kp_only
+    "setting_read",
 ]
 
 KP = "kp"

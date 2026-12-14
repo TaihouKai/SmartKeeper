@@ -234,7 +234,7 @@ export function GroupTable({ g, onChange, validate, template, derived, spendTarg
           </tbody>
         </table>
       </div>
-      <button type="button" onClick={() => pre.add({ name: "", id: "", description: "", fields: {}, effects: [], bonus: "", config: "", script: "", when: "", uses: [], params: [] })}>
+      <button type="button" onClick={() => pre.add({ name: "", id: "", description: "", fields: {}, effects: [], bonus: "", config: "", script: "", when: "", uses: [], params: [], kp_part: "", aliases: [], setting: [] })}>
         {t("rules.gt.add_row")}
       </button>
       {g.effects !== false && g.uses && (

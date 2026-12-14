@@ -1243,6 +1243,33 @@ T: dict[str, tuple[str, str]] = {
         "One row of the table, i.e. one concrete entry (e.g. one skill). Name and description come with every row; each box further down is one column you added in the header above.",
     ),
     "character.entry_description": ("描述", "Description"),
+    "character.kp_setting": (
+        "由 KP 裁定的部分与设定归属",
+        "Left to the KP, and place in the setting",
+    ),
+    "character.kp_part": ("由 KP 裁定的部分", "Left to the KP"),
+    "character.kp_part_hint": (
+        "说明里写了、代码不做的那部分效果，用的时候由 KP 判断。不写的话，审卡通过时 KP 会替你补上，你可以再改",
+        "What the description says and the code does not do: the KP judges it when used. "
+        "Left empty, the KP fills it in when the sheet is approved; you can change it",
+    ),
+    "character.entry_aliases": ("别名", "Other names"),
+    "character.entry_aliases_hint": (
+        "故事里对这一条的别的叫法（简称、俗称、外文名），用顿号分开",
+        "Other words the story uses for it (short names, nicknames, foreign names), separated by commas",
+    ),
+    "character.entry_setting": ("属于哪些设定", "Belongs to (setting)"),
+    "character.entry_setting_hint": (
+        "这一条属于规则包设定图谱里的哪些节点，照节点名字写，用顿号分开；规则包没有设定图谱就不用写",
+        "Which nodes of the rulepack's setting graph it belongs to, by their names, separated by commas; "
+        "not needed when the rulepack has no setting graph",
+    ),
+    "character.setting": ("设定归属", "Place in the setting"),
+    "character.setting_hint": (
+        "这个角色在规则包设定图谱里是什么（例如骑士、巫师、亡灵），照节点名字写，用顿号分开。不写的话审卡通过时 KP 会补上",
+        "What this character is in the rulepack's setting graph, by node names, separated by commas. "
+        "Left empty, the KP fills it in when the sheet is approved",
+    ),
     "character.effects": ("修正（一直生效）", "Modifiers (always on)"),
     "character.effect_description": ("修正描述", "Modifier description"),
     "character.effect_conceptual": (
@@ -1638,6 +1665,24 @@ T: dict[str, tuple[str, str]] = {
     "rules.ph.reveal": ("例如 this.release；空是总暴露", "e.g. this.release; empty = always"),
     "rules.path.insights": ("看见就知道", "Seen at a glance"),
     "rules.path.lore": ("资料库", "Lore"),
+    "rules.path.setting": ("设定图谱", "Setting graph"),
+    "rules.setting_title": ("设定图谱", "Setting graph"),
+    "rules.setting_hint": (
+        "这个世界的设定本身：概念、规律、能力、先例和它们之间的连线（CanonEngine 资料包的格式）。每回合由叙事内核按玩家的行动和上一回合的裁定提到了什么取一段给 KP，用来判断规则书代码不管的事；引擎算的结果不受它影响。可选：没有就不用。",
+        "The setting itself: concepts, rules, abilities, precedents and the links between them (CanonEngine pack format). Each round the narrative kernel picks the part the players' actions and the last adjudication name and gives it to the KP, for what the rulebook's code does not decide; nothing the engine computes changes. Optional.",
+    ),
+    "rules.setting.import": (
+        "从 CanonEngine 资料包导入（只取设定图谱）",
+        "Import from a CanonEngine pack (the setting graph only)",
+    ),
+    "rules.setting.remove": ("去掉设定图谱", "Remove the setting graph"),
+    "rules.setting.bad_file": ("这个文件里没有设定图谱。", "This file has no setting graph."),
+    "rules.setting.count": ("{n} 个节点，{links} 条连线：", "{n} nodes, {links} links:"),
+    "rules.setting.basis": (
+        "总说明（这个世界靠什么运转；可以改成这个规则包自己的）",
+        "Basis (what the world runs on; may be this rulepack's own)",
+    ),
+    "rules.setting.empty": ("还没有设定图谱。", "No setting graph yet."),
     "lore.open": ("资料库（{n} 条）", "Lore ({n} entries)"),
     "lore.back": ("回到规则书", "Back to the rulebook"),
     "lore.hint": (

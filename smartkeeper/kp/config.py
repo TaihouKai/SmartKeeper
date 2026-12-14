@@ -19,6 +19,11 @@ class KPConfig:
     ledger: bool = True  # 每轮发布后由记账员把这一回合记进故事账本
     foresee: bool = True  # 记账之后由后果推演从新记下的事推出后果
     deliberate: bool = True  # 裁定前替这回合要紧的 NPC 先想好盘算（和规划检定同时跑）
+    # 设定图谱：给裁定的设定最多多少字（内核按这个裁，放不下的不给）；按文字认出几个节点就停（None 是不限）；
+    # 提到过的节点不再提起时还算数几回合
+    setting_chars: int = 4000
+    setting_most: int | None = None
+    setting_turns: int = 3
     # 裁定交上来以后，审查拿它对照这段时间里该发生的后果，该演没演的提醒裁定改，最多几次（之后照收）
     review_rounds: int = 2
     # 资料库（规则包的背景设定）：按剧本和角色卡挑的一层整局不变，放在上下文的固定部分；按本轮的文字挑的一层另算

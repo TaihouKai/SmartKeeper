@@ -1,0 +1,83 @@
+"""设定图谱：把叙事内核按文字取到的设定（`query.inPlay`）写成给裁定看的一节，回合结束时算下一回合还算数的节点。
+
+取哪些节点、为什么在场、延续几回合，都由内核按文字决定；这里只管写成文字和接上前后回合。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+
+from pydantic import JsonValue
+
+_KIND = {
+    "concept": "概念",
+    "rule": "规律",
+    "ability": "能力",
+    "precedent": "先例",
+    "danger": "危险",
+}
+
+
+def _dicts(v: JsonValue) -> list[dict[str, JsonValue]]:
+    return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+
+
+def _why(tie: Mapping[str, JsonValue], names: Mapping[str, str], who: Callable[[str], str]) -> str:
+    how = tie.get("how")
+    if how == "named":
+        return f"文字提到「{tie.get('words')}」"
+    if how == "carried":
+        return "前几回合提到过，还在场"
+    if how == "is":
+        return f"{who(str(tie.get('who')))}{tie.get('label') or '是'}这个"
+    if how == "link":
+        src = names.get(str(tie.get("from")), str(tie.get("from")))
+        label = tie.get("label") or "相关"
+        return f"「{src}」{label}它" if not tie.get("inward") else f"它{label}「{src}」"
+    return ""
+
+
+def reading_text(reading: Mapping[str, JsonValue], who: Callable[[str], str]) -> str:
+    """裁定看的设定：每个节点的名字、种类、为什么在场，全文（远一些的只有一句要点）。"""
+    nodes = _dicts(reading.get("nodes"))
+    names = {str(n.get("id")): str(n.get("name")) for n in nodes}
+    out: list[str] = []
+    for n in nodes:
+        kind = _KIND.get(str(n.get("kind")), str(n.get("kind")))
+        owner = n.get("owner")
+        mine = f"，{who(str(owner))}的" if isinstance(owner, str) else ""
+        tie = n.get("tie")
+        why = _why(tie, names, who) if isinstance(tie, dict) else ""
+        out.append(f"### {n.get('name')}（{kind}{mine}；{why}）")
+        text = n.get("text") if n.get("full") and n.get("text") else n.get("gist")
+        out.append(str(text or "").strip())
+        for p in _dicts(n.get("parts")):
+            out.append(f"- {p.get('part')}：{p.get('text')}")
+    return "\n".join(out).strip()
+
+
+def given(reading: Mapping[str, JsonValue]) -> list[JsonValue]:
+    """记下来的“给了哪些节点”：id、名字、为什么在场。"""
+    return [
+        {"id": n.get("id"), "name": n.get("name"), "tie": n.get("tie")}
+        for n in _dicts(reading.get("nodes"))
+    ]
+
+
+def after_args(
+    reading: Mapping[str, JsonValue], reply_named: Sequence[str], turns: int
+) -> dict[str, JsonValue]:
+    """内核 inPlayAfter 的参数：这回合文字提到的节点留下；延续来的、裁定又提到了的重新算起（again）；裁定提到、
+    这回合没给的（raised）下一回合在场。"""
+    named = [str(n.get("node")) for n in _dicts(reading.get("named"))]
+    carried = _dicts(reading.get("carried"))
+    was = {str(c.get("node")) for c in carried}
+    shown = {str(n.get("id")) for n in _dicts(reading.get("nodes"))}
+    reply = list(dict.fromkeys(reply_named))
+    return {
+        "named": list[JsonValue](named),
+        "carried": list[JsonValue](carried),
+        "again": [x for x in reply if x in was],
+        "raised": [x for x in reply if x not in shown and x not in named],
+        "turns": turns,
+    }

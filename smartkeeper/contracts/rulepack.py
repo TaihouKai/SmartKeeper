@@ -352,6 +352,17 @@ class PackParam(ParamDef):
     groups: tuple[str, ...] = ()
 
 
+class SettingGraph(Frozen):
+    """设定图谱：这个世界的设定本身（概念、规律、能力、先例和它们之间的连线），格式就是 CanonEngine 资料包的
+    `setting` 一节（包格式 3.0）。KP 按回合里的文字提到了什么取一段，作为判断“规则书代码不管的事”的依据。
+
+    basis：这个世界靠什么运转的总说明（一段话）。nodes、links 原样交给叙事内核，由它检查。"""
+
+    basis: str = ""
+    nodes: tuple[dict[str, JsonValue], ...] = ()
+    links: tuple[dict[str, JsonValue], ...] = ()
+
+
 class RulePack(Frozen):
     world: WorldInfo
     templates: tuple[EntityTemplate, ...]
@@ -368,6 +379,7 @@ class RulePack(Frozen):
     insights: tuple[InsightRule, ...] = ()  # 看见就知道的情报
     params: tuple[PackParam, ...] = ()  # 默认参数
     lore: tuple[LoreEntry, ...] = ()  # 资料库：背景设定，按关键词挑进 KP 的上下文
+    setting: SettingGraph | None = None  # 设定图谱（可选），见 SettingGraph
     # 设置里写了 enable_fly = True 的条目给的默认飞行高度上限（公式，在这个条目上算，可以用 this.<列>，
     # 例如 lookup(飞行高度表, this.level)）；条目自己写了 fly_altitude 就用条目的
     fly_default: str = "0"

@@ -21,7 +21,7 @@ from smartkeeper.contracts import (
     SmartKeeperError,
 )
 from smartkeeper.engine import Engine, kp_meta, place_names_in, split_front_matter
-from smartkeeper.kp import lore, minds, recorder, templates
+from smartkeeper.kp import lore, minds, recorder, setting, templates
 from smartkeeper.kp.config import KPConfig
 from smartkeeper.kp.render import (
     dumps,
@@ -264,6 +264,34 @@ class Contexts:
                     ),
                 ),
                 self._task(g, "review_character"),
+            ]
+        )
+        return Prompt(self._shared_system(g), user)
+
+    def annotate(self, player_id: str) -> Prompt:
+        """标注一套通过了的卡：卡、代码实际做什么、规则包设定图谱的节点（不含先例和属于某人的能力）。"""
+        p = self.e.player(player_id)
+        g = p.game_id
+        subs = [s.model_dump(mode="json") for s in self.e.submitted_character(player_id)]
+        graph = self.e.rulepack(g).setting
+        nodes: list[JsonValue] = []
+        for n in graph.nodes if graph is not None else ():
+            if n.get("kind") == "precedent" or n.get("owner"):
+                continue
+            row: dict[str, JsonValue] = {"name": n.get("name"), "kind": n.get("kind")}
+            if n.get("aliases"):
+                row["aliases"] = n.get("aliases")
+            row["gist"] = n.get("gist")
+            nodes.append(row)
+        user = "\n".join(
+            [
+                section("提交的角色卡", player_text(dumps(subs), p.display_name)),
+                *self._effects_section(g, player_id),
+                section(
+                    "规则包的设定图谱里的节点（名字、种类、别名、一句要点）",
+                    dumps(nodes) if nodes else "（这个规则包没有设定图谱）",
+                ),
+                self._task(g, "annotate_character"),
             ]
         )
         return Prompt(self._shared_system(g), user)
@@ -809,6 +837,7 @@ class Contexts:
                 "到时候了的后果（之前的事引出的、这段时间里该发生的；怎么处理见任务说明）",
                 due_text or "（没有）",
             ),
+            *self._setting_section(game_id),
             section(
                 "本轮这些人之间的关系（故事账本记下的：彼此是什么关系、各自怎么看对方、怎么称呼对方。"
                 "NPC 的态度和叫法照这个写；关系变了——结识、亲近、闹翻、改口——就照实写进结果，记账员会记下）",
@@ -875,6 +904,16 @@ class Contexts:
                 )
             )
             parts.append(section("空间查询结果", dumps(queries)))
+            judged = e.kp_judged_uses(game_id)
+            if judged:
+                parts.append(
+                    section(
+                        "本轮用了的条目里由 KP 判断的部分（引擎不算的，按设定判断，见任务说明：no_script 是没有脚本，"
+                        "检定以外的结果由你定；by_kp_params 是交给你定的参数；conceptual_effects 是只有说明的修正；"
+                        "kp_part 是条目上写明由 KP 裁定的部分）",
+                        dumps(judged),
+                    )
+                )
             thought = e.npc_minds(game_id)
             if thought:
                 parts.append(
@@ -981,6 +1020,75 @@ class Contexts:
             )
             if x
         )
+
+    def setting_input(self, game_id: str) -> dict[str, JsonValue] | None:
+        """按文字取设定（内核的 inPlay）的参数；规则包没有设定图谱就是 None。
+        文字：本轮玩家的行动声明、私聊、对话，加上上一回合的裁定（KP 一侧的全文）。在场的人（他们自己的能力
+        才认）：本轮行动的人、行动指向的人、他们本轮结束时感知得到的人。当事人：行动的人和行动指向的人。"""
+        e = self.e
+        g = e.rulepack(game_id).setting
+        if g is None or not g.nodes:
+            return None
+        r = e.round(game_id)
+        kp_view = e.view_for(game_id, KP)
+        texts = [
+            str(x.payload.get("text", ""))
+            for x in kp_view
+            if x.round_no == r.no and x.type in ("action_declared", "pm_kp", "talk_message")
+        ]
+        last = [x for x in kp_view if x.type == "adjudication" and x.round_no == r.no - 1]
+        if last:
+            adj = Adjudication.model_validate(last[-1].payload["adjudication"])
+            controls = {p.id: e.controlled(game_id, p.id) for p in e.players(game_id)}
+            texts.append(recorder.round_text(adj, e.ledger_names(game_id), controls).text)
+        acts = e.activities(game_id)
+        actors = set(acts)
+        targets = {t for a in acts.values() for st in a.steps for t in st.targets}
+        seen = e.perceived_at_end(game_id)
+        around = {
+            x for a in actors for k in ("sight", "presence") for x in seen.get(a, {}).get(k, [])
+        }
+        known = set(self._ledger_names(game_id))
+        return {
+            "texts": list[JsonValue]([t for t in texts if t.strip()]),
+            "owners": list[JsonValue](sorted((actors | targets | around) & known)),
+            "actors": list[JsonValue](sorted((actors | targets) & known)),
+            "carried": e.setting_carried(game_id),
+            "chars": self.cfg.setting_chars,
+            "most": self.cfg.setting_most,
+        }
+
+    def setting_reading(self, game_id: str) -> dict[str, JsonValue] | None:
+        """这回合在场的设定（内核 inPlay 的答案）；没有设定图谱、文字什么也没提到、或者内核出错，都是 None。"""
+        args = self.setting_input(game_id)
+        if args is None or not (args["texts"] or args["carried"]):
+            return None
+        try:
+            got = self.e.ledger_call(game_id, "query.inPlay", [args])
+        except (ChronicleError, SmartKeeperError):
+            return None
+        return got if isinstance(got, dict) and _dicts(got.get("nodes")) else None
+
+    def _setting_section(self, game_id: str) -> list[str]:
+        g = self.e.rulepack(game_id).setting
+        if g is None or not g.nodes:
+            return []
+        reading = self.setting_reading(game_id)
+        names = self._ledger_names(game_id)
+        body = (
+            setting.reading_text(reading, lambda x: names.get(x, x))
+            if reading
+            else "（这回合的文字没有提到设定里的东西）"
+        )
+        head = section("这个世界的设定（总说明）", g.basis) if g.basis.strip() else ""
+        return [
+            *([head] if head else []),
+            section(
+                "这回合在场的设定（规则包的设定图谱里和本轮文字有关的部分：提到的节点全文，连着的只有要点。"
+                "引擎算的以引擎为准，引擎不算的事按它判断）",
+                body,
+            ),
+        ]
 
     def npc_groups(self, game_id: str) -> list[list[str]]:
         """这回合要先想一想的 NPC，按场景分组（见 minds.npc_groups）：察觉得到玩家角色的，玩家行动指向的，

@@ -18,7 +18,19 @@ type GroupDef = Schemas["GroupDef"];
 // formula 算出 target 的新值；写 target 自己的名字表示到这一步为止的值。priority 只有玩家写的效果才有
 export type Effect = { description: string; target: string | null; formula: string | null; priority?: number | null };
 export type Use = { name: string; description?: string; config?: string; script?: string; params?: Param[]; toggle?: boolean; default_on?: boolean; effects?: Effect[]; bonus?: string };
-export type Entry = { name: string; id?: string; description: string; fields: Record<string, string | number | boolean>; effects: Effect[]; bonus?: string; config?: string; script?: string; uses?: Use[]; params?: Param[] };
+// kp_part：由 KP 裁定的部分；aliases：故事里的别的叫法；setting：属于设定图谱里的哪些节点（审卡通过时没写的会被补上）
+export type Entry = { name: string; id?: string; description: string; fields: Record<string, string | number | boolean>; effects: Effect[]; bonus?: string; config?: string; script?: string; uses?: Use[]; params?: Param[]; kp_part?: string; aliases?: string[]; setting?: string[] };
+
+/** 一串词（别名、设定节点）在输入框里用顿号分开。 */
+export function wordsText(words: readonly string[] | undefined): string {
+  return (words ?? []).join("、");
+}
+export function textWords(text: string): string[] {
+  return text
+    .split(/[、,，;；\n]/)
+    .map((w) => w.trim())
+    .filter(Boolean);
+}
 
 type Check = (f: string) => Promise<{ problems: { code: string }[]; names: string[] }>;
 
@@ -181,6 +193,23 @@ export function EntryEditor({
         {t("character.entry_description")}
         <textarea rows={2} value={entry.description} onChange={(e) => onChange({ ...entry, description: e.target.value })} />
       </label>
+      <Fold simple={simple} filled={!!(entry.kp_part || entry.aliases?.length || entry.setting?.length)} label={t("character.kp_setting")}>
+        <label>
+          {t("character.kp_part")}
+          <small className="sk-field-desc">{t("character.kp_part_hint")}</small>
+          <textarea rows={2} value={entry.kp_part ?? ""} onChange={(e) => onChange({ ...entry, kp_part: e.target.value })} />
+        </label>
+        <label>
+          {t("character.entry_aliases")}
+          <small className="sk-field-desc">{t("character.entry_aliases_hint")}</small>
+          <input value={wordsText(entry.aliases)} onChange={(e) => onChange({ ...entry, aliases: textWords(e.target.value) })} />
+        </label>
+        <label>
+          {t("character.entry_setting")}
+          <small className="sk-field-desc">{t("character.entry_setting_hint")}</small>
+          <input value={wordsText(entry.setting)} onChange={(e) => onChange({ ...entry, setting: textWords(e.target.value) })} />
+        </label>
+      </Fold>
       {fields.map((f) => (
         <label key={f.name}>
           {fieldLabel(f, t("character.unnamed_field"))}
