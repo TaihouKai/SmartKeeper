@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
 
@@ -750,7 +750,7 @@ class Contexts:
         around = {
             x for a in actors for k in ("sight", "presence") for x in seen.get(a, {}).get(k, [])
         }
-        memory_text, due_text = self._ledger_text(
+        memory_text, due_text, relations_text = self._ledger_text(
             game_id, actors | targets | around | features, [x for x in all_texts if x], end
         )
         quoted = [x for x in kp_view if x.seq in quotes]
@@ -806,6 +806,11 @@ class Contexts:
             section(
                 "到时候了的后果（之前的事引出的、这段时间里该发生的；怎么处理见任务说明）",
                 due_text or "（没有）",
+            ),
+            section(
+                "本轮这些人之间的关系（故事账本记下的：彼此是什么关系、各自怎么看对方、怎么称呼对方。"
+                "NPC 的态度和叫法照这个写；关系变了——结识、亲近、闹翻、改口——就照实写进结果，记账员会记下）",
+                relations_text or "（没有记下的）",
             ),
             section("玩家用引用按钮引用的原文", render_events(quoted, names)),
             section(
@@ -872,9 +877,10 @@ class Contexts:
 
     def _ledger_text(
         self, game_id: str, about: set[str], texts: Sequence[str], end: int
-    ) -> tuple[str, str]:
+    ) -> tuple[str, str, str]:
         """从故事账本回想：按本轮的人、地点和行动文字找旧事（内核顺着因果往两头带出起因和后果），这些人和地点
-        记下的状况，以及他们身上还没到时候的后果。另返回这段时间里到时候了的后果（单独一节）。"""
+        记下的状况，以及他们身上还没到时候的后果。另返回这段时间里到时候了的后果、这些人彼此之间的关系
+        （各单独一节）。"""
         e = self.e
         named = self._ledger_names(game_id)
         ids = sorted(about & set(named))
@@ -885,11 +891,13 @@ class Contexts:
             query["text"] = "\n".join(texts)
         calls: list[tuple[str, Sequence[JsonValue]]] = [("query.consequences", [{"at": end}])]
         calls += [("query.entity", [i]) for i in ids]
+        calls += [("query.relations", [i]) for i in ids]
         if len(query) > 1:
             calls.append(("query.recall", [query]))
         got = e.ledger_calls(game_id, calls)
         pending = _dicts(got[0])
         recalled = _dicts(got[-1]) if len(query) > 1 else []
+        rels = between([r for x in got[1 + len(ids) : 1 + 2 * len(ids)] for r in _dicts(x)], ids)
         lines = [_ledger_event(ev, named) for ev in recalled]
         states: list[str] = []
         for i, facts in zip(ids, got[1 : 1 + len(ids)], strict=True):
@@ -910,7 +918,9 @@ class Contexts:
         if later:
             lines += ["", "这些人身上在等的后果（还没到时候）："]
             lines += [_consequence_line(c, named, titles) for c in later]
-        return "\n".join(lines), "\n".join(_consequence_line(c, named, titles) for c in due)
+        due_text = "\n".join(_consequence_line(c, named, titles) for c in due)
+        rel_text = "\n".join(relation_line(r, lambda x: f"{named.get(x, x)}（{x}）") for r in rels)
+        return "\n".join(lines), due_text, rel_text
 
     def _ledger_names(self, game_id: str) -> dict[str, str]:
         world, _ = self.e.ledger(game_id)
@@ -1134,6 +1144,11 @@ class Contexts:
                     "出场人物的外观（性别、相貌、人称以此为准）",
                     "\n".join(f"- {k}：{v}" for k, v in looks.items()) or "（无）",
                 ),
+                section(
+                    "称呼（故事账本记下的，谁怎么叫谁；写到他们说话时照这个叫）",
+                    self._addresses(game_id, own, {e: k for e, k in labels.items() if k in told})
+                    or "（没有记下的）",
+                ),
             ]
         )
         n = self.e.game(game_id).settings.narration_chars
@@ -1141,6 +1156,29 @@ class Contexts:
         style = STYLE.get(lang, STYLE["en"]) + "\n" + table.get(lang, table["en"]).format(n=n)
         system = templates.render("feedback", language=templates.language_name(lang), style=style)
         return Prompt(system, user)
+
+    def _addresses(self, game_id: str, own: set[str], others: Mapping[str, str]) -> str:
+        """玩家自己的角色和这份反馈里出场的人互相怎么称呼。只给称呼：谁心里怎么看谁、是什么关系，这个玩家
+        不一定知道。others：实体 id → 这个玩家对他的叫法。"""
+        if not own or not others:
+            return ""
+        mine = sorted(own)
+        got = self.e.ledger_calls(game_id, [("query.relations", [x]) for x in mine])
+        lines: list[str] = []
+        for me, rels in zip(mine, got, strict=True):
+            for r in between(_dicts(rels), [me, *others]):
+                if r.get("ended"):
+                    continue
+                for v in _dicts(r.get("views")):
+                    who = str(v.get("who"))
+                    other = next((x for x in _strs(r.get("people")) if x != who), "")
+                    forms = address_text(v.get("address"))
+                    if not forms:
+                        continue
+                    a = others.get(who, "你的角色" if who == me else who)
+                    b = others.get(other, "你的角色" if other == me else other)
+                    lines.append(f"- {a}称呼{b}：{forms}")
+        return "\n".join(lines)
 
     def _used_texts(self, game_id: str, player_id: str) -> dict[str, str]:
         """他自己的角色本轮用了的技能、物品（物品的用途连同物品本身）的说明：写反馈时照它描写样子。"""
@@ -1273,6 +1311,10 @@ class Contexts:
                     "对方的外观（NPC 只知道这些）",
                     player_text(appearance or "（没有描述）", "sheet"),
                 ),
+                section(
+                    "这个 NPC 和对方的关系（故事账本记下的；态度和称呼照这个）",
+                    self._relation(game_id, t.b_entity, t.a_entity) or "（还没有记下的关系）",
+                ),
                 # NPC 知道剧本里的一切，说出口的名字对方就知道了；已经知道的单独列出
                 self._place_names({p.name for p in self.e.places(game_id).values()}),
                 section(
@@ -1283,6 +1325,13 @@ class Contexts:
             ]
         )
         return Prompt(self._system(game_id, "npc_talk"), user)
+
+    def _relation(self, game_id: str, npc: str, other: str) -> str:
+        """NPC 和对方的关系。对方用“对方”称：NPC 不一定知道他的真名。"""
+        r = self.e.ledger_call(game_id, "query.relation", [npc, other])
+        if not isinstance(r, dict):
+            return ""
+        return relation_line(r, lambda x: "这个 NPC" if x == npc else "对方")
 
     def summary(self, game_id: str, adj: Adjudication) -> Prompt:
         lang = templates.language_name(self.language(game_id))
@@ -1406,3 +1455,48 @@ def _consequence_line(
     if c.get("hostile"):
         bits.append("带敌意")
     return f"- [{c.get('id')}] {c.get('what')}（{'；'.join(bits)}）"
+
+
+_USE = {"always": "总是", "usually": "通常", "sometimes": "有时"}
+
+
+def between(
+    rels: Sequence[Mapping[str, JsonValue]], people: Iterable[str]
+) -> list[Mapping[str, JsonValue]]:
+    """两个人都在 people 里的关系，每对一条。"""
+    keep = set(people)
+    out: dict[tuple[str, ...], Mapping[str, JsonValue]] = {}
+    for r in rels:
+        pair = _strs(r.get("people"))
+        if len(pair) == 2 and set(pair) <= keep:
+            out.setdefault(tuple(sorted(pair)), r)
+    return list(out.values())
+
+
+def address_text(forms: JsonValue) -> str:
+    """称呼：「师父」（通常）、「老东西」（有时，生气时）。"""
+    bits: list[str] = []
+    for f in _dicts(forms):
+        how = _USE.get(str(f.get("use")), str(f.get("use")))
+        when = f.get("when")
+        bits.append(f"「{f.get('term')}」（{how}{'，' + str(when) if when else ''}）")
+    return "、".join(bits)
+
+
+def relation_line(r: Mapping[str, JsonValue], name: Callable[[str], str]) -> str:
+    """一对人的关系（KP 一侧看的，全部写出来）。"""
+    pair = _strs(r.get("people"))
+    bits = [f"{'和'.join(name(x) for x in pair)}：{r.get('bond') or '（没写是什么关系）'}"]
+    for v in _dicts(r.get("views")):
+        who = name(str(v.get("who")))
+        if v.get("sees"):
+            bits.append(f"{who}眼中的对方：{v.get('sees')}")
+        if address_text(v.get("address")):
+            bits.append(f"{who}称呼对方：{address_text(v.get('address'))}")
+    if r.get("together"):
+        bits.append(f"在一起时：{r.get('together')}")
+    if r.get("since") is not None:
+        bits.append(f"第 {r.get('since')} 秒起")
+    if r.get("ended"):
+        bits.append("这段关系已经结束")
+    return "- " + "；".join(bits)
