@@ -39,6 +39,8 @@ class FakeLLM:
     queue: dict[str, list[str]] = field(default_factory=dict[str, list[str]])
     calls: list[FakeCall] = field(default_factory=list[FakeCall])
     supports_search: bool = False
+    # 用途 → 接下来几次回答报“到了输出上限才停”（测试截断）
+    cuts: dict[str, int] = field(default_factory=dict[str, int])
     provider: str = "fake"
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -47,6 +49,9 @@ class FakeLLM:
 
     def push(self, purpose: str, *responses: str) -> None:
         self.queue.setdefault(purpose, []).extend(responses)
+
+    def cut_next(self, purpose: str, times: int = 1) -> None:
+        self.cuts[purpose] = self.cuts.get(purpose, 0) + times
 
     def by_purpose(self, purpose: str) -> list[FakeCall]:
         return [c for c in self.calls if c.purpose == purpose]
@@ -73,4 +78,8 @@ class FakeLLM:
             if handler is None:
                 raise LLMError("llm.fake_unhandled", purpose)
             text = handler(call)
-        return LLMResult(text=text, model=model or "fake")
+        with self._lock:  # 处理函数自己也可以说“这一次被截断了”
+            cut = self.cuts.get(purpose, 0) > 0
+            if cut:
+                self.cuts[purpose] -= 1
+        return LLMResult(text=text, model=model or "fake", stop_reason="length" if cut else None)

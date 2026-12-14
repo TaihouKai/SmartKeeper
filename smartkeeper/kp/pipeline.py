@@ -6,6 +6,7 @@ LLM 不直接改状态：它的输出是 JSON，先在本地解析校验，再�
 from __future__ import annotations
 
 import contextlib
+import json
 import re
 import threading
 from collections.abc import Callable
@@ -673,20 +674,38 @@ class KP:
     def _kernel_step(
         self, game_id: str, purpose: str, op: str, step: JsonValue
     ) -> list[LedgerEntry]:
-        """叙事内核准备好的一次模型调用（用写反馈的便宜模型）：调模型，交给内核检查；不合格或被截断就照内核给的
-        重发一次。返回内核收下的条目。"""
-        e = self.engine
-        text, cut = self._kernel_answer(game_id, purpose, step)
-        res = _obj(e.ledger_call(game_id, f"{op}.accept", [step, text, {"cut": cut}]))
-        if not res.get("ok") and isinstance(res.get("retry"), list):
-            text, cut = self._kernel_answer(
-                game_id, purpose, {**_obj(step), "messages": res["retry"]}
-            )
-            res = _obj(e.ledger_call(game_id, f"{op}.accept", [step, text, {"cut": cut}]))
-        if not res.get("ok"):
-            raise LLMError(f"{purpose}.unreadable", str(res.get("problems"))[:500])
-        raw = res.get("entries")
+        """叙事内核准备好的一次模型调用，返回内核收下的条目。"""
+        raw = self._kernel_run(game_id, purpose, op, step).get("entries")
         return [x for x in raw if isinstance(x, dict)] if isinstance(raw, list) else []
+
+    def _kernel_run(
+        self, game_id: str, purpose: str, op: str, step: JsonValue
+    ) -> dict[str, JsonValue]:
+        """叙事内核准备好的一次模型调用（用写反馈的便宜模型）：调模型，交给内核检查，返回内核收下的结果。
+
+        回答被截断时，内核留下已经完整的部分，给一个只问缺的部分的新请求（`rest`）：接着问，直到答完；
+        某次续问一点也没多收下就停（不会无休止地问下去）。不是截断的不合格，照内核给的重发一次。"""
+        e = self.engine
+        current = _obj(step)
+        retried = False
+        progress: str | None = None
+        while True:
+            text, cut = self._kernel_answer(game_id, purpose, current)
+            res = _obj(e.ledger_call(game_id, f"{op}.accept", [current, text, {"cut": cut}]))
+            if res.get("ok"):
+                return res
+            rest = res.get("rest")
+            if isinstance(rest, dict):
+                got = json.dumps(rest.get("sofar"), ensure_ascii=False, sort_keys=True)
+                if got == progress:
+                    break
+                progress, current = got, rest
+                continue
+            if not retried and isinstance(res.get("retry"), list):
+                retried, current = True, {**current, "messages": res["retry"]}
+                continue
+            break
+        raise LLMError(f"{purpose}.unreadable", str(res.get("problems"))[:500])
 
     def _kernel_answer(self, game_id: str, purpose: str, step: JsonValue) -> tuple[str, bool]:
         """返回答案和“是不是到了输出上限才停的”。"""
