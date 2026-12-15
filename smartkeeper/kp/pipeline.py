@@ -840,7 +840,7 @@ class KP:
         return out
 
     def _touch_ahead(self, game_id: str) -> None:
-        """裁定要读的文字先按意思读好（和规划检定同时做）；读不出来的到时候再读，不挡回合。"""
+        """这回合要读的文字一起发出去按意思读（规划检定要用时等它）；读不出来的照名字认，不挡回合。"""
         with contextlib.suppress(LLMError, SmartKeeperError, ChronicleError):
             self.ctx.touch_ahead(game_id)
 
@@ -857,7 +857,7 @@ class KP:
         todo: dict[str, setting.Said] = {
             k: u for k, u in zip(keys, said, strict=True) if k not in have and u.text.strip()
         }
-        # 同一段文字别的调用正在读（例如裁定前先读好的那一份）：等它，不另发请求
+        # 同一段文字别的调用正在读（例如回合开始时一起发出去的那一份）：等它，不另发请求
         waits: dict[str, Future[setting.Touch | None]] = {}
         mine: dict[str, tuple[setting.Said, Future[setting.Touch | None]]] = {}
         with self._locks_guard:

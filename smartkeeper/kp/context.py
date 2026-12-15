@@ -1125,7 +1125,8 @@ class Contexts:
         }
 
     def touch_ahead(self, game_id: str) -> None:
-        """裁定要读的文字（本回合的和整局的）先一起按意思读好：和规划检定同时做，裁定时就不用等。"""
+        """裁定要读的文字（本回合的和整局的）一起发出去按意思读：几批同时读，规划检定和裁定
+        要用时等这一份读完，不用一批读完再读下一批。"""
         g = self.e.rulepack(game_id).setting
         if self.touch is None or g is None or not g.nodes:
             return
