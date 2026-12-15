@@ -36,14 +36,16 @@ class OpenAICompatLLM:
         json_schema: dict[str, JsonValue] | None = None,
         allow_search: bool = False,
         game_id: str | None = None,
+        max_tokens: int | None = None,
     ) -> LLMResult:
         del purpose, json_schema, allow_search, game_id
+        limit = max_tokens or self._max_tokens
         t0 = time.monotonic()
         msgs: list[dict[str, Any]] = [{"role": "system", "content": system}]
         msgs += [dict(m) for m in messages]
         try:
             resp = self._client.chat.completions.create(
-                model=model, messages=cast(Any, msgs), max_tokens=self._max_tokens
+                model=model, messages=cast(Any, msgs), max_tokens=limit
             )
         except openai.APIConnectionError as e:
             raise LLMError("llm.connection", str(e)) from e
@@ -56,9 +58,7 @@ class OpenAICompatLLM:
         choice = resp.choices[0]
         if choice.finish_reason == "length" and not (choice.message.content or "").strip():
             # 推理用完了输出上限，没有正文：当成调用失败，而不是“没有 JSON”
-            raise LLMError(
-                "llm.output_exhausted", f"no content within max_tokens={self._max_tokens}"
-            )
+            raise LLMError("llm.output_exhausted", f"no content within max_tokens={limit}")
         usage = resp.usage
         return LLMResult(
             text=choice.message.content or "",

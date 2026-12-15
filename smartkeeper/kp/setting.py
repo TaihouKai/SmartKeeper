@@ -6,10 +6,14 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from typing import cast
 
 from pydantic import JsonValue
+
+from smartkeeper.kp.schemas import OutputError, extract_json
 
 # 一段文字按意思读到的设定（内核 touch 的结果）：(touched [{node, words}], unmeant [节点])
 type Touch = tuple[list[JsonValue], list[str]]
@@ -17,17 +21,43 @@ type Touch = tuple[list[JsonValue], list[str]]
 
 @dataclass(frozen=True)
 class Said:
-    """一段要按意思读设定的文字。owners：文字可能写到其所有物的人（在场的人）；fights：最多把故事里几场交手（先例）
-    列为候选（玩家写的给几场，裁定、剧本、角色卡不给）。"""
+    """一段要按意思读设定的文字。owners：文字可能写到其所有物的人（在场的人）。"""
 
     text: str
     owners: tuple[str, ...] = ()
-    fights: int = 0
 
 
 def touch_key(text: str) -> str:
     """记 touch 结果用的键：文字的摘要（同一段文字只读一次）。"""
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+
+
+def merge_answers(first: str, again: str, wrong: Collection[str]) -> str:
+    """touch 的回答和追问编的 id 指的是哪条的回答合成一份（编的 id 拿掉），交给内核一起检查。读不出 JSON 的照原样。"""
+    try:
+        a = extract_json(first)
+        b = extract_json(again)
+    except OutputError:
+        return first
+    if not isinstance(a, dict) or not isinstance(b, dict):
+        return first
+
+    def items(x: dict[str, object], key: str) -> list[object]:
+        v = x.get(key)
+        return list(v) if isinstance(v, list) else []  # pyright: ignore[reportUnknownArgumentType]
+
+    def kept(x: object) -> bool:
+        return not (isinstance(x, dict) and x.get("id") in wrong)  # pyright: ignore[reportUnknownMemberType]
+
+    ad = cast(dict[str, object], a)
+    bd = cast(dict[str, object], b)
+    return json.dumps(
+        {
+            "touched": [x for x in items(ad, "touched") if kept(x)] + items(bd, "touched"),
+            "not_meant": [x for x in items(ad, "not_meant") if kept(x)] + items(bd, "not_meant"),
+        },
+        ensure_ascii=False,
+    )
 
 
 def merge_touches(
@@ -118,23 +148,27 @@ def reading_text(
     return "\n".join(out).strip()
 
 
-def alike_text(reaches: Sequence[JsonValue], names: Mapping[str, str]) -> str:
-    """别人的同类交手：内核 reach（alike）给的先例里，这里没有一个人在场的那些，每条写名字、同类在哪、全文。
-    几组交手找到同一条只写一次。"""
+def cases_text(
+    reaches: Sequence[JsonValue], names: Mapping[str, str], shown: Collection[str] = ()
+) -> str:
+    """这场交手的先例：内核 reach 给的先例（带 caseOf：是这里哪些东西的一例），每条写名字、是哪些的一例、全文或要点。
+    几组交手找到同一条只写一次；shown（这回合在场的设定里已经有的）不写。"""
     out: list[str] = []
-    seen: set[str] = set()
+    seen: set[str] = set(shown)
     for got in reaches:
         nodes = _dicts(got.get("nodes")) if isinstance(got, dict) else []
         for n in nodes:
-            shared = n.get("alike")
+            of = n.get("caseOf")
             nid = str(n.get("id"))
-            if not isinstance(shared, list) or nid in seen:
+            if n.get("kind") != "precedent" or not isinstance(of, list) or nid in seen:
                 continue
             seen.add(nid)
-            like = "、".join(names.get(str(x), str(x)) for x in shared)
-            out.append(f"### {n.get('name')}（同类之处：{like}）")
-            text = n.get("text") if n.get("full") and n.get("text") else n.get("gist")
-            out.append(str(text or "").strip())
+            like = "、".join(names.get(str(x), str(x)) for x in of)
+            whole = bool(n.get("full") and n.get("text"))
+            out.append(
+                f"### {n.get('name')}（是这些的一例：{like}{'' if whole else '；只有一部分在这里成立'}）"
+            )
+            out.append(str((n.get("text") if whole else n.get("gist")) or "").strip())
     return "\n".join(out).strip()
 
 

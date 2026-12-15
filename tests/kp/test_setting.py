@@ -204,13 +204,13 @@ DUEL: dict[str, JsonValue] = {
     "id": "p.duel",
     "kind": "precedent",
     "name": "两个魔术师的决斗",
-    "gist": "两个魔术师在桥上决斗。",
-    "text": "两个魔术师在桥上决斗，先用尽魔力的一方输了。DUEL_MARK",
+    "gist": "魔术师之间的决斗，先用尽魔力的一方输。",
+    "text": "魔术师之间决斗时，先用尽魔力的一方输。DUEL_MARK",
     "source_refs": [],
 }
 
 
-def test_someone_who_acts_on_another_brings_fights_of_others_of_their_kind() -> None:
+def test_someone_who_acts_on_another_brings_the_precedents_of_what_they_are() -> None:
     from smartkeeper.contracts import PatchOp
 
     pack = _pack()
@@ -219,7 +219,7 @@ def test_someone_who_acts_on_another_brings_fights_of_others_of_their_kind() -> 
     graph = g0.model_copy(
         update={
             "nodes": (*g0.nodes, DUEL),
-            "links": (*g0.links, {"from": "p.duel", "to": "c.magus", "label": "涉及"}),
+            "links": (*g0.links, {"from": "p.duel", "to": "c.magus", "label": "一例"}),
         }
     )
     g = new_game(
@@ -231,8 +231,8 @@ def test_someone_who_acts_on_another_brings_fights_of_others_of_their_kind() -> 
     a, b = g.ents(p1)[0], g.ents(p2)[0]
     # 没有人对别人出手：不给
     g.play_round()
-    assert "## 别人的同类交手" not in g.llm.by_purpose("adjudicate")[-1].prompt
-    # 两个人都是魔术师（标注写的），一个对另一个出手：给原作里两个魔术师的决斗
+    assert "## 这场交手的先例" not in g.llm.by_purpose("adjudicate")[-1].prompt
+    # 两个人都是魔术师（标注写的），一个对另一个出手：给“两个魔术师的决斗”这条先例，整条
     g.engine.admin_patch(
         g.game_id,
         [
@@ -262,8 +262,8 @@ def test_someone_who_acts_on_another_brings_fights_of_others_of_their_kind() -> 
     g.llm.on("parse_intent", plain)
     g.declare(p2, "我四处看看。")
     judge = g.llm.by_purpose("adjudicate")[-1].prompt
-    block = judge.split("## 别人的同类交手")[1].split("\n## ")[0]
-    assert "### 两个魔术师的决斗（同类之处：魔术师）" in block and "DUEL_MARK" in block
+    block = judge.split("## 这场交手的先例")[1].split("\n## ")[0]
+    assert "### 两个魔术师的决斗（是这些的一例：魔术师）" in block and "DUEL_MARK" in block
 
 
 def _read_text(call: FakeCall) -> str:
@@ -362,3 +362,76 @@ def test_a_name_meant_otherwise_in_one_text_still_counts_where_it_is_meant() -> 
     # 一段说是别的意思、另一段按意思牵涉到它：算提到
     both: list[setting.Touch | None] = [([], ["n"]), ([{"node": "n", "words": "x"}], [])]
     assert setting.merge_touches(both, lambda: [{"n"}, set()])[1] == []
+
+
+def test_a_long_text_is_read_a_passage_at_a_time_each_within_its_limit() -> None:
+    g = _game()
+    p = g.players[0]
+    para = "我沿着河岸一路往下走，留意水面上有没有异样的波纹，也留意岸边的脚印和被折断的芦苇。" * 12
+    said = "\n".join([para, para, "最后我把用过术的地方擦干净。", para])
+    assert len(said) > 1200
+
+    def touch(c: FakeCall) -> str:
+        if "用过术的地方" not in _read_text(c):
+            return json.dumps({"touched": []})
+        return json.dumps(
+            {"touched": [{"id": "r.trace", "quote": "用过术的地方"}]}, ensure_ascii=False
+        )
+
+    g.llm.on("setting_touch", touch)
+    g.play_round({p: said})
+    parts = [c for c in g.llm.by_purpose("setting_touch") if _read_text(c) in said]
+    parts = [c for c in parts if _read_text(c) != said]
+    assert len(parts) >= 2  # 分段读（短的段落并在一起），没有一次读整段的
+    assert all(c.max_tokens and c.max_tokens < 32000 for c in parts)  # 每段守着内核给的上限
+    block = g.llm.by_purpose("adjudicate")[-1].prompt.split("## 这回合在场的设定")[1]
+    assert "文字说的「用过术的地方」就是这个" in block  # 各段合成一份
+    kept = [
+        x
+        for x in g.engine.view_for(g.game_id, KP)
+        if x.type == "setting_touched" and x.payload["key"] == setting.touch_key(said)
+    ]
+    assert len(kept) == 1
+
+
+HIDE: dict[str, JsonValue] = {
+    "id": "a.hide",
+    "kind": "ability",
+    "name": "隐身术",
+    "gist": "灵体才有的本事：把自己的气息完全藏起来。",
+    "text": "灵体才有的本事：把自己的气息完全藏起来。HIDE_MARK",
+    "source_refs": [],
+}
+
+
+def test_an_ability_the_doer_does_not_have_is_left_out() -> None:
+    pack = _pack()
+    g0 = pack.setting
+    assert g0 is not None
+    graph = g0.model_copy(update={"nodes": (*g0.nodes, HIDE)})
+    g = new_game(1, pack=pack.model_copy(update={"setting": graph}))
+    p = g.players[0]
+    said = "我屏住呼吸，把自己的气息尽量压下去。"
+
+    def touch(c: FakeCall) -> str:
+        if _read_text(c) != said:
+            return json.dumps({"touched": []})
+        return json.dumps(
+            {"touched": [{"id": "a.hide", "quote": "把自己的气息尽量压下去"}]}, ensure_ascii=False
+        )
+
+    holder = {"who": "我", "is": "人类", "has": "灵体", "ordinary": True, "theirs": False}
+    g.llm.on("setting_touch", touch)
+    g.llm.on("setting_holder", lambda c: json.dumps(holder, ensure_ascii=False))
+    g.play_round({p: said})
+    asked = g.llm.by_purpose("setting_holder")
+    assert len(asked) == 1 and "隐身术" in asked[0].prompt
+    assert asked[0].max_tokens  # 核对也守着内核给的上限
+    judge = g.llm.by_purpose("adjudicate")[-1].prompt
+    assert "HIDE_MARK" not in judge  # 不是她的：不算她在用
+    kept = next(
+        x
+        for x in g.engine.view_for(g.game_id, KP)
+        if x.type == "setting_touched" and x.payload["key"] == setting.touch_key(said)
+    )
+    assert kept.payload["touched"] == []

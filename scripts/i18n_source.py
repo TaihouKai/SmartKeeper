@@ -1710,7 +1710,7 @@ T: dict[str, tuple[str, str]] = {
         "点一下在图上显示或隐藏这一类",
         "Click to show or hide this kind in the graph",
     ),
-    "setting.cases": ("先例 {n} 场", "{n} precedents"),
+    "setting.cases": ("先例 {n} 条", "{n} precedents"),
     "rules.insights": ("看见就知道", "Seen at a glance"),
     "rules.insights_hint": (
         "观察者看见（或察觉到）对象时，引擎自动告诉控制观察者的玩家对象卡上的哪些东西，记进情报；值变了会再告诉一次。"

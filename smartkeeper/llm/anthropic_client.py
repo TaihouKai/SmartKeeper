@@ -48,13 +48,14 @@ class AnthropicLLM:
         json_schema: dict[str, JsonValue] | None = None,
         allow_search: bool = False,
         game_id: str | None = None,
+        max_tokens: int | None = None,
     ) -> LLMResult:
         del purpose, game_id, json_schema  # JSON 一律在本地校验，不依赖结构化输出
         t0 = time.monotonic()
         convo: list[dict[str, Any]] = [dict(m) for m in messages]
         kwargs: dict[str, Any] = {
             "model": model,
-            "max_tokens": self._max_tokens,
+            "max_tokens": max_tokens or self._max_tokens,
             "system": system,
         }
         if allow_search:

@@ -19,6 +19,7 @@ class FakeCall:
     messages: list[Message]
     allow_search: bool
     game_id: str | None
+    max_tokens: int | None = None
 
     @property
     def prompt(self) -> str:
@@ -66,9 +67,12 @@ class FakeLLM:
         json_schema: dict[str, JsonValue] | None = None,
         allow_search: bool = False,
         game_id: str | None = None,
+        max_tokens: int | None = None,
     ) -> LLMResult:
         del json_schema
-        call = FakeCall(purpose, model, system, [dict(m) for m in messages], allow_search, game_id)
+        call = FakeCall(
+            purpose, model, system, [dict(m) for m in messages], allow_search, game_id, max_tokens
+        )
         with self._lock:
             self.calls.append(call)
             q = self.queue.get(purpose)

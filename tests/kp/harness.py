@@ -139,6 +139,7 @@ def install_handlers(g: Game) -> None:
     llm.on("foresee", lambda c: json.dumps({"consequences": []}))
     llm.on("deliberate", lambda c: json.dumps({"minds": []}))
     llm.on("setting_touch", lambda c: json.dumps({"touched": []}))
+    llm.on("setting_holder", lambda c: json.dumps({"theirs": True}))
     llm.on("annotate_character", lambda c: json.dumps({"sheets": []}))
     llm.on("review_consequences", lambda c: json.dumps({"verdicts": []}))
 

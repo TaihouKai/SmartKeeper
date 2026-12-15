@@ -20,7 +20,6 @@ type Edge = SimulationLinkDatum<Dot> & { label: string };
 type View = { x: number; y: number; k: number };
 
 const KINDS = ["concept", "rule", "ability", "precedent", "danger"];
-const HIDDEN = ["precedent"]; // 一开始不画的种类：原作的交手先例很多，每条连着好几个节点，画出来是一团
 const FOUND = 12; // 搜索结果最多列这么多
 const MIN_K = 0.15;
 const MAX_K = 4;
@@ -81,7 +80,7 @@ export function search(nodes: Node[], q: string): Node[] {
  *  图上画哪些种类可以切换；旁边的条目、搜索和连着的节点不管画没画都能打开。 */
 export function SettingBrowser({ graph }: { graph: Graph }) {
   const { t } = useI18n();
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set(HIDDEN));
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set<string>());
   const world = useMemo(() => layout(graph, hidden), [graph, hidden]);
   const byId = useMemo(() => new Map(world.dots.map((d) => [d.id, d])), [world]);
   const nodeById = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph]);

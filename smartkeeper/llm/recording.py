@@ -110,6 +110,7 @@ class RecordingLLM:
         json_schema: dict[str, JsonValue] | None = None,
         allow_search: bool = False,
         game_id: str | None = None,
+        max_tokens: int | None = None,
     ) -> LLMResult:
         base: dict[str, Any] = {
             "game_id": game_id,
@@ -128,6 +129,7 @@ class RecordingLLM:
                 json_schema=json_schema,
                 allow_search=allow_search and self.supports_search,
                 game_id=game_id,
+                max_tokens=max_tokens,
             )
         except LLMError as e:
             self._log.insert(

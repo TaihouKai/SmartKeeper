@@ -51,8 +51,10 @@ class LLMClient(Protocol):
         json_schema: dict[str, JsonValue] | None = None,
         allow_search: bool = False,
         game_id: str | None = None,
+        max_tokens: int | None = None,
     ) -> LLMResult:
-        """一次调用。json_schema 只作为提示写进请求，结果一律由调用方在本地校验。"""
+        """一次调用。json_schema 只作为提示写进请求，结果一律由调用方在本地校验。max_tokens：这次的输出上限
+        （含思考；None 用客户端自己的）。"""
         ...
 
 

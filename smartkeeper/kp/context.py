@@ -536,7 +536,7 @@ class Contexts:
             [
                 setting.Said(self._scenario(g, kp=False)),
                 setting.Said("\n".join(texts_of(sheets)), tuple(sorted(mine))),
-                setting.Said(history, tuple(sorted(mine)), self.cfg.setting_touch_fights),
+                setting.Said(history, tuple(sorted(mine))),
             ],
             SETTING_SAID,
             self.cfg.setting_said_chars,
@@ -568,7 +568,7 @@ class Contexts:
         mine = self._player_entities(g, player_id)
         said_setting, _ = self._setting_by(
             g,
-            [setting.Said(text, tuple(sorted(mine)), self.cfg.setting_touch_fights)],
+            [setting.Said(text, tuple(sorted(mine)))],
             SETTING_SAID,
             self.cfg.setting_said_chars,
             mine,
@@ -916,7 +916,7 @@ class Contexts:
                 due_text or "（没有）",
             ),
             *self._setting_section(game_id, given),
-            *self._alike_section(game_id),
+            *self._cases_section(game_id),
             section(
                 "本轮这些人之间的关系（故事账本记下的：彼此是什么关系、各自怎么看对方、怎么称呼对方。"
                 "NPC 的态度和叫法照这个写；关系变了——结识、亲近、闹翻、改口——就照实写进结果，记账员会记下）",
@@ -1134,7 +1134,7 @@ class Contexts:
         self.touch(game_id, [*said, *self.game_said(game_id)])
 
     def _round_said(self, game_id: str) -> tuple[list[setting.Said], list[str], list[str]]:
-        """这回合按文字取设定读的文字（玩家写的列几场交手为候选，上一回合的裁定不列），在场的人，当事人。"""
+        """这回合按文字取设定读的文字（玩家写的和上一回合的裁定），在场的人，当事人。"""
         e = self.e
         r = e.round(game_id)
         kp_view = e.view_for(game_id, KP)
@@ -1159,7 +1159,7 @@ class Contexts:
         known = set(self._ledger_names(game_id))
         owners = sorted((actors | targets | around) & known)
         scene = tuple(owners)
-        said = [setting.Said(t, scene, self.cfg.setting_touch_fights) for t in texts if t.strip()]
+        said = [setting.Said(t, scene) for t in texts if t.strip()]
         if reply.strip():
             said.append(setting.Said(reply, scene))
         return said, owners, sorted((actors | targets) & known)
@@ -1196,10 +1196,11 @@ class Contexts:
             ),
         ]
 
-    def _alike_section(self, game_id: str) -> list[str]:
-        """别人的同类交手：本轮行动指向别人的，每组（行动的人和他指向的人）由内核从设定图谱的先例里找这里没有
-        一个人在场、和他们最同类的几条（内核 reach 的 alike：先例是哪些节点的一例，这些人在设定里又是什么）。
-        没有设定图谱、没有指向别人的行动、没找到、或者内核出错，都不写。"""
+    def _cases_section(self, game_id: str) -> list[str]:
+        """这场交手的先例：本轮行动指向别人的，每组（行动的人和他指向的人）由内核从设定图谱里找先例（设定里的裁定：
+        这类东西碰到一起时发生过什么）。先例按它是哪些东西的一例来：这些人是那一类、连着那条规律、有那项能力（内核
+        reach 的 caseOf）。这回合在场的设定里已经有的不重复。没有设定图谱、没有指向别人的行动、没找到、或者内核出错，
+        都不写。"""
         g = self.e.rulepack(game_id).setting
         if g is None or not g.nodes:
             return []
@@ -1212,23 +1213,26 @@ class Contexts:
         if not groups:
             return []
         calls: list[tuple[str, Sequence[JsonValue]]] = [
-            (
-                "query.reach",
-                [{"from": list[JsonValue](w), "maxDepth": 1, "chars": None, "alike": True}],
-            )
+            ("query.reach", [{"from": list[JsonValue](w), "maxDepth": 1, "chars": None}])
             for w in groups
         ]
         try:
             got = self.e.ledger_calls(game_id, calls)
         except (ChronicleError, SmartKeeperError):
             return []
-        body = setting.alike_text(got, {str(n.get("id")): str(n.get("name")) for n in g.nodes})
+        reading = self.setting_reading(game_id)
+        shown: set[str] = (
+            {str(n.get("id")) for n in _dicts(reading.get("nodes"))} if reading else set()
+        )
+        names = {str(n.get("id")): str(n.get("name")) for n in g.nodes}
+        body = setting.cases_text(got, names, shown)
         if not body:
             return []
         return [
             section(
-                "别人的同类交手（设定图谱里原作的交手先例：本轮有人对别人出手，这是和他们在设定里最同类的几场。"
-                "当事人没有一个在这里，不是这里任何人的经历，这里的人也不一定知道）",
+                "这场交手的先例（设定里的裁定：这类东西碰到一起时发生过什么。本轮有人对别人出手，这些是按他们在设定里"
+                "是什么、有什么找到的；写了全文的整条适用，只写要点的只有一部分在这里成立。讲的是那类东西，"
+                "不是这里任何人的经历）",
                 body,
             )
         ]
