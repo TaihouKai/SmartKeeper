@@ -100,6 +100,12 @@ def fixed_models(
     return lambda _game_id, is_judge: (judge, judge_model) if is_judge else (writer, writer_model)
 
 
+def _check_purpose(step: dict[str, JsonValue]) -> str:
+    """核对请求的用途（记录里分得开）：内核两种核对的 task 一样，按回答的形状分。"""
+    props = _obj(step.get("schema")).get("properties")
+    return "setting_meant" if isinstance(props, dict) and "meant" in props else "setting_holder"
+
+
 class KP:
     def __init__(
         self,
@@ -161,6 +167,7 @@ class KP:
         messages: list[Message],
         judge: bool,
         max_tokens: int | None = None,
+        quick: bool = False,
     ) -> LLMResult:
         client, model = self._client(game_id, judge)
         return client.complete(
@@ -171,6 +178,7 @@ class KP:
             allow_search=self._allow_search(game_id, purpose, client),
             game_id=game_id,
             max_tokens=max_tokens,
+            quick=quick,
         )
 
     def _mark(self, res: LLMResult, ok: bool) -> None:
@@ -897,7 +905,8 @@ class KP:
     def _touch(
         self, game_id: str, units: dict[str, setting.Said]
     ) -> dict[str, setting.Touch | None]:
-        """读几段文字（键是文字的摘要）。三步，每步的请求都一起发：各段的各个片段；合起来；能力的核对。"""
+        """读几段文字（键是文字的摘要）。三步，每步的请求都一起发：各段的各个片段；合起来；核对（能力是不是
+        做事的人的、说“不是指它”的名字是不是真的不指它）。"""
         e = self.engine
         out: dict[str, setting.Touch | None] = dict.fromkeys(units)
         steps: dict[str, list[dict[str, JsonValue]]] = {}
@@ -944,7 +953,7 @@ class KP:
         if checks:
 
             def check(c: tuple[str, int, dict[str, JsonValue]]) -> tuple[str | None, bool]:
-                return self._limited_answer(game_id, "setting_holder", c[2])
+                return self._limited_answer(game_id, _check_purpose(c[2]), c[2])
 
             with ThreadPoolExecutor(max_workers=width) as pool:
                 verdicts = list(pool.map(check, checks))
@@ -999,9 +1008,8 @@ class KP:
     def _limited_answer(
         self, game_id: str, purpose: str, step: dict[str, JsonValue]
     ) -> tuple[str | None, bool]:
-        """叙事内核的一个请求，守着它给的输出上限（会先想再答的模型给多少想多少）；调用失败是 None。
-        上限全用在思考上、一个字也没答的（实测 DeepSeek 一半的请求这样）：放宽到几倍再问一次，不然这段文字
-        每次读都失败、每次都重读。"""
+        """叙事内核的一个请求，守着它给的输出上限；调用失败是 None。这些请求本来不让模型思考；关不掉思考的
+        服务商可能把上限全用在思考上、一个字也没答：放宽到几倍再问一次，不然这段文字每次读都失败、每次都重读。"""
         limit = step.get("maxTokens")
         cap = limit if isinstance(limit, int) else None
         for _ in range(2):
@@ -1052,7 +1060,8 @@ class KP:
     def _kernel_answer(
         self, game_id: str, purpose: str, step: JsonValue, max_tokens: int | None = None
     ) -> tuple[str, bool]:
-        """返回答案和“是不是到了输出上限才停的”。max_tokens：这次的输出上限（None：客户端自己的）。"""
+        """返回答案和“是不是到了输出上限才停的”。max_tokens：这次的输出上限（None：客户端自己的）。
+        步骤说 thinking: 'off' 的（对着清单读的小请求）不让模型先思考。"""
         st = _obj(step)
         msgs = st.get("messages")
         listed = [m for m in (msgs if isinstance(msgs, list) else []) if isinstance(m, dict)]
@@ -1066,7 +1075,13 @@ class KP:
             if m.get("role") != "system"
         ]
         res = self._call(
-            purpose, game_id, Prompt(system, ""), rest, judge=False, max_tokens=max_tokens
+            purpose,
+            game_id,
+            Prompt(system, ""),
+            rest,
+            judge=False,
+            max_tokens=max_tokens,
+            quick=st.get("thinking") == "off",
         )
         self._mark(res, bool(res.text.strip()))
         return res.text, res.stop_reason in _CUT

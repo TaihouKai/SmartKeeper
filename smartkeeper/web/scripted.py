@@ -203,6 +203,7 @@ def install_scripted(llm: FakeLLM, engine: Engine) -> None:
     llm.on("deliberate", lambda c: json.dumps({"minds": []}))
     llm.on("setting_touch", lambda c: json.dumps({"touched": []}))
     llm.on("setting_holder", lambda c: json.dumps({"theirs": True}))
+    llm.on("setting_meant", lambda c: json.dumps({"meant": False}))
     llm.on("annotate_character", lambda c: json.dumps({"sheets": []}))
     llm.on("review_consequences", lambda c: json.dumps({"verdicts": []}))
     llm.on(

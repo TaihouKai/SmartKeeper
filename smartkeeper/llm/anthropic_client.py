@@ -49,6 +49,7 @@ class AnthropicLLM:
         allow_search: bool = False,
         game_id: str | None = None,
         max_tokens: int | None = None,
+        quick: bool = False,
     ) -> LLMResult:
         del purpose, game_id, json_schema  # JSON 一律在本地校验，不依赖结构化输出
         t0 = time.monotonic()
@@ -60,7 +61,9 @@ class AnthropicLLM:
         }
         if allow_search:
             kwargs["tools"] = [WEB_SEARCH_TOOL]
-        if self._effort:
+        if quick:
+            kwargs["thinking"] = {"type": "disabled"}
+        elif self._effort:
             kwargs["output_config"] = {"effort": self._effort}
         if self._fallback:
             kwargs["betas"] = [FALLBACK_BETA]

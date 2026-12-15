@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 import sqlalchemy as sa
@@ -196,3 +196,56 @@ def test_openai_responses_cache_key_per_game_and_cached_tokens_recorded() -> Non
     assert log.list("g1")[0].cached_input_tokens == 80
     rec.complete(purpose="copilot", model="gpt-x", system="s", messages=[])
     assert "prompt_cache_key" not in stub.sent[1]
+
+
+def test_openai_responses_quick_uses_the_lowest_effort_the_model_takes() -> None:
+    import httpx
+    import openai
+
+    from smartkeeper.llm import OpenAIResponsesLLM
+
+    sent: list[dict[str, Any]] = []
+
+    class _Responses:
+        def create(self, **kw: Any) -> Any:
+            sent.append(kw)
+            if kw.get("reasoning") == {"effort": "none"}:
+                req = httpx.Request("POST", "https://x/v1/responses")
+                raise openai.BadRequestError(
+                    "Unsupported value: 'reasoning.effort' does not support 'none'",
+                    response=cast(Any, httpx.Response(400, request=req)),
+                    body=None,
+                )
+            return oa_resp("ok", [])
+
+    stub = SimpleNamespace(responses=_Responses())
+    llm = OpenAIResponsesLLM(client=stub)  # type: ignore[arg-type]
+    llm.complete(purpose="setting_touch", model="m", system="s", messages=[], quick=True)
+    assert [k.get("reasoning") for k in sent] == [{"effort": "none"}, {"effort": "minimal"}]
+    llm.complete(purpose="setting_touch", model="m", system="s", messages=[], quick=True)
+    assert sent[-1]["reasoning"] == {"effort": "minimal"}  # 试出来的记住
+    llm.complete(purpose="plan", model="m", system="s", messages=[])
+    assert "reasoning" not in sent[-1]  # 别的请求照旧
+
+
+def test_openai_compat_quick_turns_thinking_off() -> None:
+    import openai
+
+    from smartkeeper.llm import OpenAICompatLLM
+
+    sent: list[dict[str, Any]] = []
+    choice = SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="{}"))
+    resp = SimpleNamespace(choices=[choice], model="m", usage=None)
+
+    class _Completions:
+        def create(self, **kw: Any) -> Any:
+            sent.append(kw)
+            return resp
+
+    llm = OpenAICompatLLM(base_url="https://x", api_key="k")
+    llm._client = SimpleNamespace(chat=SimpleNamespace(completions=_Completions()))  # type: ignore[assignment]
+    llm.complete(purpose="setting_touch", model="m", system="s", messages=[], quick=True)
+    assert sent[0]["extra_body"] == {"thinking": {"type": "disabled"}}
+    assert sent[0]["temperature"] == 0
+    llm.complete(purpose="plan", model="m", system="s", messages=[])
+    assert sent[1]["extra_body"] is None and sent[1]["temperature"] is openai.omit

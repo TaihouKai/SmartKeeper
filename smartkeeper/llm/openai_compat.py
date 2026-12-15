@@ -37,15 +37,21 @@ class OpenAICompatLLM:
         allow_search: bool = False,
         game_id: str | None = None,
         max_tokens: int | None = None,
+        quick: bool = False,
     ) -> LLMResult:
         del purpose, json_schema, allow_search, game_id
         limit = max_tokens or self._max_tokens
         t0 = time.monotonic()
         msgs: list[dict[str, Any]] = [{"role": "system", "content": system}]
         msgs += [dict(m) for m in messages]
+        # quick：DeepSeek 的思考开关和低温度；别的兼容服务不认这个字段时一般忽略
         try:
             resp = self._client.chat.completions.create(
-                model=model, messages=cast(Any, msgs), max_tokens=limit
+                model=model,
+                messages=cast(Any, msgs),
+                max_tokens=limit,
+                temperature=0 if quick else openai.omit,
+                extra_body={"thinking": {"type": "disabled"}} if quick else None,
             )
         except openai.APIConnectionError as e:
             raise LLMError("llm.connection", str(e)) from e

@@ -295,8 +295,12 @@ def test_what_a_text_means_without_the_name_is_read_once_and_kept() -> None:
     # 没写名字：按意思读到的整条给了，说明是哪句话
     assert "### 魔术会留下痕迹（规律；文字说的「用过术的地方」就是这个（没写名字））" in block
     assert "TRACE_MARK" in block
-    # 名字在这里是别的意思：不算提到
+    # 名字在这里是别的意思：单独核对过也这样说，不算提到
     assert "文字提到「魔术师」" not in block
+    meant = g.llm.by_purpose("setting_meant")
+    assert len(meant) == 1 and "魔术师" in meant[0].prompt and meant[0].quick
+    # 对着清单读的请求不让模型先思考
+    assert all(c.quick for c in g.llm.by_purpose("setting_touch"))
     # 同一段文字只读一次（裁定前、裁定里、记下给了什么都用同一份），记在 KP 一侧
     reads = [c for c in g.llm.by_purpose("setting_touch") if _read_text(c) == said]
     assert len(reads) == 1
@@ -308,6 +312,32 @@ def test_what_a_text_means_without_the_name_is_read_once_and_kept() -> None:
     assert len(texts) == len(set(texts))
     g.play_round({p: "我四处看看。"})
     assert [_read_text(c) for c in g.llm.by_purpose("setting_touch")].count(said) == 1
+
+
+def test_a_name_said_not_to_be_meant_counts_when_its_own_check_says_it_is() -> None:
+    g = _game()
+    p = g.players[0]
+    said = "我是魔术师，今晚去河边看看。"
+
+    def touch(c: FakeCall) -> str:
+        if _read_text(c) != said:
+            return json.dumps({"touched": []})
+        return json.dumps(
+            {"touched": [], "not_meant": [{"id": "c.magus", "quote": "我是魔术师"}]},
+            ensure_ascii=False,
+        )
+
+    g.llm.on("setting_touch", touch)
+    g.llm.on("setting_meant", lambda c: json.dumps({"meant": True}))
+    g.play_round({p: said})
+    block = g.llm.by_purpose("adjudicate")[-1].prompt.split("## 这回合在场的设定")[1]
+    assert "文字提到「魔术师」" in block  # 单独问时说确实指它：照样算提到
+    kept = next(
+        x
+        for x in g.engine.view_for(g.game_id, KP)
+        if x.type == "setting_touched" and x.payload["key"] == setting.touch_key(said)
+    )
+    assert kept.payload["unmeant"] == []
 
 
 def test_an_id_made_up_from_a_name_is_asked_about_once() -> None:
@@ -426,7 +456,7 @@ def test_an_ability_the_doer_does_not_have_is_left_out() -> None:
     g.play_round({p: said})
     asked = g.llm.by_purpose("setting_holder")
     assert len(asked) == 1 and "隐身术" in asked[0].prompt
-    assert asked[0].max_tokens  # 核对也守着内核给的上限
+    assert asked[0].max_tokens and asked[0].quick  # 核对也守着内核给的上限、不先思考
     judge = g.llm.by_purpose("adjudicate")[-1].prompt
     assert "HIDE_MARK" not in judge  # 不是她的：不算她在用
     kept = next(

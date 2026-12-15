@@ -10,4 +10,4 @@
 
 ## 内核文件的来源
 
-`canon_kernel.js` 是 CanonEngine 构建出来的 `dist/canon-kernel.js`，不要手改。现在这份：CanonEngine `0b18889`（引擎 1.71.1，接口 `0.8.1`）。更新时整份替换，跑全部检查。
+`canon_kernel.js` 是 CanonEngine 构建出来的 `dist/canon-kernel.js`，不要手改。现在这份：CanonEngine `3acc73c`（引擎 1.71.2，接口 `0.8.2`）。更新时整份替换，跑全部检查。

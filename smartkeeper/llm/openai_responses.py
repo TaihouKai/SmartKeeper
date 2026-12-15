@@ -16,6 +16,7 @@ from pydantic import JsonValue
 from smartkeeper.contracts import LLMError, LLMResult, Message, SearchRecord
 
 WEB_SEARCH_TOOL: dict[str, Any] = {"type": "web_search"}
+_LOWEST = ("none", "minimal", "low")  # 推理档从低到高；直接作答的请求用模型接受的最低一档
 
 
 def _cached(usage: object) -> int:
@@ -38,6 +39,8 @@ class OpenAIResponsesLLM:
         self.supports_search = search
         self.provider = provider
         self._max_tokens = max_tokens
+        # 模型 → 它接受的最低推理档（直接作答的请求用）；None：这个模型不认 reasoning 参数
+        self._lowest: dict[str, str | None] = {}
 
     def complete(
         self,
@@ -50,6 +53,7 @@ class OpenAIResponsesLLM:
         allow_search: bool = False,
         game_id: str | None = None,
         max_tokens: int | None = None,
+        quick: bool = False,
     ) -> LLMResult:
         del purpose, json_schema  # JSON 一律在本地校验，不依赖结构化输出
         t0 = time.monotonic()
@@ -65,7 +69,7 @@ class OpenAIResponsesLLM:
             # 同一局的调用落在同一份提示缓存上（开头是同样的规则书和剧本）
             kwargs["prompt_cache_key"] = f"smartkeeper-{game_id}"
         try:
-            resp = cast(Response, self._client.responses.create(**kwargs))
+            resp = self._create(kwargs, model) if quick else self._send(kwargs)
         except openai.APIConnectionError as e:
             raise LLMError("llm.connection", str(e)) from e
         except openai.RateLimitError as e:
@@ -100,3 +104,21 @@ class OpenAIResponsesLLM:
             duration_ms=int((time.monotonic() - t0) * 1000),
             searches=tuple(searches),
         )
+
+    def _send(self, kwargs: dict[str, Any]) -> Response:
+        return cast(Response, self._client.responses.create(**kwargs))
+
+    def _create(self, kwargs: dict[str, Any], model: str) -> Response:
+        """直接作答：用这个模型接受的最低推理档。哪一档可用各模型不同，被拒（400 且说的是推理档）就试下一档，
+        试出来的记住；都不认就不带这个参数。"""
+        tried = [self._lowest[model]] if model in self._lowest else [*_LOWEST, None]
+        for effort in tried:
+            try:
+                resp = self._send({**kwargs, "reasoning": {"effort": effort}} if effort else kwargs)
+            except openai.BadRequestError as e:
+                if effort is None or "reason" not in str(e.message).lower():
+                    raise
+                continue
+            self._lowest[model] = effort
+            return resp
+        raise AssertionError("unreachable: the last try sends no reasoning")
