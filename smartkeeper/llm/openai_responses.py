@@ -16,7 +16,9 @@ from pydantic import JsonValue
 from smartkeeper.contracts import LLMError, LLMResult, Message, SearchRecord
 
 WEB_SEARCH_TOOL: dict[str, Any] = {"type": "web_search"}
-_LOWEST = ("none", "minimal", "low")  # 推理档从低到高；直接作答的请求用模型接受的最低一档
+# 直接作答的请求用的推理档，依次试。不用 none：实测 gpt-6-luna 在 none 档对着清单读漏得多（“别让普通人看出来”
+# 三次都没读出隐匿，一句命令三次有两次什么都没读出），low 档三次都读出、每个请求 2～5 秒
+_QUICK_EFFORTS = ("low", "minimal", "none")
 
 
 def _cached(usage: object) -> int:
@@ -39,8 +41,8 @@ class OpenAIResponsesLLM:
         self.supports_search = search
         self.provider = provider
         self._max_tokens = max_tokens
-        # 模型 → 它接受的最低推理档（直接作答的请求用）；None：这个模型不认 reasoning 参数
-        self._lowest: dict[str, str | None] = {}
+        # 模型 → 直接作答的请求用哪一档（试出来的）；None：这个模型不认 reasoning 参数
+        self._quick_effort: dict[str, str | None] = {}
 
     def complete(
         self,
@@ -109,16 +111,19 @@ class OpenAIResponsesLLM:
         return cast(Response, self._client.responses.create(**kwargs))
 
     def _create(self, kwargs: dict[str, Any], model: str) -> Response:
-        """直接作答：用这个模型接受的最低推理档。哪一档可用各模型不同，被拒（400 且说的是推理档）就试下一档，
-        试出来的记住；都不认就不带这个参数。"""
-        tried = [self._lowest[model]] if model in self._lowest else [*_LOWEST, None]
+        """直接作答：用一档很低的推理（_QUICK_EFFORTS 里这个模型接受的第一档）。被拒（400，说的是这个参数或这一档）
+        就试下一档，试出来的按模型记住；都不认就不带这个参数。"""
+        tried = (
+            [self._quick_effort[model]] if model in self._quick_effort else [*_QUICK_EFFORTS, None]
+        )
         for effort in tried:
             try:
                 resp = self._send({**kwargs, "reasoning": {"effort": effort}} if effort else kwargs)
             except openai.BadRequestError as e:
-                if effort is None or "reason" not in str(e.message).lower():
+                said = str(e.message).lower()
+                if effort is None or ("reason" not in said and f"'{effort}'" not in said):
                     raise
                 continue
-            self._lowest[model] = effort
+            self._quick_effort[model] = effort
             return resp
         raise AssertionError("unreachable: the last try sends no reasoning")

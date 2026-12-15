@@ -198,7 +198,7 @@ def test_openai_responses_cache_key_per_game_and_cached_tokens_recorded() -> Non
     assert "prompt_cache_key" not in stub.sent[1]
 
 
-def test_openai_responses_quick_uses_the_lowest_effort_the_model_takes() -> None:
+def test_openai_responses_quick_uses_a_low_effort_the_model_takes() -> None:
     import httpx
     import openai
 
@@ -209,10 +209,10 @@ def test_openai_responses_quick_uses_the_lowest_effort_the_model_takes() -> None
     class _Responses:
         def create(self, **kw: Any) -> Any:
             sent.append(kw)
-            if kw.get("reasoning") == {"effort": "none"}:
+            if kw.get("reasoning") == {"effort": "low"}:
                 req = httpx.Request("POST", "https://x/v1/responses")
                 raise openai.BadRequestError(
-                    "Unsupported value: 'reasoning.effort' does not support 'none'",
+                    "Unsupported value: 'low' is not supported with the 'm' model.",
                     response=cast(Any, httpx.Response(400, request=req)),
                     body=None,
                 )
@@ -221,7 +221,7 @@ def test_openai_responses_quick_uses_the_lowest_effort_the_model_takes() -> None
     stub = SimpleNamespace(responses=_Responses())
     llm = OpenAIResponsesLLM(client=stub)  # type: ignore[arg-type]
     llm.complete(purpose="setting_touch", model="m", system="s", messages=[], quick=True)
-    assert [k.get("reasoning") for k in sent] == [{"effort": "none"}, {"effort": "minimal"}]
+    assert [k.get("reasoning") for k in sent] == [{"effort": "low"}, {"effort": "minimal"}]
     llm.complete(purpose="setting_touch", model="m", system="s", messages=[], quick=True)
     assert sent[-1]["reasoning"] == {"effort": "minimal"}  # 试出来的记住
     llm.complete(purpose="plan", model="m", system="s", messages=[])
