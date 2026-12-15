@@ -264,3 +264,101 @@ def test_someone_who_acts_on_another_brings_fights_of_others_of_their_kind() -> 
     judge = g.llm.by_purpose("adjudicate")[-1].prompt
     block = judge.split("## 别人的同类交手")[1].split("\n## ")[0]
     assert "### 两个魔术师的决斗（同类之处：魔术师）" in block and "DUEL_MARK" in block
+
+
+def _read_text(call: FakeCall) -> str:
+    """touch 请求里读的那段文字。"""
+    user = str(call.messages[0].get("content"))
+    return str(json.loads(user[user.index("{") :])["text"])
+
+
+def test_what_a_text_means_without_the_name_is_read_once_and_kept() -> None:
+    g = _game()
+    p = g.players[0]
+    said = "大家都叫我魔术师，其实我只会变戏法；我把用过术的地方擦干净，别让人看出来。"
+
+    def touch(c: FakeCall) -> str:
+        if _read_text(c) != said:
+            return json.dumps({"touched": []})
+        return json.dumps(
+            {
+                "touched": [{"id": "r.trace", "quote": "用过术的地方"}],
+                "not_meant": [{"id": "c.magus", "quote": "其实我只会变戏法"}],
+            },
+            ensure_ascii=False,
+        )
+
+    g.llm.on("setting_touch", touch)
+    g.play_round({p: said})
+    judge = g.llm.by_purpose("adjudicate")[-1].prompt
+    block = judge.split("## 这回合在场的设定")[1].split("\n## ")[0]
+    # 没写名字：按意思读到的整条给了，说明是哪句话
+    assert "### 魔术会留下痕迹（规律；文字说的「用过术的地方」就是这个（没写名字））" in block
+    assert "TRACE_MARK" in block
+    # 名字在这里是别的意思：不算提到
+    assert "文字提到「魔术师」" not in block
+    # 同一段文字只读一次（裁定前、裁定里、记下给了什么都用同一份），记在 KP 一侧
+    reads = [c for c in g.llm.by_purpose("setting_touch") if _read_text(c) == said]
+    assert len(reads) == 1
+    kept = [x for x in g.engine.view_for(g.game_id, KP) if x.type == "setting_touched"]
+    assert any(x.payload["key"] == setting.touch_key(said) for x in kept)
+    assert not [x for x in g.engine.view_for(g.game_id, p) if x.type == "setting_touched"]
+    # 裁定自己也按意思读过（下一回合读上一回合的裁定时用同一份）
+    texts = [_read_text(c) for c in g.llm.by_purpose("setting_touch")]
+    assert len(texts) == len(set(texts))
+    g.play_round({p: "我四处看看。"})
+    assert [_read_text(c) for c in g.llm.by_purpose("setting_touch")].count(said) == 1
+
+
+def test_an_id_made_up_from_a_name_is_asked_about_once() -> None:
+    g = _game()
+    p = g.players[0]
+    said = "我把用过术的地方擦干净。"
+
+    def touch(c: FakeCall) -> str:
+        if _read_text(c) != said:
+            return json.dumps({"touched": []})
+        if len(c.messages) == 1:  # 第一次：照名字编了个 id
+            return json.dumps(
+                {"touched": [{"id": "magic-trace", "quote": "用过术的地方"}]}, ensure_ascii=False
+            )
+        assert "magic-trace" in str(c.messages[-1].get("content"))
+        return json.dumps(
+            {"touched": [{"id": "r.trace", "quote": "用过术的地方"}]}, ensure_ascii=False
+        )
+
+    g.llm.on("setting_touch", touch)
+    g.play_round({p: said})
+    block = g.llm.by_purpose("adjudicate")[-1].prompt.split("## 这回合在场的设定")[1]
+    assert "文字说的「用过术的地方」就是这个" in block
+    assert len([c for c in g.llm.by_purpose("setting_touch") if _read_text(c) == said]) == 2
+
+
+def test_a_failed_reading_costs_nothing_but_is_tried_again() -> None:
+    g = _game()
+    p = g.players[0]
+    said = "我运转法力回路，占卜那个包裹的去向"
+    g.llm.on("setting_touch", lambda c: "不是 JSON")
+    g.play_round({p: said})
+    block = g.llm.by_purpose("adjudicate")[-1].prompt.split("## 这回合在场的设定")[1]
+    assert "文字提到「法力回路」" in block  # 名字照样认
+    kept = {
+        str(x.payload["key"])
+        for x in g.engine.view_for(g.game_id, KP)
+        if x.type == "setting_touched"
+    }
+    assert setting.touch_key(said) not in kept  # 没记下：下次读到再试
+    asked = [c for c in g.llm.by_purpose("setting_touch") if _read_text(c) == said]
+    assert len(asked) >= 2
+
+
+def test_a_name_meant_otherwise_in_one_text_still_counts_where_it_is_meant() -> None:
+    reads: list[setting.Touch | None] = [([], ["n"]), None, ([{"node": "m", "words": "w"}], ["k"])]
+    # 第一段说 n 是别的意思，第二段写了 n 的名字（没读出来，照名字算）：n 还算提到
+    touched, unmeant = setting.merge_touches(reads, lambda: [{"n"}, {"n"}, {"k"}])
+    assert unmeant == ["k"] and touched == [{"node": "m", "words": "w"}]
+    touched, unmeant = setting.merge_touches(reads, lambda: [{"n"}, set(), {"k"}])
+    assert unmeant == ["n", "k"]
+    # 一段说是别的意思、另一段按意思牵涉到它：算提到
+    both: list[setting.Touch | None] = [([], ["n"]), ([{"node": "n", "words": "x"}], [])]
+    assert setting.merge_touches(both, lambda: [{"n"}, set()])[1] == []

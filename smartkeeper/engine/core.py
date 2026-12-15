@@ -4994,6 +4994,39 @@ class Engine:
         )
         return self._events.append(game_id, round_no, [ev])[0]
 
+    def record_setting_touch(
+        self, game_id: str, key: str, touched: Sequence[JsonValue], unmeant: Sequence[str]
+    ) -> Event:
+        """叙事内核 touch 读一段文字的结果（kp_only）：key 是文字的摘要（同一段文字只读一次），touched 是文字牵涉到
+        却没写名字的节点 [{node, words}]，unmeant 是名字出现在文字里、却是别的意思的节点。"""
+        ev = NewEvent(
+            type="setting_touched",
+            actor=KP,
+            visibility=Visibility.kp_only(),
+            payload={"key": key, "touched": list(touched), "unmeant": list(unmeant)},
+        )
+        return self._events.append(game_id, self.game(game_id).current_round, [ev])[0]
+
+    def setting_touches(self, game_id: str) -> dict[str, tuple[list[JsonValue], list[str]]]:
+        """记下的 touch 结果：文字的摘要 → (touched, unmeant)。只留现在设定里还有的节点（规则包换了版本、角色卡的
+        条目改了，以前读到的节点可能已经没有了）。"""
+        evs = self._events.view_for(game_id, KP, types=["setting_touched"])
+        if not evs:
+            return {}
+        pack = self.rulepack(game_id)
+        _, aspects = self._setting_world(game_id, pack, self._state(game_id))
+        nodes: list[Mapping[str, JsonValue]] = list(pack.setting.nodes) if pack.setting else []
+        ids = {str(n.get("id")) for n in nodes}
+        ids |= {str(_obj(a).get("id")) for x in aspects.values() for a in _list(x.get("abilities"))}
+        out: dict[str, tuple[list[JsonValue], list[str]]] = {}
+        for e in evs:
+            touched = [
+                t for t in _list(e.payload.get("touched")) if str(_obj(t).get("node")) in ids
+            ]
+            unmeant = [str(x) for x in _list(e.payload.get("unmeant")) if str(x) in ids]
+            out[str(e.payload.get("key"))] = (touched, unmeant)
+        return out
+
     def setting_carried(self, game_id: str) -> list[JsonValue]:
         """上一回合（之前最近记下的）留下的、这回合还算数的设定节点 [{node, idle}]。"""
         r = self.round(game_id)

@@ -5,9 +5,56 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass
 
 from pydantic import JsonValue
+
+# 一段文字按意思读到的设定（内核 touch 的结果）：(touched [{node, words}], unmeant [节点])
+type Touch = tuple[list[JsonValue], list[str]]
+
+
+@dataclass(frozen=True)
+class Said:
+    """一段要按意思读设定的文字。owners：文字可能写到其所有物的人（在场的人）；fights：最多把故事里几场交手（先例）
+    列为候选（玩家写的给几场，裁定、剧本、角色卡不给）。"""
+
+    text: str
+    owners: tuple[str, ...] = ()
+    fights: int = 0
+
+
+def touch_key(text: str) -> str:
+    """记 touch 结果用的键：文字的摘要（同一段文字只读一次）。"""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+
+
+def merge_touches(
+    reads: Sequence[Touch | None], named: Callable[[], Sequence[Collection[str]]]
+) -> tuple[list[JsonValue], list[str]]:
+    """几段文字各自按意思读到的合起来，给内核 inPlay 的 touched 和 unmeant。touched 按节点去重（先到的为准）。
+    “名字在这里是别的意思”只对那一段文字成立：一个节点只有在提到它名字的每一段里都是别的意思、也没有哪一段按意思
+    牵涉到它时，才算没提到。named：每段文字按名字认出的节点（只在有 unmeant 时才问）。"""
+    touched: list[JsonValue] = []
+    seen: set[str] = set()
+    for r in reads:
+        for t in r[0] if r else []:
+            node = str(t.get("node")) if isinstance(t, dict) else ""
+            if node and node not in seen:
+                seen.add(node)
+                touched.append(t)
+    cand = list(dict.fromkeys(u for r in reads if r for u in r[1] if u not in seen))
+    if not cand:
+        return touched, []
+    by_text = named()
+    unmeant = [
+        u
+        for u in cand
+        if all(u in (r[1] if r else ()) for r, n in zip(reads, by_text, strict=True) if u in n)
+    ]
+    return touched, unmeant
+
 
 _KIND = {
     "concept": "概念",
@@ -26,6 +73,8 @@ def _why(tie: Mapping[str, JsonValue], names: Mapping[str, str], who: Callable[[
     how = tie.get("how")
     if how == "named":
         return f"文字提到「{tie.get('words')}」"
+    if how == "meant":
+        return f"文字说的「{tie.get('words')}」就是这个（没写名字）"
     if how == "carried":
         return "前几回合提到过，还在场"
     if how == "is":

@@ -33,7 +33,6 @@ from smartkeeper.kp.render import (
     render_events,
     replace_entity_tokens,
     section,
-    sheet_texts,
     texts_of,
 )
 
@@ -117,10 +116,14 @@ class Contexts:
         engine: Engine,
         config: KPConfig,
         syntax_reference: Callable[[str], str] | None = None,
+        touch: Callable[[str, Sequence[setting.Said]], list[setting.Touch | None]] | None = None,
     ) -> None:
+        """touch：按意思读这几段文字的设定（叙事内核 touch，要调模型；记下过的直接用），每段一个结果，读不出来是
+        None。没有就只按名字认。"""
         self.e = engine
         self.cfg = config
         self.syntax_reference = syntax_reference
+        self.touch = touch
 
     # ---------------- 公共部分 ----------------
 
@@ -179,29 +182,55 @@ class Contexts:
         known = set(self._ledger_names(game_id))
         return {x for p in ps for x in e.controlled(game_id, p.id)} & known
 
+    def touched(self, game_id: str, said: Sequence[setting.Said]) -> dict[str, JsonValue]:
+        """这几段文字按意思读到的设定，给内核 inPlay 的 touched 和 unmeant（见 setting.merge_touches）；没有 touch
+        就是空的。"""
+        if self.touch is None or not said:
+            return {}
+        reads = self.touch(game_id, said)
+
+        def named() -> list[set[str]]:
+            got = self.e.ledger_calls(
+                game_id,
+                [("query.named", [{"text": u.text, "owners": list(u.owners)}]) for u in said],
+            )
+            return [{str(x.get("node")) for x in _dicts(n)} for n in got]
+
+        try:
+            touched, unmeant = setting.merge_touches(reads, named)
+        except (ChronicleError, SmartKeeperError):
+            touched, unmeant = setting.merge_touches(
+                [(r[0], []) if r else None for r in reads], list
+            )
+        return {
+            **({"touched": touched} if touched else {}),
+            **({"unmeant": list[JsonValue](unmeant)} if unmeant else {}),
+        }
+
     def _setting_by(
         self,
         game_id: str,
-        texts: Sequence[str],
+        said: Sequence[setting.Said],
         title: str,
         chars: int,
         owners: Iterable[str] = (),
         given: Sequence[str] = (),
     ) -> tuple[str, list[str]]:
-        """按这些文字从设定图谱取设定（内核 inPlay，不带前几回合的延续），写成一段；没有设定图谱、什么也没提到、
-        内核出错都不写。owners：文字里说到他们自己的能力才算的人。given：上文给过全文的节点，只写名字。
-        返回这一段和这里给了全文的节点 id。"""
+        """按这些文字从设定图谱取设定（内核 inPlay，不带前几回合的延续；写了名字的按名字认，没写名字的按意思读），
+        写成一段；没有设定图谱、什么也没提到、内核出错都不写。owners：文字里说到他们自己的能力才算的人。
+        given：上文给过全文的节点，只写名字。返回这一段和这里给了全文的节点 id。"""
         g = self.e.rulepack(game_id).setting
-        said = [t for t in texts if t.strip()]
+        said = [u for u in said if u.text.strip()]
         if g is None or not g.nodes or not said:
             return "", []
         args: dict[str, JsonValue] = {
-            "texts": list[JsonValue](said),
+            "texts": [u.text for u in said],
             "owners": list[JsonValue](sorted(owners)),
             "actors": [],
             "carried": [],
             "chars": chars,
             "most": self.cfg.setting_most,
+            **self.touched(game_id, said),
         }
         try:
             got = self.e.ledger_call(game_id, "query.inPlay", [args])
@@ -217,13 +246,22 @@ class Contexts:
         full = [str(n.get("id")) for n in nodes if n.get("full") and str(n.get("id")) not in given]
         return section(title, body), full
 
+    def game_said(self, game_id: str) -> list[setting.Said]:
+        """整局按剧本和角色卡取设定时读的文字：剧本（全部），每个人的角色卡一人一段（写到的能力是他自己的）。"""
+        raw = self.e.world_state(game_id).get("entities")
+        ents: dict[str, JsonValue] = raw if isinstance(raw, dict) else {}
+        known = set(self._ledger_names(game_id))
+        out = [setting.Said(self._scenario(game_id, kp=True))]
+        for eid, ent in ents.items():
+            text = "\n".join(texts_of(ent.get("sheet"))) if isinstance(ent, dict) else ""
+            out.append(setting.Said(text, (eid,) if eid in known else ()))
+        return out
+
     def _game_setting(self, game_id: str) -> tuple[str, list[str]]:
         """按剧本（含 KP 部分）和全部角色卡的文字取的设定：整局基本不变，放在固定部分。只给 KP 自己裁定的调用。"""
-        state = self.e.world_state(game_id)
-        texts = [self._scenario(game_id, kp=True), *sheet_texts(state)]
         return self._setting_by(
             game_id,
-            texts,
+            self.game_said(game_id),
             SETTING_GAME,
             self.cfg.setting_game_chars,
             self._player_entities(game_id),
@@ -251,7 +289,10 @@ class Contexts:
         # 审核只看公开的剧本和交上来的卡，设定也只按它们取（不按 KP 专属部分取，免得审核意见里漏出来）
         review_setting, _ = self._setting_by(
             g,
-            [self._scenario(g, kp=False), dumps(subs)],
+            [
+                setting.Said(self._scenario(g, kp=False)),
+                setting.Said("\n".join(texts_of(list[JsonValue](subs)))),
+            ],
             SETTING_GAME,
             self.cfg.setting_game_chars,
         )
@@ -489,12 +530,17 @@ class Contexts:
         sheets = kp_sheets([s.model_dump(mode="json") for s in self.e.sheets(g, player_id)])
         history = render_events(view, self.names(g), self.cfg.history_events)
         # 聊天的回答给玩家看：设定只按他看得到的东西取（公开的剧本、他的卡、他看到的历史）
+        mine = self._player_entities(g, player_id)
         chat_setting, _ = self._setting_by(
             g,
-            [self._scenario(g, kp=False), *texts_of(sheets), history],
+            [
+                setting.Said(self._scenario(g, kp=False)),
+                setting.Said("\n".join(texts_of(sheets)), tuple(sorted(mine))),
+                setting.Said(history, tuple(sorted(mine)), self.cfg.setting_touch_fights),
+            ],
             SETTING_SAID,
             self.cfg.setting_said_chars,
-            self._player_entities(g, player_id),
+            mine,
         )
         user = "\n".join(
             [
@@ -519,12 +565,13 @@ class Contexts:
         view = self.e.view_for(g, player_id)
         sheets = kp_sheets([s.model_dump(mode="json") for s in self.e.sheets(g, player_id)])
         prefix, given = self._judge_prefix(g)
+        mine = self._player_entities(g, player_id)
         said_setting, _ = self._setting_by(
             g,
-            [text],
+            [setting.Said(text, tuple(sorted(mine)), self.cfg.setting_touch_fights)],
             SETTING_SAID,
             self.cfg.setting_said_chars,
-            self._player_entities(g, player_id),
+            mine,
             given,
         )
         user = "\n".join(
@@ -1039,12 +1086,13 @@ class Contexts:
     def foresee_background(self, game_id: str, text: str) -> str:
         """后果推演用的世界背景：剧本（全部），按剧本和角色卡取的设定，按这一回合的文字取的设定。"""
         game_setting, given = self._game_setting(game_id)
+        players = self._player_entities(game_id)
         said_setting, _ = self._setting_by(
             game_id,
-            [text],
+            [setting.Said(text, tuple(sorted(players)))],
             SETTING_SAID,
             self.cfg.setting_said_chars,
-            self._player_entities(game_id),
+            players,
             given,
         )
         return "\n".join(
@@ -1059,12 +1107,34 @@ class Contexts:
 
     def setting_input(self, game_id: str) -> dict[str, JsonValue] | None:
         """按文字取设定（内核的 inPlay）的参数；规则包没有设定图谱就是 None。
-        文字：本轮玩家的行动声明、私聊、对话，加上上一回合的裁定（KP 一侧的全文）。在场的人（他们自己的能力
-        才认）：本轮行动的人、行动指向的人、他们本轮结束时感知得到的人。当事人：行动的人和行动指向的人。"""
-        e = self.e
-        g = e.rulepack(game_id).setting
+        文字：本轮玩家的行动声明、私聊、对话，加上上一回合的裁定（KP 一侧的全文）；写了名字的按名字认，没写名字的
+        按意思读（touch）。在场的人（他们自己的能力才认）：本轮行动的人、行动指向的人、他们本轮结束时感知得到的人。
+        当事人：行动的人和行动指向的人。"""
+        g = self.e.rulepack(game_id).setting
         if g is None or not g.nodes:
             return None
+        said, owners, actors = self._round_said(game_id)
+        return {
+            "texts": [u.text for u in said],
+            "owners": list[JsonValue](owners),
+            "actors": list[JsonValue](actors),
+            "carried": self.e.setting_carried(game_id),
+            "chars": self.cfg.setting_chars,
+            "most": self.cfg.setting_most,
+            **self.touched(game_id, said),
+        }
+
+    def touch_ahead(self, game_id: str) -> None:
+        """裁定要读的文字（本回合的和整局的）先一起按意思读好：和规划检定同时做，裁定时就不用等。"""
+        g = self.e.rulepack(game_id).setting
+        if self.touch is None or g is None or not g.nodes:
+            return
+        said, _, _ = self._round_said(game_id)
+        self.touch(game_id, [*said, *self.game_said(game_id)])
+
+    def _round_said(self, game_id: str) -> tuple[list[setting.Said], list[str], list[str]]:
+        """这回合按文字取设定读的文字（玩家写的列几场交手为候选，上一回合的裁定不列），在场的人，当事人。"""
+        e = self.e
         r = e.round(game_id)
         kp_view = e.view_for(game_id, KP)
         texts = [
@@ -1073,10 +1143,11 @@ class Contexts:
             if x.round_no == r.no and x.type in ("action_declared", "pm_kp", "talk_message")
         ]
         last = [x for x in kp_view if x.type == "adjudication" and x.round_no == r.no - 1]
+        reply = ""
         if last:
             adj = Adjudication.model_validate(last[-1].payload["adjudication"])
             controls = {p.id: e.controlled(game_id, p.id) for p in e.players(game_id)}
-            texts.append(recorder.round_text(adj, e.ledger_names(game_id), controls).text)
+            reply = recorder.round_text(adj, e.ledger_names(game_id), controls).text
         acts = e.activities(game_id)
         actors = set(acts)
         targets = {t for a in acts.values() for st in a.steps for t in st.targets}
@@ -1085,14 +1156,12 @@ class Contexts:
             x for a in actors for k in ("sight", "presence") for x in seen.get(a, {}).get(k, [])
         }
         known = set(self._ledger_names(game_id))
-        return {
-            "texts": list[JsonValue]([t for t in texts if t.strip()]),
-            "owners": list[JsonValue](sorted((actors | targets | around) & known)),
-            "actors": list[JsonValue](sorted((actors | targets) & known)),
-            "carried": e.setting_carried(game_id),
-            "chars": self.cfg.setting_chars,
-            "most": self.cfg.setting_most,
-        }
+        owners = sorted((actors | targets | around) & known)
+        scene = tuple(owners)
+        said = [setting.Said(t, scene, self.cfg.setting_touch_fights) for t in texts if t.strip()]
+        if reply.strip():
+            said.append(setting.Said(reply, scene))
+        return said, owners, sorted((actors | targets) & known)
 
     def setting_reading(self, game_id: str) -> dict[str, JsonValue] | None:
         """这回合在场的设定（内核 inPlay 的答案）；没有设定图谱、文字什么也没提到、或者内核出错，都是 None。"""

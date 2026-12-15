@@ -33,6 +33,6 @@ class Chronicle(Protocol):
     def call(
         self, op: str, world: JsonDict, entries: Sequence[LedgerEntry], args: Sequence[JsonValue]
     ) -> JsonValue:
-        """op：`query.<名字>`、`read.prepare`、`read.accept`、`foresee.prepare`、`foresee.accept`。
+        """op：`query.<名字>`、`read.prepare`、`read.accept`、`foresee.prepare`、`foresee.accept`、`deliberate.*`、`touch.*`。
         world 是世界定义（实体、谓词），entries 是账本条目；args 是状态之后的那些参数。"""
         ...

@@ -21,7 +21,7 @@ function __call(op, world, entries, args) {
     const K = CanonKernel;
     const s = K.reduce(K.createWorld(JSON.parse(world)), JSON.parse(entries));
     const [ns, name] = op.split('.');
-    const f = ns === 'query' ? K.query[name] : ns === 'read' || ns === 'foresee' || ns === 'deliberate' ? K[ns][name] : undefined;
+    const f = ns === 'query' ? K.query[name] : ns === 'read' || ns === 'foresee' || ns === 'deliberate' || ns === 'touch' ? K[ns][name] : undefined;
     if (typeof f !== 'function') return JSON.stringify({ error: { code: 'invalid_input', message: 'unknown op ' + op } });
     const out = f(s, ...JSON.parse(args));
     return JSON.stringify({ ok: out === undefined ? null : out });

@@ -57,6 +57,9 @@ EventType = Literal[
     "character_annotated",
     # 一回合给裁定的设定（叙事内核 inPlay 取到的节点）和下一回合还算数的节点（inPlayAfter）；kp_only
     "setting_read",
+    # 一段文字牵涉到、却没写名字的设定节点，和名字出现在文字里却是别的意思的节点（叙事内核 touch 读的）；kp_only。
+    # 按文字记一次，以后读到同一段文字就用它
+    "setting_touched",
 ]
 
 KP = "kp"

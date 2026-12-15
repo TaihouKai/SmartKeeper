@@ -9,8 +9,8 @@ import contextlib
 import json
 import re
 import threading
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 
 from pydantic import BaseModel, JsonValue
 
@@ -72,6 +72,15 @@ type RoundHook = Callable[[str, int], None]
 _RAW_ID = re.compile(r"\{\{[A-Za-z0-9_\-]+\}\}|\b(?:ent|npc)_[A-Za-z0-9_]+\b")
 
 
+# 内核 touch 的说明里“这个 id 不在给的清单上”的那种（多半是照名字自己编的 id）
+_NOT_OFFERED = re.compile(r'^"(.+)" is not an entry that was offered')
+_TOUCH_AGAIN = (
+    "These ids are in none of the lists: {ids}. An id is the first field of an entry's line, copied as it "
+    "stands. Answer again in the same SHAPE with only the entries you meant by them, each under its id from "
+    "the lists; empty lists if there is none."
+)
+
+
 def _problems_text(err: SmartKeeperError) -> str:
     lines = [f"- {err.code} {err.params or ''}".rstrip()]
     lines += [f"- {p.code} at {p.path} {p.params or ''}".rstrip() for p in err.problems[:30]]
@@ -109,7 +118,7 @@ class KP:
         self.engine = engine
         self.models = models
         self.cfg = config
-        self.ctx = Contexts(engine, config, syntax_reference)
+        self.ctx = Contexts(engine, config, syntax_reference, self._touch_many)
         self._log = call_log
         self._on_published = on_published
         self._on_review = on_review
@@ -118,6 +127,8 @@ class KP:
         self._locks: dict[str, threading.Lock] = {}
         self._ledger_locks: dict[str, threading.Lock] = {}
         self._locks_guard = threading.Lock()
+        # 正在读和读过的 touch（局, 文字的摘要）：同一段文字同时只发一次请求
+        self._touching: dict[tuple[str, str], Future[setting.Touch | None]] = {}
 
     # ================= 调用的公共部分 =================
 
@@ -516,11 +527,13 @@ class KP:
                 # 规划做完了（例如在等应对、或者等完了接着来）就不再重新规划
                 if not self.engine.plan_done(game_id):
                     steps = self._minds_steps(game_id)
-                    with ThreadPoolExecutor(max_workers=1) as pool:
+                    with ThreadPoolExecutor(max_workers=2) as pool:
                         thinking = pool.submit(self._think, game_id, steps)
+                        touching = pool.submit(self._touch_ahead, game_id)
                         self._check_claims(game_id)
                         self._run_plan(game_id)
                         thought = thinking.result()
+                        touching.result()
                     if thought:
                         self.engine.record_minds(game_id, thought)
                     self.engine.mark_plan_done(game_id)
@@ -753,10 +766,22 @@ class KP:
             controls = {p.id: e.controlled(game_id, p.id) for p in e.players(game_id)}
             text = recorder.round_text(adj, e.ledger_names(game_id), controls).text
             got = e.ledger_call(game_id, "query.named", [{"text": text, "owners": args["owners"]}])
-            named = (
-                [str(x.get("node")) for x in got if isinstance(x, dict)]
-                if isinstance(got, list)
-                else []
+            # 裁定自己牵涉到的设定：写了名字的（名字在这里是别的意思的不算），没写名字的按意思读（下一回合读上一回合的
+            # 裁定时用同一份）
+            owners = tuple(str(x) for x in _list(args["owners"]))
+            read = self._touch_many(game_id, [setting.Said(text, owners)])[0]
+            touched, unmeant = read or ([], [])
+            named = list(
+                dict.fromkeys(
+                    [
+                        *(
+                            str(x.get("node"))
+                            for x in (got if isinstance(got, list) else [])
+                            if isinstance(x, dict) and str(x.get("node")) not in unmeant
+                        ),
+                        *(str(_obj(t).get("node")) for t in touched),
+                    ]
+                )
             )
             base: dict[str, JsonValue] = reading or {
                 "nodes": [],
@@ -814,6 +839,98 @@ class KP:
             out += [x for x in raw if isinstance(x, dict)] if isinstance(raw, list) else []
         return out
 
+    def _touch_ahead(self, game_id: str) -> None:
+        """裁定要读的文字先按意思读好（和规划检定同时做）；读不出来的到时候再读，不挡回合。"""
+        with contextlib.suppress(LLMError, SmartKeeperError, ChronicleError):
+            self.ctx.touch_ahead(game_id)
+
+    def _touch_many(self, game_id: str, said: Sequence[setting.Said]) -> list[setting.Touch | None]:
+        """按意思读这几段文字牵涉到的设定（叙事内核 touch，每段一次请求，同时发）。记下过的直接用，读出来的记下
+        （同一段文字只读一次）；读不出来的是 None，下次再读。"""
+        if not self.cfg.setting_touch or not said:
+            return [None] * len(said)
+        try:
+            have: dict[str, setting.Touch] = dict(self.engine.setting_touches(game_id))
+        except SmartKeeperError:
+            return [None] * len(said)
+        keys = [setting.touch_key(u.text) for u in said]
+        todo: dict[str, setting.Said] = {
+            k: u for k, u in zip(keys, said, strict=True) if k not in have and u.text.strip()
+        }
+        # 同一段文字别的调用正在读（例如裁定前先读好的那一份）：等它，不另发请求
+        waits: dict[str, Future[setting.Touch | None]] = {}
+        mine: dict[str, tuple[setting.Said, Future[setting.Touch | None]]] = {}
+        with self._locks_guard:
+            for k, u in todo.items():
+                f = self._touching.get((game_id, k))
+                if f is None:
+                    f = Future[setting.Touch | None]()
+                    self._touching[(game_id, k)] = f
+                    mine[k] = (u, f)
+                waits[k] = f
+
+        def read(k: str) -> None:
+            u, f = mine[k]
+            got: setting.Touch | None = None
+            try:
+                got = self._touch(game_id, u)
+            finally:
+                f.set_result(got)
+                if got is None:  # 没读出来：下次再读
+                    with self._locks_guard:
+                        self._touching.pop((game_id, k), None)
+
+        if mine:
+            with ThreadPoolExecutor(max_workers=max(1, self.cfg.writer_concurrency)) as pool:
+                list(pool.map(read, mine))
+        for k, f in waits.items():
+            got = f.result()
+            if got is not None:
+                have[k] = got
+        return [have.get(k) for k in keys]
+
+    def _touch(self, game_id: str, said: setting.Said) -> setting.Touch | None:
+        """叙事内核 touch 读一段文字：内核准备请求、调模型、内核只收下给过的节点和文字里确实有的话。回答里有不在
+        任何清单上的 id（多半是照名字自己编的），在同一段对话里问一次指的是哪条。读出来就记下。"""
+        e = self.engine
+        try:
+            step = e.ledger_call(
+                game_id,
+                "touch.prepare",
+                [{"text": said.text, "owners": list(said.owners), "fights": said.fights}],
+            )
+            if not isinstance(step, dict):
+                return None
+            answers: list[str] = []
+            res = self._kernel_run(game_id, "setting_touch", "touch", step, answers)
+            touched = [x for x in _list(res.get("touched")) if isinstance(x, dict)]
+            unmeant = [str(x) for x in _list(res.get("unmeant"))]
+            wrong = [
+                m.group(1) for n in _list(res.get("notes")) if (m := _NOT_OFFERED.match(str(n)))
+            ]
+            if wrong and answers:
+                again: dict[str, JsonValue] = {
+                    **step,
+                    "messages": [
+                        *_list(step.get("messages")),
+                        {"role": "assistant", "content": answers[-1]},
+                        {"role": "user", "content": _TOUCH_AGAIN.format(ids=json.dumps(wrong))},
+                    ],
+                }
+                with contextlib.suppress(LLMError):
+                    more = self._kernel_run(game_id, "setting_touch", "touch", again)
+                    nodes = {str(_obj(t).get("node")) for t in touched}
+                    touched += [
+                        x
+                        for x in _list(more.get("touched"))
+                        if isinstance(x, dict) and str(x.get("node")) not in nodes
+                    ]
+                    unmeant += [str(x) for x in _list(more.get("unmeant")) if x not in unmeant]
+            e.record_setting_touch(game_id, setting.touch_key(said.text), touched, unmeant)
+            return list[JsonValue](touched), unmeant
+        except (LLMError, SmartKeeperError, ChronicleError):
+            return None
+
     def _kernel_step(
         self, game_id: str, purpose: str, op: str, step: JsonValue
     ) -> list[LedgerEntry]:
@@ -822,9 +939,15 @@ class KP:
         return [x for x in raw if isinstance(x, dict)] if isinstance(raw, list) else []
 
     def _kernel_run(
-        self, game_id: str, purpose: str, op: str, step: JsonValue
+        self,
+        game_id: str,
+        purpose: str,
+        op: str,
+        step: JsonValue,
+        answers: list[str] | None = None,
     ) -> dict[str, JsonValue]:
         """叙事内核准备好的一次模型调用（用写反馈的便宜模型）：调模型，交给内核检查，返回内核收下的结果。
+        answers：给了就把模型每次的回答依次放进去（要接着同一段对话再问时用）。
 
         回答被截断时，内核留下已经完整的部分，给一个只问缺的部分的新请求（`rest`）：接着问，直到答完；
         某次续问一点也没多收下就停（不会无休止地问下去）。不是截断的不合格，照内核给的重发一次。"""
@@ -834,6 +957,8 @@ class KP:
         progress: str | None = None
         while True:
             text, cut = self._kernel_answer(game_id, purpose, current)
+            if answers is not None:
+                answers.append(text)
             res = _obj(e.ledger_call(game_id, f"{op}.accept", [current, text, {"cut": cut}]))
             if res.get("ok"):
                 return res
@@ -1156,3 +1281,7 @@ _CUT = frozenset({"length", "max_tokens", "max_output_tokens"})
 
 def _obj(v: JsonValue) -> dict[str, JsonValue]:
     return v if isinstance(v, dict) else {}
+
+
+def _list(v: JsonValue | None) -> list[JsonValue]:
+    return list(v) if isinstance(v, list) else []
