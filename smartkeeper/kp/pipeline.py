@@ -80,6 +80,7 @@ _TOUCH_AGAIN = (
     "the lists; empty lists if there is none."
 )
 _TOUCH_AGAIN_TOKENS = 600  # 问编的 id 指的是哪条：答得很短（和叙事内核自己的宿主一样）
+_EXHAUSTED_WIDER = 4  # 叙事内核的请求在上限里只想没答：上限放宽几倍再问一次
 
 
 def _problems_text(err: SmartKeeperError) -> str:
@@ -855,8 +856,8 @@ class KP:
     def _touch_many(self, game_id: str, said: Sequence[setting.Said]) -> list[setting.Touch | None]:
         """按意思读这几段文字牵涉到的设定（叙事内核 touch）。记下过的直接用；没记下的：长文字切成几段（内核
         prepareAll），所有段一起发、每段守着内核给的输出上限，合起来（acceptAll）；读出来的能力每项再单独问一次
-        是不是做这件事的人的（settle）。读完的记下（同一段文字只读一次）；没读出来的是 None，有段没读出来的这次照用、
-        不记，下次再读。"""
+        是不是做这件事的人的（settle）。读完的记下（同一段文字只读一次；个别片段没读出来的那段只按名字认）；一段也没
+        读出来的是 None，不记，下次再读。"""
         if not self.cfg.setting_touch or not said:
             return [None] * len(said)
         try:
@@ -965,8 +966,7 @@ class KP:
             touched = [x for x in _list(res.get("touched")) if isinstance(x, dict)]
             unmeant = [str(x) for x in _list(res.get("unmeant"))]
             out[k] = (list[JsonValue](touched), unmeant)
-            if _list(res.get("unread")):
-                continue  # 有段没读出来：这次照用，不记，下次整段再读
+            # 有段（放宽上限也）没读出来的照样记下：那段只按名字认，不然每回合整段重读、规划每回合都要等
             with contextlib.suppress(SmartKeeperError):
                 e.record_setting_touch(game_id, k, touched, unmeant)
         return out
@@ -999,14 +999,19 @@ class KP:
     def _limited_answer(
         self, game_id: str, purpose: str, step: dict[str, JsonValue]
     ) -> tuple[str | None, bool]:
-        """叙事内核的一个请求，守着它给的输出上限（会先想再答的模型给多少想多少）；调用失败是 None。"""
+        """叙事内核的一个请求，守着它给的输出上限（会先想再答的模型给多少想多少）；调用失败是 None。
+        上限全用在思考上、一个字也没答的（实测 DeepSeek 一半的请求这样）：放宽到几倍再问一次，不然这段文字
+        每次读都失败、每次都重读。"""
         limit = step.get("maxTokens")
-        try:
-            return self._kernel_answer(
-                game_id, purpose, step, limit if isinstance(limit, int) else None
-            )
-        except LLMError:
-            return None, False
+        cap = limit if isinstance(limit, int) else None
+        for _ in range(2):
+            try:
+                return self._kernel_answer(game_id, purpose, step, cap)
+            except LLMError as e:
+                if e.code != "llm.output_exhausted" or cap is None:
+                    break
+                cap *= _EXHAUSTED_WIDER
+        return None, False
 
     def _kernel_step(
         self, game_id: str, purpose: str, op: str, step: JsonValue

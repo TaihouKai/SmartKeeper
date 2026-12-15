@@ -435,3 +435,30 @@ def test_an_ability_the_doer_does_not_have_is_left_out() -> None:
         if x.type == "setting_touched" and x.payload["key"] == setting.touch_key(said)
     )
     assert kept.payload["touched"] == []
+
+
+def test_a_request_that_only_thought_within_its_limit_is_asked_again_with_more_room() -> None:
+    from smartkeeper.contracts import LLMError
+
+    g = _game()
+    p = g.players[0]
+    said = "我把用过术的地方擦干净。"
+    first: list[int] = []
+
+    def touch(c: FakeCall) -> str:
+        if _read_text(c) != said:
+            return json.dumps({"touched": []})
+        assert c.max_tokens
+        if not first:
+            first.append(c.max_tokens)
+            raise LLMError("llm.output_exhausted", "no content")
+        assert c.max_tokens > first[0]
+        return json.dumps(
+            {"touched": [{"id": "r.trace", "quote": "用过术的地方"}]}, ensure_ascii=False
+        )
+
+    g.llm.on("setting_touch", touch)
+    g.play_round({p: said})
+    block = g.llm.by_purpose("adjudicate")[-1].prompt.split("## 这回合在场的设定")[1]
+    assert "文字说的「用过术的地方」就是这个" in block
+    assert len([c for c in g.llm.by_purpose("setting_touch") if _read_text(c) == said]) == 2
