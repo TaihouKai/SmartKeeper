@@ -1932,7 +1932,7 @@ var CanonKernel = (() => {
   }
 
   // src/core/kernel/kernel.ts
-  var API_VERSION = "0.8.3";
+  var API_VERSION = "0.8.4";
   var bad = (m) => {
     throw new EngineError("invalid_input", m);
   };
@@ -9230,6 +9230,12 @@ SHAPE: {"touched":[{"id":"","quote":""}],"not_meant":[{"id":"","quote":""}]}`;
             refused.push({ id, why: "words not in the text" });
             continue;
           }
+          const bare = (x) => normalizeName(x).replace(/\s+/g, "");
+          const q = bare(String(t.quote)), found = named.find((n) => n.node === id);
+          if ([found?.words, N.get(id)?.name].some((w) => !!w && bare(w).includes(q))) {
+            refused.push({ id, why: "no other sense shown" });
+            continue;
+          }
           if (!unmeant.includes(id) && !(out?.touched || []).some((x) => idOf(x?.id) === id)) unmeant.push(id);
         }
         return { touched, unmeant, refused };
@@ -10975,7 +10981,7 @@ ${touchTask(TOUCH_WORDS)}`;
         touched,
         unmeant: r.unmeant,
         ...checks.length ? { checks } : {},
-        notes: r.refused.map((x) => x.why === "not offered" ? `"${x.id}" is not an entry that was offered (left out)` : x.why === "not a name in the text" ? `${N.get(x.id)?.name || x.id}: said not to be meant, but the text does not name it (ignored)` : `${N.get(x.id)?.name || x.id}: the words given for it are not in the text (left out)`)
+        notes: r.refused.map((x) => x.why === "not offered" ? `"${x.id}" is not an entry that was offered (left out)` : x.why === "not a name in the text" ? `${N.get(x.id)?.name || x.id}: said not to be meant, but the text does not name it (ignored)` : x.why === "no other sense shown" ? `${N.get(x.id)?.name || x.id}: said not to be meant, with nothing but the name itself for it (ignored)` : `${N.get(x.id)?.name || x.id}: the words given for it are not in the text (left out)`)
       };
     },
     /** The answers to a reading's `checks`, in their order (and how each ended, when known): the reading without the

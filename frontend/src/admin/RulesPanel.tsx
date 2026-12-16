@@ -329,7 +329,7 @@ export function RulesPanel() {
             <select value={choice} onChange={(e) => setChoice(e.target.value)}>
               <option value="">{t("rules.pick")}</option>
               {(packs.data ?? []).map((p) => (
-                <optgroup key={p.pack_id} label={p.name || p.pack_id}>
+                <optgroup key={p.pack_id} label={(p.name || p.pack_id) + (p.example ? " " + t("rules.example_tag") : "")}>
                   {p.draft_updated_at && <option value={`${p.pack_id}|draft`}>{t("rules.draft_chip", { time: when(p.draft_updated_at) })}</option>}
                   {[...p.versions].reverse().map((v) => (
                     <option key={v} value={`${p.pack_id}|${v}`}>

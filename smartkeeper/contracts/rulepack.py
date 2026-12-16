@@ -430,6 +430,7 @@ class RulePackInfo(Frozen):
     name: str
     versions: tuple[int, ...]
     draft_updated_at: str | None = None  # 有没写完的草稿时是它的保存时间
+    example: bool = False  # 随项目发的示例：服务器启动时按项目里的文件同步，文件变了就多一个新版本
 
 
 class RulePackDraft(Frozen):

@@ -1829,6 +1829,7 @@
     "editing_new": "Editing a new rule pack.",
     "escape_speed": "Reference escape speed (m/s)",
     "escape_speed_hint": "Area skill descriptions say how long someone in the middle needs to run out at this speed, as a guide for the charge time. 0 turns it off.",
+    "example_tag": "(example, updated with SmartKeeper)",
     "export": "Export",
     "f": {
       "choices": "Choices",

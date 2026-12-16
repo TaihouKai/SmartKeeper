@@ -4694,6 +4694,11 @@ export interface components {
         RulePackInfo: {
             /** Draft Updated At */
             draft_updated_at?: string | null;
+            /**
+             * Example
+             * @default false
+             */
+            example: boolean;
             /** Name */
             name: string;
             /** Pack Id */

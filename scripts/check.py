@@ -1,6 +1,6 @@
 """一条命令跑完全部检查：uv run python scripts/check.py [--fix] [--no-frontend] [--e2e]
 
-格式、lint、类型、依赖方向、私有导入、翻译完整性、专有名词、后端测试、前端类型与测试。
+格式、lint、类型、依赖方向、私有导入、翻译完整性、专有名词、示例规则包构建、后端测试、前端类型与测试。
 任何一项失败，整体失败。
 """
 
@@ -31,6 +31,7 @@ def steps(fix: bool, frontend: bool, e2e: bool) -> list[tuple[str, list[str], Pa
         ("私有导入", [py, "scripts/check_private_imports.py"], ROOT),
         ("翻译", [py, "scripts/check_i18n.py"], ROOT),
         ("专有名词", [py, "scripts/check_terms.py"], ROOT),
+        ("示例规则包", [py, "scripts/build_examples.py"], ROOT),
         ("后端测试", [py, "-m", "pytest"], ROOT),
     ]
     if frontend:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import secrets
 from datetime import UTC, datetime
@@ -29,6 +30,9 @@ rule_pack = sa.Table(
     sa.Column("id", sa.String, primary_key=True),
     sa.Column("name", sa.String, nullable=False),
     sa.Column("created_at", sa.String, nullable=False),
+    # 随项目发的示例规则包：来源（rulepacks/ 下的目录名）和上次同步的文件内容的哈希；自己建的为空
+    sa.Column("origin", sa.String, nullable=True),
+    sa.Column("origin_hash", sa.String, nullable=True),
 )
 
 rule_pack_version = sa.Table(
@@ -67,6 +71,48 @@ class SqlRulePackStore:
         with self._db.begin() as c:
             c.execute(rule_pack.insert().values(id=pack_id, name=name, created_at=_now()))
         return pack_id
+
+    def sync_example(self, origin: str, pack: RulePack) -> int | None:
+        """把随项目发的示例规则包同步进来，返回新存的版本号（没变就是 None）。
+
+        没有这个来源的规则包时，先认领一个同名、不是示例的（以前手动导入的），没有就新建。文件内容和上次同步时
+        一样就什么都不做，所以管理员自己改出的新版本不会被同一份文件反复盖过；文件变了才存一个新版本。
+        已经开着的局仍停在它们的版本上，换不换版本由管理员决定。
+        """
+        digest = hashlib.sha256(pack.model_dump_json().encode()).hexdigest()
+        with self._db.connect() as c:
+            row = c.execute(sa.select(rule_pack).where(rule_pack.c.origin == origin)).first()
+            if row is None:
+                row = c.execute(
+                    sa.select(rule_pack)
+                    .where(rule_pack.c.origin.is_(None), rule_pack.c.name == pack.world.name)
+                    .order_by(rule_pack.c.created_at)
+                ).first()
+        if row is not None and row.origin_hash == digest:
+            return None
+        pack_id = row.id if row is not None else self.create_pack(pack.world.name)
+        latest = self._latest(pack_id)
+        version = (
+            None
+            if latest is not None and latest.pack == pack
+            else self.save_version(pack_id, pack).version
+        )
+        with self._db.begin() as c:
+            c.execute(
+                rule_pack.update()
+                .where(rule_pack.c.id == pack_id)
+                .values(origin=origin, origin_hash=digest)
+            )
+        return version
+
+    def _latest(self, pack_id: str) -> RulePackVersion | None:
+        with self._db.connect() as c:
+            v = c.execute(
+                sa.select(sa.func.max(rule_pack_version.c.version)).where(
+                    rule_pack_version.c.pack_id == pack_id
+                )
+            ).scalar()
+        return None if v is None else self.get_version(pack_id, int(v))
 
     def save_version(self, pack_id: str, pack: RulePack) -> RulePackVersion:
         problems = self._rules.validate_pack(pack)
@@ -172,6 +218,7 @@ class SqlRulePackStore:
                 name=p.name,
                 versions=tuple(sorted(by_pack.get(p.id, []))),
                 draft_updated_at=drafts.get(p.id),
+                example=p.origin is not None,
             )
             for p in packs
             if p.id in by_pack or p.id in drafts

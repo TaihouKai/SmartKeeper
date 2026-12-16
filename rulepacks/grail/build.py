@@ -2,6 +2,9 @@
 
     uv run python rulepacks/grail/build.py      # 写出 rulepacks/grail/pack.json（导入格式）并校验
 
+scripts/check.py 每次都会跑这个构建（先按 CanonEngine 最新发布版刷新 setting.json），所以 pack.json 总是最新的；
+服务器启动时再把它同步成数据库里的示例规则包（新版本，开着的局不跟着换）。
+
 原则：跑团沙盒，不求平衡，RP、合理、简单优先；规则书只作参考。引擎能执行的都在这里，交给 KP 的写在 RULES_TEXT。
 
 型月里决定玩法的几件事，这里都落到了规则上：
@@ -2160,6 +2163,11 @@ def main() -> int:
     from smartkeeper.rules import RulesService
     from smartkeeper.rules.store import export_pack
 
+    sys.path.insert(0, str(Path(__file__).parent))
+    from import_setting import refresh  # pyright: ignore[reportMissingImports, reportUnknownVariableType]
+
+    if refresh():
+        print("setting.json refreshed from the latest CanonEngine release")
     prefix_pack(PACK)
     # 设定图谱：CanonEngine 的 FGO 资料包的整张图（import_setting.py 导入；型月世界观的设定和原作的交手先例）
     graph = json.loads(Path(__file__).with_name("setting.json").read_text(encoding="utf-8"))

@@ -48,7 +48,7 @@ from smartkeeper.llm import (
 from smartkeeper.mapdata import FileMapStore, HttpOsm, OsmMapMaker
 from smartkeeper.notify import WebhookNotifier
 from smartkeeper.rounds import RoundStateMachine
-from smartkeeper.rules import RulesService, SqlRulePackStore
+from smartkeeper.rules import RulesService, SqlRulePackStore, sync_examples
 from smartkeeper.rules import render as render_rules
 from smartkeeper.spatial import ShapelySpatial
 from smartkeeper.web.auth import Auth, enter_seat
@@ -74,6 +74,7 @@ class Settings:
     cache_dir: str = "data/cache"
     map_max_km2: float = 50.0  # 管理台生成地图的范围上限（平方公里）
     scenarios_dir: str = "scenarios"
+    rulepacks_dir: str = ""  # 随项目发的示例规则包目录，启动时同步进数据库；空 = 不同步（测试默认）
     static_dir: str = "frontend/dist"
     admin_password_hash: str | None = None
     session_secret: str = ""
@@ -104,6 +105,7 @@ class Settings:
             cache_dir=env.get("SMARTKEEPER_CACHE_DIR", "data/cache"),
             map_max_km2=float(env.get("SMARTKEEPER_MAP_MAX_KM2", "50")),
             scenarios_dir=env.get("SMARTKEEPER_SCENARIOS_DIR", "scenarios"),
+            rulepacks_dir=env.get("SMARTKEEPER_RULEPACKS_DIR", "rulepacks"),
             static_dir=env.get("SMARTKEEPER_STATIC_DIR", "frontend/dist"),
             admin_password_hash=env.get("SMARTKEEPER_ADMIN_PASSWORD_HASH") or None,
             session_secret=env.get("SMARTKEEPER_SESSION_SECRET", ""),
@@ -209,6 +211,8 @@ def build_services(
     dice = DiceRoller(SystemRandomSource())
     rules = RulesService()
     packs = SqlRulePackStore(db, rules)
+    if settings.rulepacks_dir:
+        sync_examples(packs, Path(settings.rulepacks_dir))
     maps = FileMapStore(Path(settings.maps_dir))
     engine = Engine(
         db=db,

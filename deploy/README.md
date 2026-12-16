@@ -5,6 +5,7 @@
 - 接着问用哪家 AI、API key 和管理员密码，写好下面说的配置和密钥。
 - 然后建计划任务和防火墙规则，生成前端并启动，在桌面放两个快捷方式：管理后台（用局域网地址，这样玩家链接别人能打开）和 “SmartKeeper Update”。
 - 以后再运行就是更新：停服务器，备份数据库到 `data\backups\`（留最近 5 份），`git pull`，`uv sync`，生成前端，启动。配置、数据和计划任务都不动。
+- 示例规则包（`rulepacks/*/pack.json`）由服务器启动时自己同步：更新后多一个新版本，开着的局不跟着换（`SMARTKEEPER_RULEPACKS_DIR` 可以换目录）。
 - 自带的地图和剧本只补上 `data\maps`、`data\scenarios` 里还没有的文件，已有的不覆盖。
 - 测试用参数：`-ConfigDir`、`-TaskName`、`-Port`、`-Provider`、`-ApiKey`、`-AdminPassword`、`-NoShortcuts`。
 

@@ -1,5 +1,6 @@
 """规则包的存储与版本、校验、公式求值、检定执行。不依赖 LLM。"""
 
+from smartkeeper.rules.examples import sync_examples
 from smartkeeper.rules.render import render
 from smartkeeper.rules.service import RulesService
 from smartkeeper.rules.store import (
@@ -20,4 +21,5 @@ __all__ = [
     "parse_import",
     "render",
     "rules_metadata",
+    "sync_examples",
 ]

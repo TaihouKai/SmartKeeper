@@ -33,6 +33,8 @@ def test_legacy_db_is_stamped(tmp_path: Path) -> None:
         c.exec_driver_sql("ALTER TABLE player DROP COLUMN character_draft_at")
         c.exec_driver_sql("ALTER TABLE llm_call DROP COLUMN cached_input_tokens")  # 0013
         c.exec_driver_sql("ALTER TABLE game DROP COLUMN scenario")  # 0014
+        c.exec_driver_sql("ALTER TABLE rule_pack DROP COLUMN origin")  # 0017
+        c.exec_driver_sql("ALTER TABLE rule_pack DROP COLUMN origin_hash")  # 0017
     migrate(db)
     assert "rule_pack_draft" in sa.inspect(db).get_table_names()
     assert "alembic_version" in sa.inspect(db).get_table_names()

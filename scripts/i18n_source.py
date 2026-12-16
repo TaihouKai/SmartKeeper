@@ -2115,6 +2115,7 @@ T: dict[str, tuple[str, str]] = {
     "rules.editing_new": ("正在编辑一个新规则包。", "Editing a new rule pack."),
     "rules.editing_draft": ("正在编辑 {id} 的草稿。", "Editing the draft of {id}."),
     "rules.draft_chip": ("草稿（{time}）", "Draft ({time})"),
+    "rules.example_tag": ("（示例，随项目更新）", "(example, updated with SmartKeeper)"),
     "rules.draft_discard": ("丢弃草稿", "Discard draft"),
     "rules.draft_saved": ("草稿已保存 {time}", "Draft saved {time}"),
     "rules.unsaved": (

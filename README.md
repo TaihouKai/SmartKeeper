@@ -31,6 +31,7 @@ API key 从这里获取（按用量收费）：
 - 桌面上的 **SmartKeeper Update**：更新到最新版。更新前会自动备份数据。
 - 开机后它会自己启动，不用管。
 - 刚才下载解压的文件夹可以删掉。
+- 自带一套示例规则书，可以直接开局，也可以照着改。更新时它会跟着更新（已经开始的局不受影响）。
 
 ### 叫朋友来玩
 
@@ -67,6 +68,7 @@ Get an API key here (you pay for what you use):
 - **SmartKeeper Update** on your desktop: updates to the latest version. Your data is backed up first.
 - It starts by itself when you turn on the computer.
 - You can delete the folder you downloaded and unzipped.
+- An example rulebook comes with it. You can start a game with it right away or use it as a starting point. It is updated along with SmartKeeper (games already running are not affected).
 
 ### Inviting friends
 
