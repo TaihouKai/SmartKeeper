@@ -1,10 +1,12 @@
-# SmartKeeper 服务器启动脚本（Windows，局域网部署）。
+﻿# SmartKeeper 服务器启动脚本（Windows，局域网部署）。
 # 配置在 %APPDATA%\SmartKeeper\server.json（不进仓库）；API key 用 DPAPI 加密存在 %APPDATA%\SmartKeeper\secrets\。
 # 由计划任务“SmartKeeper Server”在登录时启动，也可以手动运行：powershell -File deploy\start_server.ps1
+# -ConfigDir：配置目录（默认 %APPDATA%\SmartKeeper，里面是 server.json 和 secrets\）
+param([string]$ConfigDir = (Join-Path $env:APPDATA "SmartKeeper"))
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$cfgPath = Join-Path $env:APPDATA "SmartKeeper\server.json"
-$secrets = Join-Path $env:APPDATA "SmartKeeper\secrets"
+$cfgPath = Join-Path $ConfigDir "server.json"
+$secrets = Join-Path $ConfigDir "secrets"
 $cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json
 
 function Read-Secret([string]$name) {
