@@ -835,9 +835,11 @@ class KP:
                     "text": text,
                     "leave": list[JsonValue](leave),
                     "background": background,
-                    "rules": [
-                        "这是接下来这一回合（几分钟游戏时间）里的打算：打算做的要是他这段时间里真做得到的",
-                    ],
+                    "prompt": {
+                        "add": [
+                            "这是接下来这一回合（几分钟游戏时间）里的打算：打算做的要是他这段时间里真做得到的",
+                        ]
+                    },
                     "language": self.ctx.language(game_id),
                 }
                 steps.append(e.ledger_call(game_id, "deliberate.prepare", [args]))

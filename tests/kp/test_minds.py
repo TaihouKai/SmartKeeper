@@ -56,6 +56,7 @@ def test_an_npc_who_sees_a_player_thinks_before_the_adjudication() -> None:
     assert len(asked) == 1
     # 他此刻面对的：引擎算的他察觉到的人；玩家这回合要做什么，他不知道
     assert "此刻察觉到的人" in asked[0]
+    assert "这是接下来这一回合" in asked[0]  # 我们加的那条规则真的到了模型面前
     assert "SECRET_PLAN" not in asked[0]
     judge = g.llm.by_purpose("adjudicate")[-1].prompt
     block = judge.split("## NPC 此刻的盘算")[1].split("\n## ")[0]

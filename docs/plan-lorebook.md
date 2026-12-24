@@ -8,7 +8,7 @@ KP 需要设定知识（认英灵、宝具效果、魔术协会和教会的规�
 限定 tmdict 的搜索一次也没搜到结果。用户给了一本现成的世界书（SillyTavern World Info 格式，原本给另一个跑团用）。
 不能照搬：常驻大段设定、关键词乱触发，每轮会多花很多钱。
 
-参考：CanonEngine（同一位用户的项目，`C:\Users\agent\claude\SillyTavern-CanonEngine`）的 `src/core/runtime/lore.ts`
+参考：CanonEngine（同一位用户的项目，`C:\Users\agent\claude\CanonEngine`）的 `src/core/runtime/lore.ts`
 （`keyMatch`、`entryMatches`）和 `worldset.ts`（常见词不单独触发）。只借思路、移植成 Python（用户已同意）。
 
 ## 这本世界书（2026-11-28 研究）

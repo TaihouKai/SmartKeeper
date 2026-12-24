@@ -2,7 +2,7 @@
 
 uv run python rulepacks/grail/import_setting.py [设定包路径]
 
-默认读同级目录 SillyTavern-CanonEngine 里最新发布版（最高的 v* 标签）的 examples/settings/typemoon.canon.json，
+默认读同级目录 CanonEngine 里最新发布版（最高的 v* 标签）的 examples/settings/typemoon.canon.json，
 不读它正在改的工作目录。build.py 每次构建前也会这样刷新一次（refresh），所以 CanonEngine 发布新版后，
 跑一次检查（scripts/check.py 会构建示例规则包）就跟上了；没有那个仓库时沿用现有的 setting.json。
 
@@ -22,7 +22,7 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "setting.json"
-CANON = HERE.parents[2] / "SillyTavern-CanonEngine"
+CANON = HERE.parents[2] / "CanonEngine"
 SOURCE = "examples/settings/typemoon.canon.json"
 
 
